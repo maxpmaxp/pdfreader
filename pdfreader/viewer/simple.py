@@ -126,22 +126,33 @@ class TextOperatorsMixin(object):
 
     def on_Tj(self, op):
         """ Show text string
-            Decode it, add on canvas.strings and replace operator's argument
+            Decode it, add on canvas strings and replace operator's argument
         """
         s = self.decode_string(op.args[0])
         self.canvas.strings.append(s)
+        self.canvas.grouped_strings.append(s)
         op.args = ["({})".format(pdf_escape_string(s))]
 
     on_apostrophe = on_Tj
 
     def on_TJ(self, op):
-        """ Show one or more text strings  """
+        """ Show one or more text strings.
+
+            Source string fragments remain separate on canvas.strings. The
+            decoded fragments from this operator are also joined on
+            canvas.grouped_strings. Numeric positioning adjustments do not
+            create spaces or grouped entries by themselves.
+        """
         arr = op.args[0]
+        strings = []
         for i in range(len(arr)):
             if isinstance(arr[i], (HexString, String)):
                 s = self.decode_string(arr[i])
                 self.canvas.strings.append(s)
+                strings.append(s)
                 arr[i] = "({})".format(pdf_escape_string(s))
+        if strings:
+            self.canvas.grouped_strings.append("".join(strings))
 
     on_quotation = on_TJ
 

@@ -75,6 +75,10 @@ Text-related :class:`~pdfreader.viewer.SimpleCanvas` attributes are:
 - :attr:`~pdfreader.viewer.SimpleCanvas.strings` - list of all strings as they come in text blocks.
   Just decoded plain text. No PDF markdown here.
 
+- :attr:`~pdfreader.viewer.SimpleCanvas.grouped_strings` - list of decoded text grouped by each
+  ``Tj`` or ``TJ`` text-showing operator. Numeric positioning adjustments within a ``TJ`` array do not
+  insert spaces. The list has no entry for a numeric-only array.
+
 
 How to parse PDF markdown
 -------------------------
