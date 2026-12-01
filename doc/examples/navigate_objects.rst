@@ -11,9 +11,8 @@
 
 .. testsetup::
 
-  import pkg_resources, os.path
+  import os.path
   from pdfreader import PDFDocument
-  samples_dir = pkg_resources.resource_filename('doc', 'examples/pdfs')
   file_name = os.path.join(samples_dir, 'tutorial-example.pdf')
 
 
@@ -112,4 +111,3 @@ To get an object by number and generation
   >>> obj = doc.build(raw_obj)
   >>> obj.Type
   'Catalog'
-

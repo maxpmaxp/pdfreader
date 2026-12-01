@@ -10,8 +10,7 @@
 .. testsetup::
 
   from pdfreader import PDFDocument, SimplePDFViewer
-  import pkg_resources, os.path
-  samples_dir = pkg_resources.resource_filename('doc', 'examples/pdfs')
+  import os.path
   file_name = os.path.join(samples_dir, 'example-image-xobject.pdf')
   pdf_file_name = os.path.join(samples_dir, 'tutorial-example.pdf')
 
@@ -148,4 +147,3 @@ Useful links
 You find the complete list of PDF image attributes in the specification:
   - `Image (sec. 8.9.5) <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=206>`_
   - `InlineImage (sec. 8.9.7) <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=214>`_
-

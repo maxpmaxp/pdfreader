@@ -11,8 +11,7 @@
 .. testsetup::
 
   from pdfreader import SimplePDFViewer
-  import pkg_resources, os.path
-  samples_dir = pkg_resources.resource_filename('doc', 'examples/pdfs')
+  import os.path
   file_name = os.path.join(samples_dir, 'example-text-crash-report.pdf')
 
 .. _examples-parse-texts:
@@ -121,4 +120,3 @@ Useful links
 
   - Detailed description of PDF texts is `here (see sec. 9) <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=237>`_
   - Conforming reader graphical state reading is `here (see sec. 8.4) <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=121>`_
-

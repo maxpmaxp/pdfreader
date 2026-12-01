@@ -10,8 +10,7 @@
 .. testsetup::
 
   from pdfreader import PDFDocument
-  import pkg_resources, os.path
-  samples_dir = pkg_resources.resource_filename('doc', 'examples/pdfs')
+  import os.path
   file_name = os.path.join(samples_dir, 'example-font.pdf')
 
 How to extract Font data from PDF
@@ -75,4 +74,3 @@ which can be decoded by accessing :attr:`~pdfreader.types.objects.StreamBasedObj
   16831
 
 Voila! `16831` bytes written :-)
-
