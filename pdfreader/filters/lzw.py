@@ -6,6 +6,7 @@
 
 
 import struct, logging
+from itertools import takewhile
 
 from .predictors import _remove_predictors
 
@@ -38,6 +39,8 @@ def decompress(compressed_bytes):
     """
     >>> decompress(b'9\\x98M\\xa7\\x03a\\x94@t2\\x9e\\x0e\\x90\\x00')
     b'sample text'
+    >>> decompress(b'\\x80\\x00\\x0f\\xef\\xf8\\x08')
+    b'\\x00\\x7f\\xff'
 
     """
     decoder = ByteDecoder()
@@ -68,7 +71,9 @@ class ByteDecoder(object):
         L{ByteEncoder.encodetobytes}. See L{ByteEncoder} for an
         example of use.
         """
-        codepoints = self._unpacker.unpack(bytesource)
+        codepoints = takewhile(
+            lambda codepoint: codepoint != END_OF_INFO_CODE,
+            self._unpacker.unpack(bytesource))
         clearbytes = self._decoder.decode(codepoints)
 
         return clearbytes
@@ -141,7 +146,8 @@ class BitUnpacker(object):
                     pointwidth = minwidth
                 else:
                     # is this too late?
-                    while codesize >= (2 ** pointwidth):
+                    while (pointwidth < DEFAULT_MAX_BITS and
+                           codesize >= (2 ** pointwidth)):
                         pointwidth = pointwidth + 1
 
                 if codepoint == END_OF_INFO_CODE:
@@ -228,12 +234,17 @@ class Decoder(object):
         else:
             if codepoint in self._codepoints:
                 ret = self._codepoints[codepoint]
-                if None != self._prefix:
+                if (None != self._prefix and
+                        len(self._codepoints) < (1 << DEFAULT_MAX_BITS)):
                     self._codepoints[len(self._codepoints)] = self._prefix + ret[0:1]
 
-            else:
-                ret = self._prefix + ret[0:1]
+            elif (codepoint == len(self._codepoints) and
+                  None != self._prefix and
+                  len(self._codepoints) < (1 << DEFAULT_MAX_BITS)):
+                ret = self._prefix + self._prefix[0:1]
                 self._codepoints[len(self._codepoints)] = ret
+            else:
+                raise ValueError("Invalid LZW codepoint: {}".format(codepoint))
 
             self._prefix = ret
 
