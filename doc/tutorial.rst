@@ -268,6 +268,7 @@ Extracting texts
 ----------------
 
 Getting texts from a page is super easy. They are available on :attr:`~pdfreader.viewer.SimpleCanvas.strings` and
+:attr:`~pdfreader.viewer.SimpleCanvas.grouped_strings`, and
 :attr:`~pdfreader.viewer.SimpleCanvas.text_content` attributes.
 
 Let's go to the previous page (:download:`#7 <examples/pdfs/tutorial-example.pdf>`) and extract some data.
@@ -287,6 +288,10 @@ Remember, when you navigate another page the viewer resets the canvas.
 Let's render the page and see the texts.
   - Decoded plain text strings are on :attr:`~pdfreader.viewer.SimpleCanvas.strings`
     (by pieces and in order they come on the page)
+  - Decoded text grouped by each ``Tj`` or ``TJ`` text-showing operator is on
+    :attr:`~pdfreader.viewer.SimpleCanvas.grouped_strings`. Numeric positioning
+    adjustments within ``TJ`` arrays do not insert spaces; use coordinates and
+    font metrics when layout-aware spacing is required.
   - Decoded strings with PDF markdown are on :attr:`~pdfreader.viewer.SimpleCanvas.text_content`
 
 .. doctest::

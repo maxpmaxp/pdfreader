@@ -29,6 +29,8 @@ pdfreader.viewer submodule
           :annotation:
         .. autoattribute:: strings
           :annotation:
+        .. autoattribute:: grouped_strings
+          :annotation:
         .. autoattribute:: images
           :annotation:
         .. autoattribute:: inline_images
