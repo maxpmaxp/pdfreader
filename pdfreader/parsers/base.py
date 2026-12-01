@@ -179,13 +179,19 @@ class BasicTypesParser(object):
         >>> s = b'%\\n'
         >>> BasicTypesParser(s, 0).comment()
         '%'
+
+        Comment ending at EOF
+        >>> s = b'%comment without trailing newline'
+        >>> BasicTypesParser(s, 0).comment()
+        '%comment without trailing newline'
         """
         if self.current != b"%":
             self.on_parser_error("% expected")
         line = b""
-        while not self.is_eol:
+        while not (self.is_eol or self.is_eof):
             line += self.next()
-        self.eol()
+        if self.is_eol:
+            self.eol()
         return Comment(line.decode(DEFAULT_ENCODING))
 
     def numeric(self):
