@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=40.8.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.coverage.run]
+branch = true
+source = ["pdfreader"]
+
+[tool.coverage.report]
+fail_under = 60
+show_missing = true
+skip_covered = true
