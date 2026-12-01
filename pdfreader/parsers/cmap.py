@@ -62,9 +62,10 @@ class CMapParser(BasicTypesParser):
 
     def cmap(self):
         """
-        >>> import pkg_resources
+        >>> from pathlib import Path
+        >>> samples_dir = Path(__file__).with_name('cmap-samples')
 
-        >>> fd = pkg_resources.resource_stream('pdfreader.parsers', 'cmap-samples/cmap-sample-missing-name.txt')
+        >>> fd = (samples_dir / 'cmap-sample-missing-name.txt').open('rb')
         >>> cmap = CMapParser(fd).cmap()
         >>> cmap.name is None
         True
@@ -73,14 +74,14 @@ class CMapParser(BasicTypesParser):
         >>> cmap.bf_ranges['01']
         ' '
 
-        >>> fd = pkg_resources.resource_stream('pdfreader.parsers', 'cmap-samples/cmap-empty-name.txt')
+        >>> fd = (samples_dir / 'cmap-empty-name.txt').open('rb')
         >>> cmap = CMapParser(fd).cmap()
         >>> cmap.name
         ''
         >>> len(cmap.bf_ranges.ranges)
         1
 
-        >>> fd = pkg_resources.resource_stream('pdfreader.parsers', 'cmap-samples/cmap-sample-3.txt')
+        >>> fd = (samples_dir / 'cmap-sample-3.txt').open('rb')
         >>> cmap = CMapParser(fd).cmap()
         >>> cmap.name
         'Adobe-Identity-UCS'
@@ -89,7 +90,7 @@ class CMapParser(BasicTypesParser):
         >>> cmap.codespace_ranges
         <CodespaceRanges:ranges=[<Range:0000-FFFF>]>
 
-        >>> fd = pkg_resources.resource_stream('pdfreader.parsers', 'cmap-samples/cmap-sample.txt')
+        >>> fd = (samples_dir / 'cmap-sample.txt').open('rb')
         >>> cmap = CMapParser(fd).cmap()
         >>> cmap.name
         '83pv-RKSJ-H'
@@ -104,14 +105,14 @@ class CMapParser(BasicTypesParser):
         >>> cmap.bf_ranges
         <MappedCodespaceRanges:ranges=[]>
 
-        >>> fd = pkg_resources.resource_stream('pdfreader.parsers', 'cmap-samples/cmap-sample-2.txt')
+        >>> fd = (samples_dir / 'cmap-sample-2.txt').open('rb')
         >>> cmap = CMapParser(fd).cmap()
         >>> cmap.name
         'Adobe-Identity-UCS'
         >>> len(cmap.bf_ranges.ranges)
         69
 
-        >>> fd = pkg_resources.resource_stream('pdfreader.parsers', 'cmap-samples/cmap-sample-bfrange-with-list.txt')
+        >>> fd = (samples_dir / 'cmap-sample-bfrange-with-list.txt').open('rb')
         >>> cmap = CMapParser(fd).cmap()
         >>> cmap.name
         'Adobe-Identity-UCS'
@@ -124,7 +125,7 @@ class CMapParser(BasicTypesParser):
         >>> cmap.bf_ranges['0045']
         '6'
 
-        >>> fd = pkg_resources.resource_stream('pdfreader.parsers', 'cmap-samples/cmap-sample-bfrange-with-list.txt')
+        >>> fd = (samples_dir / 'cmap-sample-bfrange-with-list.txt').open('rb')
         >>> cmap = CMapParser(fd).cmap()
         >>> cmap.name
         'Adobe-Identity-UCS'
