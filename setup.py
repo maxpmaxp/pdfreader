@@ -150,10 +150,12 @@ setup(name="pdfreader",
               'coverage[toml]>=7.0; python_version >= "3.7"',
               'flake8>=3.9,<4; python_version < "3.8"',
               'flake8>=7.0; python_version >= "3.8"',
+              'importlib-metadata<5; python_version < "3.8"',
           ],
           'docs': [
               'sphinx>=4.5,<5; python_version < "3.8"',
               'sphinx>=7.0; python_version >= "3.8"',
+              'setuptools<81',
           ],
       },
       entry_points={
