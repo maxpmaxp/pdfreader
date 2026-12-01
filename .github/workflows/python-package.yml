@@ -4,7 +4,6 @@ on:
   push:
     branches: ["master"]
   pull_request:
-    branches: ["master"]
 
 jobs:
   test:
@@ -42,3 +41,9 @@ jobs:
         python -m pip install --upgrade pip build twine
         python -m build
         python -m twine check dist/*
+    - name: Upload development distributions
+      uses: actions/upload-artifact@v7
+      with:
+        name: pdfreader-${{ github.sha }}
+        path: dist/*
+        if-no-files-found: error
