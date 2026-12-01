@@ -1,7 +1,11 @@
 import codecs
 import logging
 log = logging.getLogger(__name__)
-from importlib import resources
+try:
+    from importlib import resources
+    resources.files
+except (ImportError, AttributeError):
+    import importlib_resources as resources
 
 from io import BytesIO
 
@@ -15,6 +19,13 @@ register_pdf_encodings()
 
 
 class PredefinedCmaps(object):
+    """
+    Load and cache the predefined character maps bundled with the package.
+
+    >>> cmap = PredefinedCmaps.get('H')
+    >>> cmap is PredefinedCmaps.get('H')
+    True
+    """
     _cache = {}
 
     @staticmethod

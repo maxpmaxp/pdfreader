@@ -1,13 +1,8 @@
 #!/usr/bin/python
 import sys
 
-if sys.version_info[:2] < (3, 4):
-    raise RuntimeError("Python version >= 3.4 required.")
-
-import warnings
-
 if sys.version_info[:2] < (3, 6):
-    warnings.warn("Python version >= 3.6 required.")
+    raise RuntimeError("Python version >= 3.6 required.")
 
 version = '0.1.16dev'
 
@@ -119,7 +114,7 @@ setup(name="pdfreader",
       url="http://github.com/maxpmaxp/pdfreader",
       keywords=["pdf", "pdfreader", "pdfparser", "adobe", "parser", "cmap"],
       license="MIT Licence",
-      python_requires=">=3.4",
+      python_requires=">=3.6",
       classifiers=[
         "Development Status :: 5 - Production/Stable",
         "Intended Audience :: Developers",
@@ -136,11 +131,12 @@ setup(name="pdfreader",
       package_data={'doc': ['doc/*'],
                     'pdfreader.codecs': ['cmaps/*']},
       zip_safe=False,
-      install_requires=['bitarray>=2.9.2',
+      install_requires=['bitarray>=2.9.2,<3; python_version < "3.7"',
+                        'bitarray>=2.9.2; python_version >= "3.7"',
                         'pillow>=7.1.0',
                         'pycryptodome>=3.19.1',
                         'python-dateutil>=2.8.1',
-                        'setuptools>=68.2.0'],
+                        'importlib_resources>=5.4,<6; python_version < "3.9"'],
       entry_points={
         'console_scripts':
                 [],
