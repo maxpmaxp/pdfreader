@@ -69,10 +69,24 @@ doctest_path = [os.path.abspath('..')]
 
 doctest_test_doctest_blocks = ''
 
+samples_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'examples', 'pdfs')
+output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '_build', 'doctest-artifacts')
+
 doctest_global_setup = """
 
-import pkg_resources
+import os.path
 from pdfreader import PDFDocument
+samples_dir = {!r}
+output_dir = {!r}
+os.makedirs(output_dir, exist_ok=True)
+original_cwd = os.getcwd()
+os.chdir(output_dir)
+
+""".format(samples_dir, output_dir)
+
+doctest_global_cleanup = """
+
+os.chdir(original_cwd)
 
 """
 

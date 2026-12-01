@@ -10,8 +10,7 @@
 .. testsetup::
 
   from pdfreader import PDFDocument
-  import pkg_resources, os.path
-  samples_dir = pkg_resources.resource_filename('doc', 'examples/pdfs')
+  import os.path
   file_name = os.path.join(samples_dir, 'tutorial-example.pdf')
 
 
@@ -87,4 +86,3 @@ that can be decoded by accessing :attr:`~pdfreader.types.objects.StreamBasedObje
 Voila! `229` bytes written :-)
 
 As it is a text file you can :download:`open it <downloads/sample-cmap.txt>` with your favorite text editor.
-

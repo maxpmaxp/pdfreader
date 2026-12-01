@@ -11,8 +11,7 @@
 .. testsetup::
 
   from pdfreader import SimplePDFViewer
-  import pkg_resources, os.path
-  samples_dir = pkg_resources.resource_filename('doc', 'examples/pdfs')
+  import os.path
   file_name = os.path.join(samples_dir, 'example-form.pdf')
 
 
