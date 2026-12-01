@@ -16,6 +16,18 @@ with shared quality gates for compatibility, tests, and releases.
 - Keep PDF creation, editing, rasterization, and GUI work outside the core
   reader unless a separate design explicitly expands the project scope.
 
+## Development and release flow
+
+- Deliver each issue fix, performance improvement, and maintenance change in a
+  separate focused pull request without changing the release version.
+- Build an unreleased development artifact for each pull request so changes can
+  be tested together without publishing them to PyPI.
+- Use an alpha or beta integration branch only to combine selected, reviewed
+  pull requests for broader compatibility and performance testing.
+- After the selected changes are stable, use one release pull request to update
+  the version and changelog once. PyPI publication happens only from the final
+  GitHub release, never from an improvement pull request.
+
 ## Foundation
 
 1. Restore a green test and documentation baseline.
