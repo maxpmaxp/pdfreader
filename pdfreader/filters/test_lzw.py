@@ -49,6 +49,35 @@ class TestLZWDecoder(unittest.TestCase):
     def test_kwkwk_code_uses_first_byte_of_previous_value(self):
         self.assertEqual(Decoder().decode([ord('A'), 258]), b'AAA')
 
+    def test_invalid_unknown_code_does_not_mutate_decoder(self):
+        decoder = Decoder()
+        decoder.decode([ord('A')])
+        codepoints = dict(decoder._codepoints)
+        prefix = decoder._prefix
+
+        with self.assertRaises(ValueError):
+            decoder.decode([decoder.code_size() + 1])
+
+        self.assertEqual(decoder._codepoints, codepoints)
+        self.assertEqual(decoder._prefix, prefix)
+        self.assertEqual(decoder.decode([decoder.code_size()]), b'AA')
+
+        with self.assertRaises(ValueError):
+            Decoder().decode([END_OF_INFO_CODE + 1])
+
+    def test_decoder_dictionary_stops_at_twelve_bits(self):
+        decoder = Decoder()
+        max_code_size = 1 << DEFAULT_MAX_BITS
+        codepoints = [0] * (max_code_size - decoder.code_size() + 9)
+
+        self.assertEqual(decoder.decode(codepoints), b'\x00' * len(codepoints))
+        self.assertEqual(decoder.code_size(), max_code_size)
+        self.assertEqual(decoder._prefix, b'\x00')
+
+        decoder.decode([CLEAR_CODE])
+        self.assertEqual(decoder.code_size(), END_OF_INFO_CODE + 1)
+        self.assertIsNone(decoder._prefix)
+
     def test_unpacker_keeps_twelve_bit_width_until_clear(self):
         codepoints = ([0] * ((1 << DEFAULT_MAX_BITS) -
                              (END_OF_INFO_CODE + 1)) +

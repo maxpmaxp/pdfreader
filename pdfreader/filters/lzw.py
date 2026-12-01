@@ -234,12 +234,17 @@ class Decoder(object):
         else:
             if codepoint in self._codepoints:
                 ret = self._codepoints[codepoint]
-                if None != self._prefix:
+                if (None != self._prefix and
+                        len(self._codepoints) < (1 << DEFAULT_MAX_BITS)):
                     self._codepoints[len(self._codepoints)] = self._prefix + ret[0:1]
 
-            else:
+            elif (codepoint == len(self._codepoints) and
+                  None != self._prefix and
+                  len(self._codepoints) < (1 << DEFAULT_MAX_BITS)):
                 ret = self._prefix + self._prefix[0:1]
                 self._codepoints[len(self._codepoints)] = ret
+            else:
+                raise ValueError("Invalid LZW codepoint: {}".format(codepoint))
 
             self._prefix = ret
 
