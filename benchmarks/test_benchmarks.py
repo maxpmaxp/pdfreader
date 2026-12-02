@@ -13,8 +13,8 @@ from benchmarks.run import ALL_CASES_BY_NAME, _facts, _render_selected_case
 
 EXPECTED_FIXTURES = {
     "generated-deep-page-tree.pdf": (
-        24665,
-        "8d16c148a312a0482f49ecc80f8104bb0c37d07c28ee60b210e3ab195af59128",
+        46185,
+        "5fbd56c038a1194baeb4adaf14f0d7656c068b8b82240f67ce5baf1a22bfca1d",
     ),
     "generated-large-stream.pdf": (
         2097599,
@@ -235,6 +235,23 @@ class ComparisonTests(unittest.TestCase):
 
 class ExternalBenchmarkTests(unittest.TestCase):
 
+    def test_page_tree_navigation_reuses_discovered_positions(self):
+        case = ALL_CASES_BY_NAME["navigate_deep_page_tree"]
+        owner, pages, summary, unused_elapsed = benchmark_run._execute_case(
+            case,
+            io.BytesIO(fixture_bytes(case.fixture)),
+            selected_pages=[],
+            random_count=0,
+        )
+
+        self.assertEqual([200, 100, 200], summary["pages"])
+        self.assertEqual([200, 100, 200], [page.BenchmarkPage for page in pages])
+        stats = owner.doc.page_tree_statistics
+        self.assertEqual(200, stats["discovered_pages"])
+        self.assertEqual(1, stats["cache_hits"])
+        self.assertEqual(261, stats["children_visited"])
+
+
     def test_render_summary_is_excluded_from_memory_measurement(self):
         case = ALL_CASES_BY_NAME["render_tutorial"]
 
@@ -337,7 +354,7 @@ class ExternalBenchmarkTests(unittest.TestCase):
             io.BytesIO(deep_page_tree_pdf()), [1, 64, 128]
         )
         facts = _facts(case, canvases, summary)
-        self.assertEqual(128, facts["page_count"])
+        self.assertEqual(256, facts["page_count"])
         self.assertEqual(3, facts["rendered_page_count"])
         self.assertEqual(3, len(owner._canvas_cache))
 

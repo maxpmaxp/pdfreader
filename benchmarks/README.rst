@@ -29,7 +29,11 @@ not exercise:
     Renders a page containing a deterministic 2 MiB content stream.
 
 ``enumerate_deep_page_tree``
-    Enumerates 128 pages below a 48-level page-tree chain.
+    Enumerates 256 pages below a 48-level page-tree chain with 16 leaf nodes.
+
+``navigate_deep_page_tree``
+    Navigates to pages 200, 100, and 200 again to measure progressive page-tree
+    discovery and reuse.
 
 ``resolve_object_stream``
     Resolves selected objects from a PDF 1.5 object stream containing 256
@@ -47,9 +51,10 @@ Every runtime sample runs in a fresh Python process with ``PYTHONHASHSEED=0``.
 The output records individual runtimes, their median, peak Python allocations,
 maximum resident set size when the platform exposes it, fixture sizes and
 hashes, Python version, and platform details. It also reports xref section and
-entry counts, registry and resolved-object counts, and viewer page, canvas, and
-decoder cache sizes when those structures exist. Object-stream measurements
-include indexed, parsed, cached, and decoded-payload eviction counts.
+entry counts, registry and resolved-object counts, viewer page, canvas, and
+decoder cache sizes, and page-tree discovery counters when those structures
+exist. Object-stream measurements include indexed, parsed, cached, and
+decoded-payload eviction counts.
 
 The benchmark workflow also pins the Python container image. The requirements
 file is a benchmark-environment lock for the project's existing runtime

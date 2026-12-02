@@ -150,15 +150,20 @@ Materialize the generator when the complete page list is useful:
   >>> len(all_pages)
   15
 
-To read a specific page without keeping every page, use
-:func:`itertools.islice`. This selects the sixth page after walking past the
-first five:
+Use :meth:`~pdfreader.document.PDFDocument.page` for one-based random access.
+The document progressively indexes the page tree, so later lookups reuse pages
+and paths already discovered:
 
 .. doctest::
 
-  >>> from itertools import islice
-  >>> page_six = next(islice(doc.pages(), 5, 6))
-  >>> page_five = next(islice(doc.pages(), 4, 5))
+  >>> page_six = doc.page(6)
+  >>> page_five = doc.page(5)
+
+An out-of-range number raises :class:`IndexError`. If application code mutates
+``Pages`` or ``Kids`` in place, call
+:meth:`~pdfreader.document.PDFDocument.invalidate_page_tree` before starting a
+new lookup or page iterator. The same explicit invalidation applies when
+replacing the document's page-tree root.
 
 PDF page numbers are conventionally one-based, while Python list indexes are
 zero-based. The eighth page is therefore at index 7:

@@ -19,5 +19,8 @@ the :doc:`viewer` for decoded page content.
 
       .. autoproperty:: metadata
       .. automethod:: pages
+      .. automethod:: page
+      .. automethod:: invalidate_page_tree
+      .. autoproperty:: page_tree_statistics
       .. automethod:: build
       .. automethod:: locate_object

@@ -38,6 +38,7 @@ CASES = (
     Case("initialize_xref_heavy", "generated-xref-heavy.pdf", "initialize"),
     Case("render_large_stream", "generated-large-stream.pdf", "render_selected"),
     Case("enumerate_deep_page_tree", "generated-deep-page-tree.pdf", "enumerate"),
+    Case("navigate_deep_page_tree", "generated-deep-page-tree.pdf", "navigation"),
     Case("resolve_object_stream", "generated-object-stream.pdf", "object_stream"),
     Case(
         "resolve_full_object_stream",
@@ -205,7 +206,7 @@ def _facts(case, result, summary):
             "resolved_count": len(summary["selected_ordinals"]),
         }
 
-    if case.operation == "random_navigation":
+    if case.operation in ("navigation", "random_navigation"):
         return {
             "navigation_count": len(summary["pages"]),
             "page_count": summary["page_count"],
@@ -268,6 +269,11 @@ def _document_statistics(owner):
         statistics_result["cached_canvases"] = len(owner._canvas_cache)
     if hasattr(owner, "_decoders"):
         statistics_result["cached_decoders"] = len(owner._decoders)
+    if hasattr(document, "page_tree_statistics"):
+        statistics_result.update(dict(
+            ("page_tree_{}".format(key), value)
+            for key, value in document.page_tree_statistics.items()
+        ))
     return statistics_result
 
 
@@ -382,6 +388,25 @@ def _random_navigation_case(source, random_count):
     return viewer, pages, summary, elapsed
 
 
+def _navigation_case(source):
+    from pdfreader import SimplePDFViewer
+
+    viewer = SimplePDFViewer(source)
+    targets = [200, 100, 200]
+    pages = []
+    started = time.perf_counter()
+    for page_number in targets:
+        viewer.navigate(page_number)
+        pages.append(viewer.current_page)
+    elapsed = time.perf_counter() - started
+    summary = {
+        "media_boxes": [_canonical(page.MediaBox) for page in pages],
+        "page_count": int(viewer.doc.root.Pages.Count),
+        "pages": targets,
+    }
+    return viewer, pages, summary, elapsed
+
+
 def _execute_case(case, source, selected_pages, random_count):
     if case.operation == "parse":
         started = time.perf_counter()
@@ -404,6 +429,8 @@ def _execute_case(case, source, selected_pages, random_count):
         return _object_stream_case(source)
     if case.operation == "object_stream_all":
         return _object_stream_case(source, resolve_all=True)
+    if case.operation == "navigation":
+        return _navigation_case(source)
     if case.operation == "random_navigation":
         return _random_navigation_case(source, random_count)
     raise ValueError("Unknown benchmark operation {}".format(case.operation))
