@@ -47,8 +47,7 @@ class StreamBasedObject(Stream):
 
     @classmethod
     def from_stream(cls, other):
-        obj = super(StreamBasedObject, StreamBasedObject).from_stream(other)
-        obj.doc = other.doc
+        return cls(other.doc, other)
 
     def __getattr__(self, item):
         if item in self._cache:
