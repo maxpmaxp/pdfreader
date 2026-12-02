@@ -46,6 +46,14 @@ class BasicTypesParser(object):
     def reset(self, n):
         return self.buffer.reset(n)
 
+    @property
+    def boundary_scan_stats(self):
+        return dict(self.buffer.boundary_scan_stats)
+
+    def record_boundary_scan(self, name, count=1):
+        stats = self.buffer.boundary_scan_stats
+        stats[name] = stats.get(name, 0) + count
+
     def on_parser_error(self, message):
         # ToDo: display parsing context here
         raise self.exception_class(message)
@@ -474,16 +482,12 @@ class BasicTypesParser(object):
             # Work around wrong length. See https://github.com/maxpmaxp/pdfreader/issues/68
             err_state = self.get_state()
             logging.debug("Wrong stream length: {}. Trying to work around the issue.".format(length))
+            self.record_boundary_scan('endstream_fallbacks')
             self.set_state(state)
-            data = self.read(9)
-            while not data.endswith(b'endstream'):
-                ch = self.next()
-                if ch is None:
-                    self.set_state(err_state)
-                    self.on_parser_error("endstream expected")
-                data += ch
-
-            data = data[:-9]
+            data = self.buffer.read_until(b'endstream')
+            if data is None:
+                self.set_state(err_state)
+                self.on_parser_error("endstream expected")
             while data and data[-1:] in EOL:
                 data = data[:-1]
 

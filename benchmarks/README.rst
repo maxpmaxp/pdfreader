@@ -16,6 +16,17 @@ environment and run the measurements::
     python -m pip install --requirement benchmarks/requirements.txt
     python benchmarks/run.py --repeat 3 --output benchmark-results.json
 
+Parser boundary scans have a separate deterministic microbenchmark so the
+malformed-stream recovery and inline-image paths can be measured without a
+large binary fixture::
+
+    python benchmarks/boundary_scans.py --repeat 5 --size 262144
+
+Each case reports a content length and SHA-256 digest. The malformed-stream
+case also reports how often its compatibility fallback was used.
+Set ``PDFREADER_BENCHMARK_PROJECT_ROOT`` to a merge-base worktree to run the
+same benchmark script against that checkout.
+
 Use ``--check-only`` to validate each fixture's semantic output once without
 the separate peak-memory pass. Use ``--list`` to inspect the available cases.
 

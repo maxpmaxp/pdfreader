@@ -407,19 +407,12 @@ class PDFParser(BasicTypesParser):
             pdfreader.exceptions.ParserException: %%EOF not found
         """
         self.reset(-1024)
-        window = b''
-        for _ in range(5):
-            window = self.prev() + window
-
-        n_read = len(window)
-
-        while n_read < 1024 and not self.is_eof:
-            if window == b"%%EOF":
-                break
-            window = self.prev() + window[:-1]
-            n_read += 1
-        else:
+        distance = self.buffer.rfind(b"%%EOF", max_bytes=1024)
+        if distance < 0:
             self.on_parser_error("%%EOF not found")
+        marker_position = self.buffer.position - distance
+        self.reset(marker_position)
+        self.prev()
         return True
 
     def xref_offset(self):
@@ -447,21 +440,11 @@ class PDFParser(BasicTypesParser):
         """
         self.seek_eof()
         token = b'startxref'
-        window = b''
-        for _ in range(len(token)):
-            window = self.prev() + window
-
-        n_read = len(window)
-
-        while not self.is_eof:
-            if window == token:
-                break
-            window = self.prev() + window[:-1]
-            n_read += 1
-        else:
+        distance = self.buffer.rfind(token)
+        if distance < 0:
             self.on_parser_error("startxref not found")
-
-        self.read(len(token) + 1)
+        marker_position = self.buffer.position - distance
+        self.reset(marker_position + len(token))
         self.maybe_spaces_or_comments()
         offset = self.non_negative_int()
         return offset
@@ -673,21 +656,16 @@ class RegistryPDFParser(PDFParser):
 
     def skip_backwards_until(self, s):
         self.prev()
-        l = len(s)
-        token = self.read_backward(l)
-        while token != s:
-            token = self.prev() + token[:-1]
-        self.next()
+        if not self.buffer.skip_backwards_until(s):
+            raise TypeError("{} not found".format(s))
 
     def skip_until_prev_indirect_object(self):
         """ This method is just an attempt to locate end of the current object, and may get broken by some
             specific example. Makes sense for brute-force objetcs lookup only
         """
         self.prev()
-        token = self.read_backward(6)
-        while token != b"endobj":
-            token = self.prev() + token[:-1]
-        self.next()
+        if not self.buffer.skip_backwards_until(b"endobj"):
+            raise TypeError("endobj not found")
         self.read(6)
         self.maybe_spaces_or_comments()
 

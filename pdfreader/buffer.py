@@ -96,6 +96,7 @@ class Buffer(object):
         self.last_block_offset = None
         self.index = None
         self.data = b''
+        self.boundary_scan_stats = {}
         self.reset(offset)
         self.stack = []
 
@@ -182,10 +183,19 @@ class Buffer(object):
         """Absolute position of the current byte."""
         return self.last_block_offset + self.index
 
-    def find(self, token):
+    @staticmethod
+    def _forward_search_size(start, offset, read_size, max_bytes):
+        if max_bytes is None:
+            return read_size
+        remaining = max_bytes - (offset - start)
+        return min(read_size, max(0, remaining))
+
+    def find(self, token, max_bytes=None):
         """Return the distance to ``token`` without moving the buffer."""
         if not token:
             raise ValueError("An empty token cannot be searched")
+        if max_bytes is not None and max_bytes < 0:
+            raise ValueError("max_bytes cannot be negative")
 
         start = max(0, self.position)
         offset = start
@@ -194,15 +204,22 @@ class Buffer(object):
         read_size = max(self.block_size, len(token))
         try:
             while True:
-                data = self._read_chunk(offset, read_size)
+                size = self._forward_search_size(
+                    start, offset, read_size, max_bytes)
+                if not size:
+                    return -1
+                data = self._read_chunk(offset, size)
                 if not data:
                     return -1
                 window = overlap + data
                 found = window.find(token)
                 if found >= 0:
                     absolute = offset - len(overlap) + found
-                    return absolute - start
-                if len(data) < read_size:
+                    distance = absolute - start
+                    fits = max_bytes is None \
+                        or distance + len(token) <= max_bytes
+                    return distance if fits else -1
+                if len(data) < size:
                     return -1
                 if overlap_size:
                     overlap = window[-overlap_size:]
@@ -210,13 +227,63 @@ class Buffer(object):
         finally:
             self.fileobj.seek(max(0, self.position))
 
-    def skip_until(self, token):
+    def rfind(self, token, max_bytes=None):
+        """Return the backward distance to ``token`` without moving."""
+        if not token:
+            raise ValueError("An empty token cannot be searched")
+        if max_bytes is not None and max_bytes < 0:
+            raise ValueError("max_bytes cannot be negative")
+
+        current = self.position
+        end = max(0, current + 1)
+        lower = 0 if max_bytes is None else max(0, end - max_bytes)
+        offset = end
+        overlap = b''
+        overlap_size = len(token) - 1
+        read_size = max(self.block_size, len(token))
+        try:
+            while offset > lower:
+                size = min(read_size, offset - lower)
+                offset -= size
+                data = self._read_chunk(offset, size)
+                if not data:
+                    return -1
+                window = data + overlap
+                found = window.rfind(token)
+                if found >= 0 and found + len(token) <= len(window):
+                    absolute = offset + found
+                    return current - absolute
+                if overlap_size:
+                    overlap = window[:overlap_size]
+        finally:
+            self.fileobj.seek(max(0, self.position))
+        return -1
+
+    def read_until(self, token, max_bytes=None):
+        """Read through ``token`` and return the bytes preceding it."""
+        distance = self.find(token, max_bytes=max_bytes)
+        if distance < 0:
+            return None
+        data = self.read(distance)
+        self.read(len(token))
+        return data
+
+    def skip_until(self, token, max_bytes=None):
         """Move immediately after ``token`` and report whether it was found."""
         start = max(0, self.position)
-        distance = self.find(token)
+        distance = self.find(token, max_bytes=max_bytes)
         if distance < 0:
             return False
         self.reset(start + distance + len(token))
+        return True
+
+    def skip_backwards_until(self, token, max_bytes=None):
+        """Move to the start of the previous ``token`` occurrence."""
+        current = self.position
+        distance = self.rfind(token, max_bytes=max_bytes)
+        if distance < 0:
+            return False
+        self.reset(current - distance)
         return True
 
     def _raise_forward_read_error(self, remaining, message):
