@@ -124,8 +124,9 @@ Acceptance:
 - Correct xref-stream `/Index` handling for every range pair, not only the
   first pair.
 - Correct xref-stream row semantics: key type-2 entries by the compressed
-  object's row number, retain the object-stream number separately, and apply
-  the specification's type-1 default when the first `/W` field is omitted.
+  object's number derived from the current `/Index` range, retain the
+  object-stream number separately, and apply the specification's type-1
+  default when the first `/W` field is omitted.
 - Remove duplicate work in `XRef.merge()` and retain malformed-document
   fallbacks behind focused regression tests.
 
@@ -135,8 +136,9 @@ Acceptance:
   benchmark environment.
 - Direct, incremental, stream, compressed, free, missing, and malformed xref
   cases produce compatible results.
-- Focused fixtures cover multi-range `/Index` arrays, omitted type fields, and
-  type-2 rows whose object number differs from their object-stream number.
+- Focused fixtures cover omitted type fields and type-2 entries in nonzero,
+  gapped, multi-range `/Index` arrays whose compressed-object number differs
+  from their object-stream number.
 - Lookup complexity is constant with respect to the number of incremental xref
   sections after document initialization.
 
@@ -197,9 +199,10 @@ Acceptance:
 - Accessing one compressed object does not materialize unrelated objects from
   the same object stream.
 - Lazy access returns the same public object types and values as 0.1.16.
-- Retained memory is proportional to accessed objects rather than total
-  compressed objects. Peak memory may include one decompressed object stream,
-  but its decoded payload must not remain cached indefinitely.
+- Compact index metadata grows linearly with the number of compressed objects;
+  retained materialized-object payload grows only with accessed objects. Peak
+  memory may include one decompressed object stream, but its decoded payload
+  must not remain cached indefinitely.
 
 ### 7. Page-tree navigation index
 
