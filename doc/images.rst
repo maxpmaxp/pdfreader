@@ -64,20 +64,21 @@ For low-level access, resolve the page's resource entry with
 .. code-block:: python
 
   from pdfreader import PDFDocument
+  from pdfreader.viewer.resources import Resources
 
   with open("document.pdf", "rb") as stream:
       document = PDFDocument(stream)
       page = document.page(1)
-      xobjects = page.Resources.XObject or {}
+      xobjects = Resources.from_page(page).XObject
 
       for name in xobjects:
           image = xobjects[name]
           if getattr(image, "Subtype", None) == "Image":
               print(name, image.Width, image.Height, image.Filter)
 
-The page wrapper resolves an indirect resource when it is indexed. The image
-object exposes its PDF dictionary attributes, encoded ``data``, and decoded
-:attr:`~pdfreader.types.objects.Image.filtered` stream. Use
+``Resources.from_page`` applies inherited page-tree resource dictionaries. The
+image object exposes its PDF dictionary attributes, encoded ``stream``, and
+decoded :attr:`~pdfreader.types.objects.Image.filtered` stream. Use
 :meth:`~pdfreader.types.objects.Image.to_Pillow` when the application needs a
 Pillow object rather than PDF-native bytes.
 

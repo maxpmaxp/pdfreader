@@ -42,8 +42,15 @@ boundary as well.
    from fastapi import FastAPI, File, HTTPException, UploadFile
    from pdfreader import SimplePDFViewer
    from pdfreader.exceptions import EOFException, ParserException
+   from starlette.concurrency import run_in_threadpool
 
    app = FastAPI()
+
+
+   def _extract_first_page(stream):
+       viewer = SimplePDFViewer(stream)
+       viewer.render()
+       return "".join(viewer.canvas.strings).strip()
 
 
    @app.post("/extract-first-page")
@@ -56,10 +63,8 @@ boundary as well.
 
        try:
            await file.seek(0)
-           viewer = SimplePDFViewer(file.file)
-           viewer.render()
-           text = "".join(viewer.canvas.strings).strip()
-       except (EOFException, ParserException, IndexError, ValueError) as exc:
+           text = await run_in_threadpool(_extract_first_page, file.file)
+       except (EOFException, ParserException, IndexError, TypeError, ValueError) as exc:
            raise HTTPException(
                status_code=422, detail="Invalid or unsupported PDF"
            ) from exc
@@ -110,7 +115,7 @@ application-level input and output limits are still useful.
    for pdf_path in sorted(input_dir.glob("*.pdf")):
        try:
            text = extract_text(pdf_path)
-       except (EOFException, ParserException, IndexError, ValueError) as exc:
+       except (EOFException, ParserException, IndexError, TypeError, ValueError) as exc:
            # Keep the batch moving, but make the failed input visible.
            print("Skipping {}: {}".format(pdf_path, exc))
            continue
@@ -194,9 +199,11 @@ image conversion and OCR respectively.
 
 .. code-block:: python
 
+   from io import BytesIO
    from pathlib import Path
 
    import pytesseract
+   from PIL import Image as PillowImage
    from pdfreader import SimplePDFViewer
 
 
@@ -210,12 +217,20 @@ image conversion and OCR respectively.
                yield image
 
 
+   def to_pillow(image):
+       # Inline JPEG/JPX images expose their encoded bytes as ``data`` rather
+       # than the stream attribute used by PDF image XObjects.
+       if not hasattr(image, "stream") and image.Filter in ("DCTDecode", "JPXDecode"):
+           return PillowImage.open(BytesIO(image.data))
+       return image.to_Pillow()
+
+
    def ocr_canvas(canvas):
        recognized = []
        for image in iter_images(canvas):
            try:
-               pil_image = image.to_Pillow()
-           except (AttributeError, OSError, TypeError, ValueError):
+               pil_image = to_pillow(image)
+           except (AttributeError, KeyError, NotImplementedError, OSError, TypeError, ValueError):
                # An unsupported or malformed image should not discard the
                # other images on this page.
                continue

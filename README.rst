@@ -37,6 +37,9 @@ Use ``SimplePDFViewer`` to decode text fragments from every page::
           print(text)
           print()
 
+The compact example reads page-level strings. Text rendered inside a form
+XObject is available in the nested canvases under ``canvas.forms``.
+
 For lower-level access, ``PDFDocument`` exposes the document catalog, page
 tree, indirect objects, streams, and metadata. For PDFs with missing Unicode
 mappings, use the `unknown-glyph diagnostics and custom mapping guide
