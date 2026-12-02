@@ -539,6 +539,7 @@ class CCITTG3Parser:
         self._damaged_rows = 0
         self._last_line = None
         self._last_line_damaged = False
+        self._align_after_eol = None
 
     def feedbytes(self, data):
         self._data = data
@@ -546,24 +547,13 @@ class CCITTG3Parser:
         while self._bitpos < len(self._data) * 8:
             if not self.end_of_block and self.rows and self.rows <= self._y:
                 break
-            start = self._bitpos
             try:
                 line, finished = self._decode_next_line(self.bytealign)
             except self.InvalidData:
-                if self.bytealign:
-                    self._bitpos = start
-                    try:
-                        line, finished = self._decode_next_line(False)
-                    except self.InvalidData:
-                        self._bitpos = self._line_start
-                        if not self._recover_damaged_line():
-                            raise
-                        continue
-                else:
-                    self._bitpos = self._line_start
-                    if not self._recover_damaged_line():
-                        raise
-                    continue
+                self._bitpos = self._line_start
+                if not self._recover_damaged_line():
+                    raise
+                continue
             if finished:
                 return
             if line is None:
@@ -571,9 +561,17 @@ class CCITTG3Parser:
             self._output_line(line, damaged=False)
 
     def _decode_next_line(self, bytealign):
-        if bytealign:
+        if bytealign and self._align_after_eol:
+            eol_count = self._consume_eols()
             self._align_byte()
-        eol_count = self._consume_eols()
+        else:
+            if bytealign:
+                self._align_byte()
+            eol_count = self._consume_eols()
+            if bytealign and eol_count and self._align_after_eol is None:
+                self._align_after_eol = self._bitpos % 8 == 0
+        if bytealign and self._align_after_eol and not eol_count:
+            self._align_byte()
         if self.end_of_block and 6 <= eol_count:
             return None, True
         if len(self._data) * 8 <= self._bitpos:

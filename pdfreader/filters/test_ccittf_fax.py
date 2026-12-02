@@ -224,17 +224,17 @@ class TestCCITTG3Decoder(unittest.TestCase):
 
     def test_aligns_row_data_after_end_of_line(self):
         data = pack_bits('0000' + EOL + WHITE[5] + EOL + WHITE[5])
+        for end_of_line in (False, True):
+            decoded = ccittfaxdecode(data, {
+                'K': 0,
+                'Columns': 5,
+                'Rows': 2,
+                'EndOfBlock': False,
+                'EndOfLine': end_of_line,
+                'EncodedByteAlign': True,
+            })
 
-        decoded = ccittfaxdecode(data, {
-            'K': 0,
-            'Columns': 5,
-            'Rows': 2,
-            'EndOfBlock': False,
-            'EndOfLine': True,
-            'EncodedByteAlign': True,
-        })
-
-        self.assertEqual(decoded, b'\xf8\xf8')
+            self.assertEqual(decoded, b'\xf8\xf8')
 
     def test_honors_black_is_one(self):
         data = pack_bits(WHITE[0] + BLACK[8])
