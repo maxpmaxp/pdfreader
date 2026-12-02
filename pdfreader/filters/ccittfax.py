@@ -526,15 +526,19 @@ class CCITTG3Parser:
     InvalidData = CCITTG4Parser.InvalidData
 
     def __init__(self, width, bytealign=False, end_of_line=False,
-                 end_of_block=True, rows=0):
+                 end_of_block=True, rows=0, damaged_rows_before_error=0):
         self.width = width
         self.bytealign = bytealign
         self.end_of_line = end_of_line
         self.end_of_block = end_of_block
         self.rows = rows
+        self.damaged_rows_before_error = damaged_rows_before_error
         self._data = b''
         self._bitpos = 0
         self._y = 0
+        self._damaged_rows = 0
+        self._last_line = None
+        self._last_line_damaged = False
 
     def feedbytes(self, data):
         self._data = data
@@ -542,22 +546,26 @@ class CCITTG3Parser:
         while self._bitpos < len(self._data) * 8:
             if not self.end_of_block and self.rows and self.rows <= self._y:
                 break
-            if self.bytealign:
+
+            eol_count = self._consume_eols()
+            if not eol_count and self.bytealign:
                 self._align_byte()
-
-            eol_count = 0
-            while self._consume_eol():
-                eol_count += 1
-                if self.end_of_block and 6 <= eol_count:
-                    return
-
+                eol_count = self._consume_eols()
+            if self.end_of_block and 6 <= eol_count:
+                return
             if len(self._data) * 8 <= self._bitpos:
                 break
             if self._y and self._remaining_bits_are_padding():
                 break
-            if self.end_of_line and not eol_count:
-                raise self.InvalidData("Missing end-of-line code")
-            self._decode_line()
+            try:
+                if self.end_of_line and not eol_count:
+                    raise self.InvalidData("Missing end-of-line code")
+                line = self._decode_line()
+            except self.InvalidData:
+                if not self._recover_damaged_line():
+                    raise
+            else:
+                self._output_line(line, damaged=False)
 
     def _read_bit(self):
         if len(self._data) * 8 <= self._bitpos:
@@ -594,6 +602,45 @@ class CCITTG3Parser:
         self._bitpos = start
         return False
 
+    def _consume_eols(self):
+        count = 0
+        while self._consume_eol():
+            count += 1
+        return count
+
+    def _seek_eol(self):
+        zeros = 0
+        while self._bitpos < len(self._data) * 8:
+            if self._read_bit():
+                if 11 <= zeros:
+                    self._bitpos -= 12
+                    return True
+                zeros = 0
+            else:
+                zeros += 1
+        return False
+
+    def _recover_damaged_line(self):
+        if (not self.end_of_line or
+                self.damaged_rows_before_error <= self._damaged_rows or
+                not self._seek_eol()):
+            return False
+        self._damaged_rows += 1
+        if self._last_line is not None and not self._last_line_damaged:
+            line = self._last_line
+        else:
+            line = array.array('b', [1] * self.width)
+        self._output_line(line, damaged=True)
+        return True
+
+    def _output_line(self, line, damaged):
+        self.output_line(self._y, line)
+        self._y += 1
+        self._last_line = line
+        self._last_line_damaged = damaged
+        if not damaged:
+            self._damaged_rows = 0
+
     def _decode_run(self, tree):
         node = tree
         while isinstance(node, list):
@@ -621,8 +668,7 @@ class CCITTG3Parser:
                 if position == self.width:
                     break
                 color = 1 - color
-        self.output_line(self._y, line)
-        self._y += 1
+        return line
 
     @staticmethod
     def output_line(y, bits):
@@ -654,7 +700,8 @@ class CCITTFaxDecoder(CCITTG4Parser):
 class CCITTG3FaxDecoder(CCITTG3Parser):
 
     def __init__(self, width, bytealign=False, reversed=False,
-                 end_of_line=False, end_of_block=True, rows=0):
+                 end_of_line=False, end_of_block=True, rows=0,
+                 damaged_rows_before_error=0):
         CCITTG3Parser.__init__(
             self,
             width,
@@ -662,6 +709,7 @@ class CCITTG3FaxDecoder(CCITTG3Parser):
             end_of_line=end_of_line,
             end_of_block=end_of_block,
             rows=rows,
+            damaged_rows_before_error=damaged_rows_before_error,
         )
         self.reversed = reversed
         self._rows = []
@@ -695,6 +743,8 @@ def ccittfaxdecode(data, params):
             end_of_line=params.get('EndOfLine', False),
             end_of_block=params.get('EndOfBlock', True),
             rows=params.get('Rows', 0),
+            damaged_rows_before_error=params.get(
+                'DamagedRowsBeforeError', 0),
         )
     else:
         log.warning("CCITT mixed 1d and 2d decoder is not implemented. Returning raw unfiltered data.")

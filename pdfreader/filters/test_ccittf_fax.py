@@ -207,6 +207,20 @@ class TestCCITTG3Decoder(unittest.TestCase):
 
         self.assertEqual(decoded, b'\xff\x00')
 
+    def test_aligns_row_data_after_end_of_line(self):
+        data = pack_bits('0000' + EOL + WHITE[5] + EOL + WHITE[5])
+
+        decoded = ccittfaxdecode(data, {
+            'K': 0,
+            'Columns': 5,
+            'Rows': 2,
+            'EndOfBlock': False,
+            'EndOfLine': True,
+            'EncodedByteAlign': True,
+        })
+
+        self.assertEqual(decoded, b'\xf8\xf8')
+
     def test_honors_black_is_one(self):
         data = pack_bits(WHITE[0] + BLACK[8])
         params = {
@@ -245,6 +259,56 @@ class TestCCITTG3Decoder(unittest.TestCase):
                 'Rows': 1,
                 'EndOfBlock': False,
                 'EndOfLine': True,
+            })
+
+    def test_recovers_a_damaged_row_from_the_previous_row(self):
+        data = pack_bits(
+            EOL + WHITE[8] + EOL + '11111111' +
+            EOL + WHITE[0] + BLACK[8]
+        )
+
+        decoded = ccittfaxdecode(data, {
+            'K': 0,
+            'Columns': 8,
+            'Rows': 3,
+            'EndOfBlock': False,
+            'EndOfLine': True,
+            'DamagedRowsBeforeError': 1,
+        })
+
+        self.assertEqual(decoded, b'\xff\xff\x00')
+
+    def test_replaces_consecutive_damaged_rows_with_white(self):
+        data = pack_bits(
+            EOL + WHITE[0] + BLACK[8] +
+            EOL + '11111111' + EOL + '11111111' + EOL
+        )
+
+        decoded = ccittfaxdecode(data, {
+            'K': 0,
+            'Columns': 8,
+            'Rows': 3,
+            'EndOfBlock': False,
+            'EndOfLine': True,
+            'DamagedRowsBeforeError': 2,
+        })
+
+        self.assertEqual(decoded, b'\x00\x00\xff')
+
+    def test_rejects_damage_beyond_the_tolerance(self):
+        data = pack_bits(
+            EOL + WHITE[8] + EOL + '11111111' +
+            EOL + '11111111' + EOL
+        )
+
+        with self.assertRaises(CCITTG3Parser.InvalidData):
+            ccittfaxdecode(data, {
+                'K': 0,
+                'Columns': 8,
+                'Rows': 3,
+                'EndOfBlock': False,
+                'EndOfLine': True,
+                'DamagedRowsBeforeError': 1,
             })
 
     def test_return_to_control_overrides_rows(self):
