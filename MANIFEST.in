@@ -1,6 +1,7 @@
 include README.rst
 include CONTRIBUTING.rst
 include CHANGELOG.txt
+include RELEASING.md
 include LICENSE
 include THIRD-PARTY-NOTICES
 include SECURITY.md

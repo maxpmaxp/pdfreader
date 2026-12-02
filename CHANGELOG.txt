@@ -1,7 +1,21 @@
-pdfreader 0.1.16dev
+pdfreader 0.1.16
 ---------------------------
- - issue #138 - python 3.12 support
- - issue #135 - trailer parsing issue for linearized PDFs
+- support and test Python 3.6 through Python 3.14
+- issue #135 - fix trailer parsing for linearized PDFs
+- issue #98 - correctly stop LZW decoding at the end-of-information code
+- issue #107 - make recursive PDF object representations cycle-safe
+- issue #102 - decode CCITT Group 3 one-dimensional images
+- issue #76 - expose page annotations on ``SimpleCanvas`` while preserving the
+  ``SimplePDFViewer.annotations`` compatibility alias
+- document and test existing PDF 2.0 file-header recognition without claiming
+  complete ISO 32000-2 feature support
+- accept PDF comments that end at end-of-file without a final newline
+- add opt-in text fragments grouped by PDF text-showing operator
+- preserve resource loading compatibility on Python 3.6 through Python 3.8
+- modernize package builds, CI validation, and development artifacts
+- make GitHub Releases the guarded public-PyPI publishing path
+- add reproducible parsing, rendering, and peak-memory benchmarks
+- improve documentation, examples, search metadata, and doctest coverage
 
 
 pdfreader 0.1.15

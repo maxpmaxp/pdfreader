@@ -1,12 +1,4 @@
-# This workflow will upload a Python Package using Twine when a release is created
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python#publishing-to-package-registries
-
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-
-name: Upload Python Package
+name: Publish release to PyPI
 
 on:
   release:
@@ -15,25 +7,72 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: pypi-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
 jobs:
   deploy:
-
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
+    env:
+      PIP_INDEX_URL: https://pypi.org/simple
+      PIP_EXTRA_INDEX_URL: ""
 
     steps:
-    - uses: actions/checkout@v7
+    - name: Check out the release tag
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ github.event.release.tag_name }}
+        fetch-depth: 0
+
+    - name: Validate release tag and package versions
+      env:
+        RELEASE_TAG: ${{ github.event.release.tag_name }}
+      run: |
+        git fetch --no-tags origin master:refs/remotes/origin/master
+        git tag --points-at HEAD | grep -Fx "$RELEASE_TAG"
+        git merge-base --is-ancestor HEAD origin/master
+        python scripts/check_release_version.py "$RELEASE_TAG"
+
     - name: Set up Python
       uses: actions/setup-python@v7
       with:
-        python-version: '3.x'
-    - name: Install dependencies
+        python-version: "3.14"
+
+    - name: Install public PyPI build tools
       run: |
-        python -m pip install --upgrade pip
-        pip install build
-    - name: Build package
-      run: python -m build
-    - name: Publish package
+        python -m pip install --index-url https://pypi.org/simple --upgrade pip build twine
+
+    - name: Build and verify distributions
+      run: |
+        python -m build
+        python -m twine check dist/*
+
+    - name: Install and verify the wheel
+      env:
+        RELEASE_TAG: ${{ github.event.release.tag_name }}
+      run: |
+        python -m pip install --index-url https://pypi.org/simple --force-reinstall dist/*.whl
+        cd "$RUNNER_TEMP"
+        python - <<'PY'
+        import os
+        from importlib.metadata import version
+
+        import pdfreader
+
+        release_tag = os.environ["RELEASE_TAG"]
+        assert pdfreader.__version__ == release_tag
+        assert version("pdfreader") == release_tag
+        PY
+
+    - name: Publish distributions to public PyPI
       uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       with:
         user: __token__
         password: ${{ secrets.PYPI_API_TOKEN }}
+        repository-url: https://upload.pypi.org/legacy/
+        packages-dir: dist/
+        verify-metadata: true
+        skip-existing: false
+        attestations: false

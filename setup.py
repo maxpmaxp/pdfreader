@@ -4,7 +4,7 @@ import sys
 if sys.version_info[:2] < (3, 6):
     raise RuntimeError("Python version >= 3.6 required.")
 
-version = '0.1.16dev'
+version = '0.1.16'
 
 
 import os.path
@@ -104,7 +104,7 @@ class test(Command):
 
 setup(name="pdfreader",
       version=version,
-      description="Pythonic API for parsing PDF files",
+      description="Read and extract text, images, and metadata from PDF files",
       long_description=readme_content,
       long_description_content_type='text/x-rst',
       author="Maksym Polshcha",

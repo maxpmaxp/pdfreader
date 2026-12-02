@@ -31,7 +31,7 @@ A clear and concise description of what you expected to happen.
 If applicable, add screenshots to help explain your problem.
 
 **Desktop (please complete the following information):**
- - Pdfreader Version [e.g. 0.1.14]
+ - Pdfreader version [output of `python -c "import pdfreader; print(pdfreader.__version__)"`]
  - OS: [e.g. ubuntu-22.04]
  - Python [e.g. 3.12]
  
