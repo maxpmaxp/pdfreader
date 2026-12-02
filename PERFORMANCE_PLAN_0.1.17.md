@@ -157,7 +157,8 @@ Acceptance:
 Acceptance:
 
 - Render the bundled form fixture at least 3x faster than the 0.1.16 median.
-- Each distinct `ToUnicode` stream is parsed once per document.
+- In the default mode, each distinct `ToUnicode` stream is parsed once per
+  document. Bounded-cache mode may evict and later reparse a map.
 - Existing semantic digests, strings, forms, and image metadata remain
   unchanged.
 
@@ -226,8 +227,8 @@ Acceptance:
 
 - Fix stale `DictBasedObject` cache entries after set, delete, pop, update, and
   clear operations.
-- Add optional LRU limits for resolved objects, pages, and rendered canvases
-  using standard-library data structures.
+- Add optional LRU limits for resolved objects, parsed CMaps, pages, and
+  rendered canvases using standard-library data structures.
 - Bound `Registry.known_indirect_objects` value retention in bounded mode while
   preserving compact object offsets and xref metadata needed to reload an
   evicted object without brute-force rescanning.
