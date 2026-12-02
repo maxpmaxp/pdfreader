@@ -516,6 +516,118 @@ class CCITTG4Parser(BitParser):
             self._flush_line()
 
 
+##  CCITTG3Parser
+##
+class CCITTG3Parser:
+
+    WHITE = CCITTG4Parser.WHITE
+    BLACK = CCITTG4Parser.BLACK
+    EOL = '000000000001'
+    InvalidData = CCITTG4Parser.InvalidData
+
+    def __init__(self, width, bytealign=False, end_of_line=False,
+                 end_of_block=True, rows=0):
+        self.width = width
+        self.bytealign = bytealign
+        self.end_of_line = end_of_line
+        self.end_of_block = end_of_block
+        self.rows = rows
+        self._data = b''
+        self._bitpos = 0
+        self._y = 0
+
+    def feedbytes(self, data):
+        self._data = data
+        self._bitpos = 0
+        while self._bitpos < len(self._data) * 8:
+            if not self.end_of_block and self.rows and self.rows <= self._y:
+                break
+            if self.bytealign:
+                self._align_byte()
+
+            eol_count = 0
+            while self._consume_eol():
+                eol_count += 1
+                if self.end_of_block and 6 <= eol_count:
+                    return
+
+            if len(self._data) * 8 <= self._bitpos:
+                break
+            if self._y and self._remaining_bits_are_padding():
+                break
+            if self.end_of_line and not eol_count:
+                raise self.InvalidData("Missing end-of-line code")
+            self._decode_line()
+
+    def _read_bit(self):
+        if len(self._data) * 8 <= self._bitpos:
+            raise self.InvalidData("Truncated CCITT Group 3 data")
+        byte = self._data[self._bitpos // 8]
+        bit = bool(byte & (128 >> (self._bitpos % 8)))
+        self._bitpos += 1
+        return bit
+
+    def _align_byte(self):
+        remainder = self._bitpos % 8
+        if remainder:
+            self._bitpos += 8 - remainder
+
+    def _remaining_bits_are_padding(self):
+        remaining = len(self._data) * 8 - self._bitpos
+        if 7 < remaining:
+            return False
+        return not any(
+            self._data[index // 8] & (128 >> (index % 8))
+            for index in range(self._bitpos, len(self._data) * 8)
+        )
+
+    def _consume_eol(self):
+        start = self._bitpos
+        zeros = 0
+        while self._bitpos < len(self._data) * 8:
+            if self._read_bit():
+                if 11 <= zeros:
+                    return True
+                self._bitpos = start
+                return False
+            zeros += 1
+        self._bitpos = start
+        return False
+
+    def _decode_run(self, tree):
+        node = tree
+        while isinstance(node, list):
+            node = node[self._read_bit()]
+            if node is None:
+                raise self.InvalidData(
+                    "Invalid CCITT Group 3 code at bit {}".format(self._bitpos))
+        return node
+
+    def _decode_line(self):
+        line = array.array('b', [1] * self.width)
+        position = 0
+        color = 1
+        while True:
+            run = self._decode_run(self.WHITE if color else self.BLACK)
+            end = position + run
+            if self.width < end:
+                raise self.InvalidData(
+                    "CCITT Group 3 row exceeds {} columns".format(self.width))
+            if not color:
+                for index in range(position, end):
+                    line[index] = color
+            position = end
+            if run < 64:
+                if position == self.width:
+                    break
+                color = 1 - color
+        self.output_line(self._y, line)
+        self._y += 1
+
+    @staticmethod
+    def output_line(y, bits):
+        print(y, ''.join(str(b) for b in bits))
+
 
 ##  CCITTFaxDecoder
 ##
@@ -539,19 +651,56 @@ class CCITTFaxDecoder(CCITTG4Parser):
         self._buf += bytes.tobytes()
 
 
+class CCITTG3FaxDecoder(CCITTG3Parser):
+
+    def __init__(self, width, bytealign=False, reversed=False,
+                 end_of_line=False, end_of_block=True, rows=0):
+        CCITTG3Parser.__init__(
+            self,
+            width,
+            bytealign=bytealign,
+            end_of_line=end_of_line,
+            end_of_block=end_of_block,
+            rows=rows,
+        )
+        self.reversed = reversed
+        self._rows = []
+
+    def close(self):
+        return b''.join(self._rows)
+
+    def output_line(self, y, bits):
+        bytes = array.array('B', [0] * ((len(bits) + 7) // 8))
+        if self.reversed:
+            bits = [1 - bit for bit in bits]
+        for (index, bit) in enumerate(bits):
+            if bit:
+                bytes[index // 8] += (
+                    128, 64, 32, 16, 8, 4, 2, 1)[index % 8]
+        self._rows.append(bytes.tobytes())
+
+
 def ccittfaxdecode(data, params):
-    K = params.get('K')
-    cols = params.get('Columns')
+    K = params.get('K', 0)
+    cols = params.get('Columns', 1728)
     bytealign = params.get('EncodedByteAlign')
     reversed = params.get('BlackIs1')
     if K == -1:
         parser = CCITTFaxDecoder(cols, bytealign=bytealign, reversed=reversed)
+    elif K == 0:
+        parser = CCITTG3FaxDecoder(
+            cols,
+            bytealign=bytealign,
+            reversed=reversed,
+            end_of_line=params.get('EndOfLine', False),
+            end_of_block=params.get('EndOfBlock', True),
+            rows=params.get('Rows', 0),
+        )
     else:
-        log.warning("CCITT 1d and 2d decoders are not implemented. Returning raw unfiltered data.")
+        log.warning("CCITT mixed 1d and 2d decoder is not implemented. Returning raw unfiltered data.")
         return data
     parser.feedbytes(data)
     return parser.close()
 
 
 decode = ccittfaxdecode
-
