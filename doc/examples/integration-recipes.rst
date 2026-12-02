@@ -48,6 +48,7 @@ boundary as well.
 
 
    def _text_from_canvas(canvas):
+       """Join page text and each stored form canvas once."""
        fragments = list(canvas.strings)
        for form_canvas in canvas.forms.values():
            fragments.extend(_text_from_canvas(form_canvas))
@@ -80,6 +81,13 @@ boundary as well.
        # it here unless the application created the stream itself.
        return {"filename": file.filename, "text": text}
 
+The text helper is intentionally simple. ``SimpleCanvas`` stores form canvases
+by resource name rather than by every ``Do`` invocation, so form text is
+appended after page text and a form invoked more than once is included once.
+Use this recipe when that ordering and deduplication are acceptable. A
+position-sensitive or invocation-complete extractor needs a custom viewer or a
+lower-level content-stream pass.
+
 ``SimplePDFViewer`` starts at page one, and ``render()`` populates the current
 page's canvas. If the endpoint needs all pages, iterate over ``viewer`` and
 join each canvas's ``strings``; use an output or streaming response so the
@@ -104,6 +112,7 @@ application-level input and output limits are still useful.
 
 
    def text_from_canvas(canvas):
+       """Join page text and each stored form canvas once."""
        fragments = list(canvas.strings)
        for form_canvas in canvas.forms.values():
            fragments.extend(text_from_canvas(form_canvas))
@@ -159,6 +168,7 @@ chunks to a seekable temporary file when the payload may be large:
 
 
    def text_from_canvas(canvas):
+       """Join page text and each stored form canvas once."""
        fragments = list(canvas.strings)
        for form_canvas in canvas.forms.values():
            fragments.extend(text_from_canvas(form_canvas))
@@ -215,8 +225,9 @@ strings does it pass embedded image objects to OCR. ``SimplePDFViewer`` exposes
 page-level XObject images through ``canvas.images`` and inline images through
 ``canvas.inline_images``. Form canvases contain decoded text and inline images,
 but the current ``FormViewer`` does not populate image collections for image
-``Do`` operations. This recipe handles top-level page images and inline images
-at any form depth; it does not extract form-owned image XObjects.
+``Do`` operations or recursively render nested form XObjects. This recipe
+handles top-level page images and inline images in the page and rendered form
+canvases; it does not extract form-owned image XObjects.
 ``to_Pillow()`` converts supported objects to Pillow images. This is the
 boundary: ``pdfreader`` reads the PDF image objects, while Pillow and Tesseract
 perform image conversion and OCR respectively.
@@ -247,6 +258,7 @@ perform image conversion and OCR respectively.
 
 
    def text_from_canvas(canvas):
+       """Join page text and each stored form canvas once."""
        fragments = list(canvas.strings)
        for form_canvas in canvas.forms.values():
            fragments.extend(text_from_canvas(form_canvas))
