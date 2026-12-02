@@ -6,7 +6,7 @@ from dateutil.parser import parse as parse_date, parserinfo
 from .constants import ESCAPED_CHARS
 
 
-RE_PDF_DATETIME = re.compile("^D:(\d\d\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)([+\-Zz])(\d\d)'(\d\d)'$")
+RE_PDF_DATETIME = re.compile(r"^D:(\d\d\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)([+\-Zz])(\d\d)'(\d\d)'$")
 
 
 class cached_property(object):
