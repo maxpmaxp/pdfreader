@@ -176,7 +176,7 @@ setup(name="pdfreader",
       },
       entry_points={
         'console_scripts':
-                [],
+                ['pdfreader=pdfreader.cli:main'],
       },
       cmdclass={"doc": doc,
                 "test": test}

@@ -40,6 +40,20 @@ Use ``SimplePDFViewer`` to decode text fragments from every page::
 The compact example reads page-level strings. Text rendered inside a form
 XObject is available in the nested canvases under ``canvas.forms``.
 
+Command-line reports
+====================
+
+Installations also provide a ``pdfreader`` command and the equivalent
+``python -m pdfreader`` entry point. They report metadata, page text, image
+descriptors, and annotations without printing binary PDF data::
+
+  pdfreader --json document.pdf
+  cat document.pdf | python -m pdfreader --pages 1 -
+
+Use ``--output report.json`` for an explicit output path. See the
+`command-line interface guide <https://pdfreader.readthedocs.io/en/latest/cli.html>`_
+for the versioned JSON contract, diagnostics, and cache statistics.
+
 For lower-level access, ``PDFDocument`` exposes the document catalog, page
 tree, indirect objects, streams, and metadata. For PDFs with missing Unicode
 mappings, use the `unknown-glyph diagnostics and custom mapping guide

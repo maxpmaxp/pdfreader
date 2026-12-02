@@ -28,6 +28,10 @@ Choose a starting point
 :doc:`installation`
   Install or upgrade pdfreader and check supported Python versions.
 
+:doc:`cli`
+  Inspect PDFs from the command line with human-readable or versioned JSON
+  reports.
+
 :doc:`tutorial`
   Open a PDF, choose the right interface, and extract content in a few lines.
 
@@ -106,6 +110,7 @@ Table of contents
    :maxdepth: 3
 
    installation
+   cli
    tutorial
    text-extraction
    images
