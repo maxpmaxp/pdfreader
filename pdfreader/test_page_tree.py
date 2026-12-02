@@ -2,8 +2,9 @@ import unittest
 
 from .exceptions import ParserException
 from .page_tree import PageTreeIndex
-from .types.objects import Catalog, Page, PageTreeNode
+from .types.objects import Catalog, DictBasedObject, Page, PageTreeNode
 from .viewer.resources import Resources
+from .types.native import IndirectReference
 
 
 class FakeDocument(object):
@@ -136,6 +137,26 @@ class PageTreeIndexTest(unittest.TestCase):
         resources = Resources.from_page(target)
 
         self.assertEqual("font-object", resources.Font["InheritedFont"])
+
+    def test_resources_preserve_indirect_font_identity(self):
+        document = self.make_document(page_count=1)
+        reference = IndirectReference(12, 0)
+        document.build = lambda obj, visited=None, lazy=True: (
+            "font-object" if isinstance(obj, IndirectReference) else obj
+        )
+        document.root.Pages["Resources"] = {
+            "Font": DictBasedObject(
+                document, {"InheritedFont": reference}
+            )
+        }
+
+        resources = Resources.from_page(PageTreeIndex(document).page(1))
+
+        self.assertEqual("font-object", resources.Font["InheritedFont"])
+        self.assertIs(
+            resources.font_reference("InheritedFont"),
+            reference,
+        )
 
     def test_missing_and_non_positive_pages_raise_index_error(self):
         index = PageTreeIndex(self.make_document(page_count=2))

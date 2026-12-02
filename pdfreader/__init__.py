@@ -1,4 +1,6 @@
-from .codecs import register_pdf_encodings
+from .codecs import (
+    GlyphDiagnostic, GlyphDiagnostics, GlyphInfo, register_pdf_encodings,
+)
 from .document import PDFDocument
 from .viewer import SimplePDFViewer, PageDoesNotExist
 
