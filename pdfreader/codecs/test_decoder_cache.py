@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from . import decoder
+from .glyphs import GlyphDiagnostics
 from ..types.native import Name
 
 
@@ -36,6 +37,13 @@ class DecoderConstructionTests(unittest.TestCase):
 
 
 class DecoderCacheTests(unittest.TestCase):
+
+    def test_accepts_an_empty_shared_diagnostics_collection(self):
+        diagnostics = GlyphDiagnostics(enabled=True)
+
+        cache = decoder.DecoderCache(glyph_diagnostics=diagnostics)
+
+        self.assertIs(cache.glyph_diagnostics, diagnostics)
 
     def test_reuses_decoder_by_font_identity(self):
         cache = decoder.DecoderCache()
@@ -108,6 +116,32 @@ class DecoderCacheTests(unittest.TestCase):
 
         self.assertIs(first, decoder.default_decoder)
         self.assertIs(second, first)
+
+    def test_enabled_diagnostics_report_unknown_simple_font_bytes(self):
+        cache = decoder.DecoderCache(collect_glyph_diagnostics=True)
+        font = dict(Subtype='Type1', BaseFont='MissingMap')
+        result = cache.get_decoder(font)
+        codes = []
+
+        text = result.decode_string(
+            b'AB',
+            on_unmapped=lambda code, **unused: codes.append(code),
+        )
+
+        self.assertEqual(text, 'AB')
+        self.assertEqual(codes, [b'A', b'B'])
+
+    def test_diagnostics_survive_decoder_cache_clear(self):
+        cache = decoder.DecoderCache(collect_glyph_diagnostics=True)
+        font = dict(Subtype='Type1', BaseFont='MissingMap')
+        cache.record_unmapped(font, b'A')
+
+        cache.clear()
+        cache.record_unmapped(dict(font), b'A')
+
+        diagnostic = next(iter(cache.glyph_diagnostics))
+        self.assertEqual(diagnostic.count, 2)
+        self.assertEqual(len(cache.glyph_diagnostics), 1)
 
 
 if __name__ == '__main__':

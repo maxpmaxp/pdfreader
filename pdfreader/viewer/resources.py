@@ -1,7 +1,8 @@
 import logging
 log = logging.getLogger(__name__)
 
-from ..types.native import Dictionary, Array, Name
+from ..types.native import Dictionary, Array, IndirectReference, Name
+from ..types.objects import DictBasedObject
 from ..types.objects import Page
 
 
@@ -11,6 +12,7 @@ class Resources(object):
     _fields = ('ExtGState', 'ColorSpace', 'Pattern', 'Shading', 'XObject', 'Font', 'ProcSet', 'Properties')
 
     def __init__(self, **kwargs):
+        self._font_references = kwargs.pop('_font_references', {})
         self.ExtGState = kwargs.get('ExtGState') or {}
         self.ColorSpace = kwargs.get('ColorSpace') or {}
         self.Pattern = kwargs.get('Pattern') or {}
@@ -19,6 +21,10 @@ class Resources(object):
         self.Font = kwargs.get('Font') or {}
         self.ProcSet = kwargs.get('ProcSet') or set() # supposed to be a set predefined procedures names
         self.Properties = kwargs.get('Properties') or {}
+
+    def font_reference(self, name):
+        """Return the original indirect reference for a font, if available."""
+        return self._font_references.get(name)
 
     @classmethod
     def from_page(cls, page: Page, resources_stack=None):
@@ -38,6 +44,7 @@ class Resources(object):
 
         # build resources inheriting from parents if missing
         kwargs = {}
+        font_references = {}
         while resources_stack:
             res = resources_stack.pop()
             for entry, dict_or_array in res.items():
@@ -49,6 +56,12 @@ class Resources(object):
                         kwargs[entry] = {}
                     for k, v in dict_or_array.items():
                         kwargs[entry][k] = v
+                        if entry == 'Font':
+                            reference = _raw_reference(dict_or_array, k)
+                            if reference is None:
+                                font_references.pop(k, None)
+                            else:
+                                font_references[k] = reference
                 elif isinstance(dict_or_array, Array):
                     if entry not in kwargs:
                         kwargs[entry] = set()
@@ -61,4 +74,13 @@ class Resources(object):
                     log.debug("Skipping unexpected resources entry type: {} -> {}"
                               .format(entry, type(dict_or_array)))
 
+        kwargs['_font_references'] = font_references
         return Resources(**kwargs)
+
+
+def _raw_reference(dictionary, key):
+    if isinstance(dictionary, DictBasedObject):
+        value = dict.__getitem__(dictionary, key)
+    else:
+        value = dictionary.get(key)
+    return value if isinstance(value, IndirectReference) else None

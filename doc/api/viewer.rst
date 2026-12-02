@@ -27,6 +27,7 @@ Viewer
       :annotation:
 
    .. autoproperty:: metadata
+   .. autoproperty:: glyph_diagnostics
    .. automethod:: render
    .. automethod:: navigate
    .. automethod:: next
@@ -34,6 +35,38 @@ Viewer
    .. autoproperty:: annotations
    .. automethod:: __iter__
    .. automethod:: iter_pages
+
+Unknown glyph diagnostics
+-------------------------
+
+PDF text stores font-specific codes, not necessarily Unicode. A missing or
+incomplete ``ToUnicode`` map can therefore make some extracted characters
+unreliable. Enable structured diagnostics when you need to audit those codes::
+
+  viewer = SimplePDFViewer(source, collect_glyph_diagnostics=True)
+  viewer.render()
+  for diagnostic in viewer.glyph_diagnostics:
+      print(diagnostic.font_key, diagnostic.code_hex, diagnostic.count)
+
+Collection is disabled by default and enabling it does not change
+``canvas.strings`` or ``canvas.text_content``. Records are document-local and
+deduplicated by stable font identity plus raw source-code bytes. Page numbers
+and font resource names are retained as bounded context, including text drawn
+inside Form XObjects. ``cid`` and ``gid`` remain ``None`` unless the PDF gives
+pdfreader a reliable value; do not assume that the source code, CID, GID, or
+Unicode code point are interchangeable.
+
+.. autoclass:: pdfreader.GlyphInfo
+
+   .. autoproperty:: code_hex
+
+.. autoclass:: pdfreader.GlyphDiagnostic
+
+   .. autoproperty:: code_hex
+
+.. autoclass:: pdfreader.GlyphDiagnostics
+
+   .. automethod:: clear
 
 Canvas output
 -------------

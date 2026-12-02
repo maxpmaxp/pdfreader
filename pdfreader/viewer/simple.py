@@ -72,7 +72,15 @@ class TextOperatorsMixin(object):
 
     def __init__(self, *args, **kwargs):
         decoder_cache = kwargs.pop('decoder_cache', None)
-        self._decoder_cache = decoder_cache if decoder_cache is not None else DecoderCache()
+        collect_diagnostics = kwargs.pop('collect_glyph_diagnostics', False)
+        self._diagnostic_page_number = kwargs.pop(
+            '_diagnostic_page_number', None
+        )
+        self._decoder_cache = decoder_cache if decoder_cache is not None else DecoderCache(
+            collect_glyph_diagnostics=collect_diagnostics
+        )
+        if collect_diagnostics:
+            self._decoder_cache.glyph_diagnostics.enabled = True
         super(TextOperatorsMixin, self).__init__(*args, **kwargs)
         self.bracket_commands_stack = [] # one day we may start support BX/EX, MDC/BMC/EMC.
                                          # BI/EI comes as a part of ContentParser due to inline image object nature
@@ -91,11 +99,45 @@ class TextOperatorsMixin(object):
             return Decoder(self.resources.Font[name], cache=self._decoder_cache)
         return default_decoder
 
+    @property
+    def glyph_diagnostics(self):
+        """Document-local unresolved glyph diagnostics.
+
+        Collection is opt-in through ``collect_glyph_diagnostics=True``.
+        Nested Form XObjects contribute to this same collection.
+        """
+        return self._decoder_cache.glyph_diagnostics
+
     def decode_string(self, s):
-        if isinstance(s, HexString):
-            s = self.decoder.decode_hexstring(s)
+        name = self.gss.state.font_name
+        font = self.resources.Font.get(name)
+        if font is None:
+            decoder = default_decoder
+            on_unmapped = None
         else:
-            s = self.decoder.decode_string(s)
+            decoder = Decoder(font, cache=self._decoder_cache)
+            reference = self.resources.font_reference(name)
+            page_number = self._diagnostic_page_number
+            if page_number is None:
+                page_number = getattr(self, 'current_page_number', None)
+            if self._decoder_cache.glyph_diagnostics.enabled:
+                def on_unmapped(raw_code, cid=None, gid=None):
+                    self._decoder_cache.record_unmapped(
+                        font,
+                        raw_code,
+                        resource_name=name,
+                        page_number=page_number,
+                        reference=reference,
+                        cid=cid,
+                        gid=gid,
+                    )
+            else:
+                on_unmapped = None
+
+        if isinstance(s, HexString):
+            s = decoder.decode_hexstring(s, on_unmapped=on_unmapped)
+        else:
+            s = decoder.decode_string(s, on_unmapped=on_unmapped)
         return s
 
     def after_handler(self, obj):
@@ -185,6 +227,9 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
 
         :param fobj: file-like object: binary file descriptor, BytesIO stream etc.
         :param password: Optional. Password to access PDF content.
+        :param collect_glyph_diagnostics: Collect unresolved font-code records
+                                          without changing extracted text.
+                                          Defaults to ``False``.
 
     """
 
@@ -234,7 +279,8 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
                 rs = [xobj.Resources] if xobj.Resources else []
                 resources = Resources.from_page(self.current_page, resources_stack=rs)
                 subviewer = FormViewer(xobj.filtered, resources, self.gss,
-                                       decoder_cache=self._decoder_cache)
+                                       decoder_cache=self._decoder_cache,
+                                       _diagnostic_page_number=self.current_page_number)
                 subviewer.render()
                 self.canvas.forms[name] = subviewer.canvas
 

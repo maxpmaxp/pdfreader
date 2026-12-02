@@ -65,6 +65,56 @@ class CMapDecoderTestCase(unittest.TestCase):
 
         self.assertEqual(result, "B")
 
+    def test_reports_incomplete_mapping_at_cmap_code_boundaries(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("0001", "0041"))
+        codespaces = CodespaceRanges()
+        codespaces.add(Range("0000", "FFFF"))
+        unresolved = []
+
+        result = self.decoder(mappings, codespaces).decode_hexstring(
+            "000100020003",
+            on_unmapped=lambda code, **unused: unresolved.append(code),
+        )
+
+        self.assertEqual(result, "A\x02\x03")
+        self.assertEqual(unresolved, [b"\x00\x02", b"\x00\x03"])
+
+    def test_reports_variable_width_codes_without_splitting_bytes(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("01", "0041"))
+        mappings.add(BFChar("0203", "0042"))
+        codespaces = CodespaceRanges()
+        codespaces.add(Range("00", "7F"))
+        codespaces.add(Range("8000", "FFFF"))
+        unresolved = []
+
+        self.decoder(mappings, codespaces).decode_hexstring(
+            "048005",
+            on_unmapped=lambda code, **unused: unresolved.append(code),
+        )
+
+        self.assertEqual(unresolved, [b"\x04", b"\x80\x05"])
+
+    def test_non_unicode_cmap_reports_even_mapped_codes_with_cid(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("0001", "0041"))
+        codespaces = CodespaceRanges()
+        codespaces.add(Range("0000", "FFFF"))
+        reports = []
+        decoder = self.decoder(mappings, codespaces)
+        decoder._unicode_mapping = False
+
+        result = decoder.decode_hexstring(
+            "0001",
+            on_unmapped=lambda code, **values: reports.append(
+                (code, values["cid"])
+            ),
+        )
+
+        self.assertEqual(result, "A")
+        self.assertEqual(reports, [(b"\x00\x01", 65)])
+
 
 class MappedCodespaceRangesIndexTestCase(unittest.TestCase):
 
