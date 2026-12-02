@@ -16,9 +16,12 @@ or corrupts those mappings, extracted text can contain unexpected characters
 even though the page looks correct in a visual PDF reader.
 
 pdfreader first uses reliable PDF information such as ``ActualText``,
-``ToUnicode``, standard encodings, and encoding ``Differences``. Its optional
+``ToUnicode``, standard encodings, and encoding ``Differences``. Its opt-in
 glyph tools cover the remaining unresolved codes without changing the default
-extraction behavior.
+extraction behavior. They do not reconstruct visual layout or perform OCR.
+
+If a page is a scan with no usable text layer, inspect the page images and use
+an OCR workflow outside pdfreader. See :doc:`images` for the image boundary.
 
 Confirm the text-extraction boundary
 ------------------------------------
@@ -131,5 +134,6 @@ For searchable output where a visible placeholder is more useful::
 
 All resolver and policy behavior is opt-in. Existing applications that do not
 pass these options keep the legacy output. See the :doc:`api/viewer` reference
-for the complete records and constructor parameters, or continue with
-:doc:`large-files` when processing many pages or large documents.
+for the complete records and constructor parameters. Continue with
+:doc:`large-files` when processing many pages or large documents, or with
+:doc:`malformed-pdfs` when parsing fails before text extraction begins.

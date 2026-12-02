@@ -17,9 +17,11 @@ or full-tree scans during common navigation and extraction tasks.
 
 The historical default keeps every resolved object, visited page, parsed font
 decoder, CMap, and rendered canvas available for reuse. That remains the
-default for backward compatibility and is usually fastest when a document is
-revisited frequently. Large sequential scans and long-running services can
-instead trade some repeat parsing for predictable entry-count limits.
+default for backward compatibility and can avoid reloading values when a
+document is revisited. Large sequential scans and long-running services can
+instead trade some repeat parsing for predictable entry-count limits. Runtime
+and memory depend on the document and access pattern; measure a representative
+workload before choosing limits.
 
 Use the file-backed interface
 -----------------------------
@@ -62,8 +64,9 @@ Long-running services and sequential scans can opt into entry-count limits::
 
 Limits count entries rather than bytes. Recently used entries are retained;
 older entries are evicted and reloaded from xref, object-stream, or recorded
-file-offset metadata when needed. Eviction can add parsing work but must not
-change extracted strings, images, forms, annotations, or other PDF values.
+file-offset metadata when needed. Eviction can add parsing work. It does not
+turn image buffers, decoded streams, or application-owned objects into a hard
+byte budget, so peak memory still needs workload-specific measurement.
 
 Choose limits
 -------------
@@ -127,8 +130,10 @@ Compatibility
 
 ``CacheLimits()`` leaves every limit as ``None`` and preserves the historical
 unlimited behavior. Bounded mode is opt-in. It changes retention and may cause
-an evicted object to be represented by a new Python wrapper when revisited;
-the decoded PDF value and extracted output remain unchanged.
+an evicted object to be represented by a new Python wrapper when revisited.
+The cache contract is intended to preserve decoded PDF values and extracted
+output, but applications should still validate the fields that matter to them
+when introducing new limits.
 
 For constructor parameters and statistics properties, see the
 :doc:`api/document` and :doc:`api/viewer` references. For unresolved font codes

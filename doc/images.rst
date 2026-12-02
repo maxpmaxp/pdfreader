@@ -1,0 +1,100 @@
+.. meta::
+   :description: Extract PDF image XObjects, inline images, and image masks with pdfreader and convert supported image data to Pillow images.
+   :og:title: Extract images from PDF pages with pdfreader
+   :og:description: Choose between PDFDocument resources and SimplePDFViewer canvases for PDF image extraction, including inline images and masks.
+   :og:site_name: pdfreader documentation
+   :og:type: article
+
+Extract images from PDF pages with pdfreader
+============================================
+
+pdfreader exposes the image objects stored in a PDF. It does not rasterize a
+complete page. There are two image forms to account for:
+
+* image XObjects referenced from a page resource dictionary; and
+* inline images embedded in a page content stream between ``BI``, ``ID``, and
+  ``EI`` operators.
+
+Use :class:`~pdfreader.viewer.SimplePDFViewer` when the application already
+works page by page. Use :class:`~pdfreader.document.PDFDocument` when it needs
+to inspect resource dictionaries or other PDF objects directly. The existing
+:doc:`examples/extract_image` page shows both approaches with repository
+fixtures.
+
+Extract images from a rendered page
+-----------------------------------
+
+After :meth:`~pdfreader.viewer.SimplePDFViewer.render`, top-level image
+XObjects are in the canvas ``images`` dictionary and inline images are in the
+``inline_images`` list:
+
+.. code-block:: python
+
+  from pdfreader import SimplePDFViewer
+
+  with open("document.pdf", "rb") as stream:
+      viewer = SimplePDFViewer(stream)
+      viewer.navigate(1)
+      viewer.render()
+
+      for name, image in viewer.canvas.images.items():
+          image.to_Pillow().save("xobject-{}.png".format(name))
+
+      for number, image in enumerate(viewer.canvas.inline_images):
+          image.to_Pillow().save("inline-{}.png".format(number))
+
+``images`` is keyed by the resource name used by the page. A form XObject is
+rendered into a nested :class:`~pdfreader.viewer.SimpleCanvas`; images used by
+that form are therefore under the corresponding entry in ``canvas.forms``:
+
+.. code-block:: python
+
+  for form_name, form_canvas in viewer.canvas.forms.items():
+      for image_name, image in form_canvas.images.items():
+          image.to_Pillow().save(
+              "form-{}-{}.png".format(form_name, image_name)
+          )
+
+Inspect image resources directly
+---------------------------------
+
+For low-level access, resolve the page's resource entry with
+:class:`~pdfreader.document.PDFDocument`:
+
+.. code-block:: python
+
+  from pdfreader import PDFDocument
+
+  with open("document.pdf", "rb") as stream:
+      document = PDFDocument(stream)
+      page = document.page(1)
+      xobjects = page.Resources.XObject or {}
+
+      for name in xobjects:
+          image = xobjects[name]
+          if getattr(image, "Subtype", None) == "Image":
+              print(name, image.Width, image.Height, image.Filter)
+
+The page wrapper resolves an indirect resource when it is indexed. The image
+object exposes its PDF dictionary attributes, encoded ``data``, and decoded
+:attr:`~pdfreader.types.objects.Image.filtered` stream. Use
+:meth:`~pdfreader.types.objects.Image.to_Pillow` when the application needs a
+Pillow object rather than PDF-native bytes.
+
+Masks and conversion limits
+----------------------------
+
+An image with ``ImageMask`` set is a stencil mask, not necessarily a complete
+standalone picture. It is available through the same image collections; see
+the mask example in :doc:`examples/extract_image`.
+
+``to_Pillow()`` converts image data using the image filters and color spaces
+supported by the current parser and Pillow. It can fail for a malformed image
+or a PDF feature that this release does not decode. Inspect the PDF attributes
+and ``filtered`` data when the application needs to diagnose that boundary.
+
+Pillow is a normal runtime dependency of the current pdfreader package, so no
+separate image extra or external PDF engine is required for this API. This
+workflow does not provide OCR, page rendering, or image editing. For scanned
+pages, extract the image and pass it to a separate OCR or image-processing
+workflow.
