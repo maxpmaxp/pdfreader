@@ -220,7 +220,12 @@ class DictBasedObject(Dictionary):
 
     def __delitem__(self, item): # real signature unknown
         """ Delete self[key]. """
-        del self._cache[item]
+        self._cache.pop(item, None)
+        super(DictBasedObject, self).__delitem__(item)
+
+    def __ior__(self, other):
+        self.update(other)
+        return self
 
     def get(self, item, default=None):
         try:
@@ -240,12 +245,19 @@ class DictBasedObject(Dictionary):
     def items(self):
         return [(k, self[k]) for k in super(DictBasedObject, self).keys()]
 
-    def pop(self, i, **kwargs):
+    def clear(self):
+        self._cache.clear()
+        super(DictBasedObject, self).clear()
+
+    def pop(self, i, *args):
+        if len(args) > 1:
+            return super(DictBasedObject, self).pop(i, *args)
         if i in self:
             res = self[i]
+            self._cache.pop(i, None)
             _ = super(DictBasedObject, self).pop(i)
         else:
-            res = super(DictBasedObject, self).pop(i, **kwargs)
+            res = super(DictBasedObject, self).pop(i, *args)
         return res
 
     def popitem(self):
@@ -253,6 +265,15 @@ class DictBasedObject(Dictionary):
             raise KeyError()
         k = next(iter(super(DictBasedObject, self).keys()))
         return k, self.pop(k)
+
+    def setdefault(self, item, default=None):
+        if item not in self:
+            self[item] = default
+        return self[item]
+
+    def update(self, *args, **kwargs):
+        for item, value in dict(*args, **kwargs).items():
+            self[item] = value
 
 
 def obj_factory(doc, obj):

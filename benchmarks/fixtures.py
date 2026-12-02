@@ -6,8 +6,9 @@ from collections import OrderedDict
 LARGE_STREAM_BYTES = 2 * 1024 * 1024
 XREF_OBJECTS = 20000
 PAGE_TREE_DEPTH = 48
-PAGE_TREE_LEAVES = 16
-PAGE_TREE_PAGES = 256
+PAGE_TREE_PAGES = 128
+NAVIGATION_PAGE_TREE_LEAVES = 16
+NAVIGATION_PAGE_TREE_PAGES = 256
 OBJECT_STREAM_OBJECTS = 256
 
 
@@ -88,7 +89,7 @@ def deep_page_tree_pdf():
     objects = OrderedDict()
     objects[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
 
-    branch_node = 2 + PAGE_TREE_DEPTH
+    leaf_node = 2 + PAGE_TREE_DEPTH
     for depth in range(PAGE_TREE_DEPTH):
         number = 2 + depth
         child = number + 1
@@ -107,9 +108,61 @@ def deep_page_tree_pdf():
             + b" >>"
         )
 
-    first_leaf = branch_node + 1
-    first_page = first_leaf + PAGE_TREE_LEAVES
+    first_page = leaf_node + 1
     content_object = first_page + PAGE_TREE_PAGES
+    kids = b" ".join(
+        str(number).encode("ascii") + b" 0 R"
+        for number in range(first_page, content_object)
+    )
+    objects[leaf_node] = (
+        b"<< /Type /Pages /Parent "
+        + str(leaf_node - 1).encode("ascii")
+        + b" 0 R /Kids ["
+        + kids
+        + b"] /Count "
+        + str(PAGE_TREE_PAGES).encode("ascii")
+        + b" >>"
+    )
+    for index, number in enumerate(range(first_page, content_object), 1):
+        objects[number] = (
+            b"<< /Type /Page /Parent "
+            + str(leaf_node).encode("ascii")
+            + b" 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents "
+            + str(content_object).encode("ascii")
+            + b" 0 R /BenchmarkPage "
+            + str(index).encode("ascii")
+            + b" >>"
+        )
+    objects[content_object] = b"<< /Length 0 >>\nstream\n\nendstream"
+    return _direct_pdf(objects)
+
+
+def navigation_page_tree_pdf():
+    objects = OrderedDict()
+    objects[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+
+    branch_node = 2 + PAGE_TREE_DEPTH
+    for depth in range(PAGE_TREE_DEPTH):
+        number = 2 + depth
+        child = number + 1
+        parent = (
+            b""
+            if number == 2
+            else b" /Parent " + str(number - 1).encode("ascii") + b" 0 R"
+        )
+        objects[number] = (
+            b"<< /Type /Pages"
+            + parent
+            + b" /Kids ["
+            + str(child).encode("ascii")
+            + b" 0 R] /Count "
+            + str(NAVIGATION_PAGE_TREE_PAGES).encode("ascii")
+            + b" >>"
+        )
+
+    first_leaf = branch_node + 1
+    first_page = first_leaf + NAVIGATION_PAGE_TREE_LEAVES
+    content_object = first_page + NAVIGATION_PAGE_TREE_PAGES
     leaf_kids = b" ".join(
         str(number).encode("ascii") + b" 0 R"
         for number in range(first_leaf, first_page)
@@ -120,10 +173,12 @@ def deep_page_tree_pdf():
         + b" 0 R /Kids ["
         + leaf_kids
         + b"] /Count "
-        + str(PAGE_TREE_PAGES).encode("ascii")
+        + str(NAVIGATION_PAGE_TREE_PAGES).encode("ascii")
         + b" >>"
     )
-    pages_per_leaf = PAGE_TREE_PAGES // PAGE_TREE_LEAVES
+    pages_per_leaf = (
+        NAVIGATION_PAGE_TREE_PAGES // NAVIGATION_PAGE_TREE_LEAVES
+    )
     for leaf_index, leaf_number in enumerate(range(first_leaf, first_page)):
         page_start = first_page + leaf_index * pages_per_leaf
         page_end = page_start + pages_per_leaf
@@ -252,6 +307,7 @@ FIXTURES = OrderedDict(
         ("generated-xref-heavy.pdf", xref_heavy_pdf),
         ("generated-large-stream.pdf", large_stream_pdf),
         ("generated-deep-page-tree.pdf", deep_page_tree_pdf),
+        ("generated-navigation-page-tree.pdf", navigation_page_tree_pdf),
         ("generated-object-stream.pdf", object_stream_pdf),
     )
 )

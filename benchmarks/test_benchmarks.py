@@ -9,11 +9,12 @@ import benchmarks.run as benchmark_run
 from benchmarks.compare import compare_results
 from benchmarks.fixtures import (
     FIXTURES,
+    NAVIGATION_PAGE_TREE_LEAVES,
+    NAVIGATION_PAGE_TREE_PAGES,
     PAGE_TREE_DEPTH,
-    PAGE_TREE_LEAVES,
-    PAGE_TREE_PAGES,
     deep_page_tree_pdf,
     fixture_bytes,
+    navigation_page_tree_pdf,
 )
 from benchmarks.run import ALL_CASES_BY_NAME, _facts, _render_selected_case
 from pdfreader.document import PDFDocument
@@ -21,6 +22,10 @@ from pdfreader.document import PDFDocument
 
 EXPECTED_FIXTURES = {
     "generated-deep-page-tree.pdf": (
+        24665,
+        "8d16c148a312a0482f49ecc80f8104bb0c37d07c28ee60b210e3ab195af59128",
+    ),
+    "generated-navigation-page-tree.pdf": (
         46185,
         "5fbd56c038a1194baeb4adaf14f0d7656c068b8b82240f67ce5baf1a22bfca1d",
     ),
@@ -104,11 +109,13 @@ class GeneratedFixtureTests(unittest.TestCase):
         self.assertEqual(259, len(owner.registry.known_indirect_objects))
 
     def test_page_lookup_leaves_later_page_and_contents_unresolved(self):
-        document = PDFDocument(io.BytesIO(deep_page_tree_pdf()))
-        first_page = 2 + PAGE_TREE_DEPTH + 1 + PAGE_TREE_LEAVES
+        document = PDFDocument(io.BytesIO(navigation_page_tree_pdf()))
+        first_page = (
+            2 + PAGE_TREE_DEPTH + 1 + NAVIGATION_PAGE_TREE_LEAVES
+        )
         target_page = first_page + 199
         next_page = target_page + 1
-        content_object = first_page + PAGE_TREE_PAGES
+        content_object = first_page + NAVIGATION_PAGE_TREE_PAGES
 
         page = document.page(200)
 
@@ -118,7 +125,7 @@ class GeneratedFixtureTests(unittest.TestCase):
         self.assertNotIn((content_object, 0), document._resolved_objects)
 
     def test_page_tree_invalidation_does_not_resolve_cached_siblings(self):
-        document = PDFDocument(io.BytesIO(deep_page_tree_pdf()))
+        document = PDFDocument(io.BytesIO(navigation_page_tree_pdf()))
         branch = document.root.Pages
         for unused in range(PAGE_TREE_DEPTH):
             branch = branch.Kids[0]
@@ -132,7 +139,7 @@ class GeneratedFixtureTests(unittest.TestCase):
         self.assertNotIn((52, 0), document._resolved_objects)
 
     def test_page_tree_invalidation_preserves_real_in_place_mutation(self):
-        document = PDFDocument(io.BytesIO(deep_page_tree_pdf()))
+        document = PDFDocument(io.BytesIO(navigation_page_tree_pdf()))
         branch = document.root.Pages
         for unused in range(PAGE_TREE_DEPTH):
             branch = branch.Kids[0]
@@ -402,7 +409,7 @@ class ExternalBenchmarkTests(unittest.TestCase):
             io.BytesIO(deep_page_tree_pdf()), [1, 64, 128]
         )
         facts = _facts(case, canvases, summary)
-        self.assertEqual(256, facts["page_count"])
+        self.assertEqual(128, facts["page_count"])
         self.assertEqual(3, facts["rendered_page_count"])
         self.assertEqual(3, len(owner._canvas_cache))
 

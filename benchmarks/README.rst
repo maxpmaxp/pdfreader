@@ -29,11 +29,11 @@ not exercise:
     Renders a page containing a deterministic 2 MiB content stream.
 
 ``enumerate_deep_page_tree``
-    Enumerates 256 pages below a 48-level page-tree chain with 16 leaf nodes.
+    Enumerates 128 pages below a 48-level page-tree chain.
 
 ``navigate_deep_page_tree``
-    Navigates to pages 200, 100, and 200 again to measure progressive page-tree
-    discovery and reuse.
+    Navigates within a separate 256-page tree to pages 200, 100, and 200 again
+    to measure progressive page-tree discovery and reuse across 16 leaf nodes.
 
 ``resolve_object_stream``
     Resolves selected objects from a PDF 1.5 object stream containing 256

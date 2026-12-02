@@ -38,7 +38,11 @@ CASES = (
     Case("initialize_xref_heavy", "generated-xref-heavy.pdf", "initialize"),
     Case("render_large_stream", "generated-large-stream.pdf", "render_selected"),
     Case("enumerate_deep_page_tree", "generated-deep-page-tree.pdf", "enumerate"),
-    Case("navigate_deep_page_tree", "generated-deep-page-tree.pdf", "navigation"),
+    Case(
+        "navigate_deep_page_tree",
+        "generated-navigation-page-tree.pdf",
+        "navigation",
+    ),
     Case("resolve_object_stream", "generated-object-stream.pdf", "object_stream"),
     Case(
         "resolve_full_object_stream",
