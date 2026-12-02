@@ -4,7 +4,7 @@ from base64 import b85encode
 
 from pdfreader.constants import DEFAULT_ENCODING
 
-from ..codecs.decoder import Decoder, default_decoder
+from ..codecs.decoder import Decoder, DecoderCache, default_decoder
 from ..filters import asciihex, ascii85
 from ..parsers.content import ContentParser
 from ..types.content import Operator, InlineImage
@@ -71,10 +71,12 @@ class TextOperatorsMixin(object):
                          'T*': "Tstar"}
 
     def __init__(self, *args, **kwargs):
+        decoder_cache = kwargs.pop('decoder_cache', None)
+        self._decoder_cache = decoder_cache if decoder_cache is not None else DecoderCache()
         super(TextOperatorsMixin, self).__init__(*args, **kwargs)
         self.bracket_commands_stack = [] # one day we may start support BX/EX, MDC/BMC/EMC.
                                          # BI/EI comes as a part of ContentParser due to inline image object nature
-        self._decoders = {}
+        self._decoders = self._decoder_cache.decoders
 
     @property
     def mode(self):
@@ -85,13 +87,9 @@ class TextOperatorsMixin(object):
     @property
     def decoder(self):
         name = self.gss.state.font_name
-        if name not in self._decoders:
-            if name in self.resources.Font:
-                obj = Decoder(self.resources.Font[name])
-            else:
-                obj = default_decoder
-            self._decoders[name] = obj
-        return self._decoders[name]
+        if name in self.resources.Font:
+            return Decoder(self.resources.Font[name], cache=self._decoder_cache)
+        return default_decoder
 
     def decode_string(self, s):
         if isinstance(s, HexString):
@@ -220,7 +218,6 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
             self.canvas = self._canvas_cache[self.current_page_number].copy()
 
     def after_navigate(self, n):
-        self._decoders = {}
         self.bracket_commands_stack = []
         super(SimplePDFViewer, self).after_navigate(n)
 
@@ -236,7 +233,8 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
                 # render form and save
                 rs = [xobj.Resources] if xobj.Resources else []
                 resources = Resources.from_page(self.current_page, resources_stack=rs)
-                subviewer = FormViewer(xobj.filtered, resources, self.gss)
+                subviewer = FormViewer(xobj.filtered, resources, self.gss,
+                                       decoder_cache=self._decoder_cache)
                 subviewer.render()
                 self.canvas.forms[name] = subviewer.canvas
 
