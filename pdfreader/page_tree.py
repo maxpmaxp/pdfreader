@@ -59,9 +59,12 @@ class PageTreeIndex(object):
         return kids
 
     def _clear_replaced_structure_caches(self):
-        if self._root is None:
-            return
         catalog = self.document.root
+        if self._root is None:
+            cached_root = catalog._cache.pop("Pages", None)
+            if cached_root is not None:
+                cached_root._cache.pop("Kids", None)
+            return
         raw_pages = dict.__getitem__(catalog, "Pages")
         if raw_pages is not self._catalog_pages_source:
             catalog._cache.pop("Pages", None)

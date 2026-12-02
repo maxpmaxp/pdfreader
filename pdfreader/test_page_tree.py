@@ -160,6 +160,32 @@ class PageTreeIndexTest(unittest.TestCase):
         self.assertEqual(0, index.statistics()["nodes_visited"])
         self.assertEqual(1, index.statistics()["generation"])
 
+    def test_invalidation_observes_root_replacement_before_first_lookup(self):
+        document = self.make_document(page_count=2, branch_size=2)
+        old_root = document.root.Pages
+        self.assertEqual(1, len(old_root.Kids))
+        index = PageTreeIndex(document)
+
+        replacement = node(document, [page(document, 99)])
+        document.root["Pages"] = replacement
+        index.invalidate()
+
+        self.assertEqual(99, index.page(1).Number)
+        self.assertEqual(1, index.statistics()["generation"])
+
+    def test_invalidation_observes_kids_replacement_before_first_lookup(self):
+        document = self.make_document(page_count=2, branch_size=2)
+        root = document.root.Pages
+        self.assertEqual(1, len(root.Kids))
+        index = PageTreeIndex(document)
+
+        root["Kids"] = [page(document, 99, root)]
+        index.invalidate()
+
+        self.assertEqual(99, index.page(1).Number)
+        with self.assertRaises(IndexError):
+            index.page(2)
+
     def test_catalog_replacement_restarts_automatically(self):
         document = self.make_document(page_count=2, branch_size=2)
         index = PageTreeIndex(document)
