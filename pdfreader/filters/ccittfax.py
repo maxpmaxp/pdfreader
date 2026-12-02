@@ -546,26 +546,44 @@ class CCITTG3Parser:
         while self._bitpos < len(self._data) * 8:
             if not self.end_of_block and self.rows and self.rows <= self._y:
                 break
-
-            eol_count = self._consume_eols()
-            if not eol_count and self.bytealign:
-                self._align_byte()
-                eol_count = self._consume_eols()
-            if self.end_of_block and 6 <= eol_count:
-                return
-            if len(self._data) * 8 <= self._bitpos:
-                break
-            if self._y and self._remaining_bits_are_padding():
-                break
+            start = self._bitpos
             try:
-                if self.end_of_line and not eol_count:
-                    raise self.InvalidData("Missing end-of-line code")
-                line = self._decode_line()
+                line, finished = self._decode_next_line(self.bytealign)
             except self.InvalidData:
-                if not self._recover_damaged_line():
-                    raise
-            else:
-                self._output_line(line, damaged=False)
+                if self.bytealign:
+                    self._bitpos = start
+                    try:
+                        line, finished = self._decode_next_line(False)
+                    except self.InvalidData:
+                        self._bitpos = self._line_start
+                        if not self._recover_damaged_line():
+                            raise
+                        continue
+                else:
+                    self._bitpos = self._line_start
+                    if not self._recover_damaged_line():
+                        raise
+                    continue
+            if finished:
+                return
+            if line is None:
+                break
+            self._output_line(line, damaged=False)
+
+    def _decode_next_line(self, bytealign):
+        if bytealign:
+            self._align_byte()
+        eol_count = self._consume_eols()
+        if self.end_of_block and 6 <= eol_count:
+            return None, True
+        if len(self._data) * 8 <= self._bitpos:
+            return None, False
+        if self._y and self._remaining_bits_are_padding():
+            return None, False
+        self._line_start = self._bitpos
+        if self.end_of_line and not eol_count:
+            raise self.InvalidData("Missing end-of-line code")
+        return self._decode_line(), False
 
     def _read_bit(self):
         if len(self._data) * 8 <= self._bitpos:

@@ -9,6 +9,7 @@ WHITE = {
     5: '1100',
     8: '10011',
     1728: '010011011',
+    1792: '00000001000',
 }
 BLACK = {
     5: '0011',
@@ -207,6 +208,20 @@ class TestCCITTG3Decoder(unittest.TestCase):
 
         self.assertEqual(decoded, b'\xff\x00')
 
+    def test_byte_alignment_does_not_create_a_false_end_of_line(self):
+        row = WHITE[1792] + WHITE[0]
+        data = pack_bits(row + '00000' + row)
+
+        decoded = ccittfaxdecode(data, {
+            'K': 0,
+            'Columns': 1792,
+            'Rows': 2,
+            'EndOfBlock': False,
+            'EncodedByteAlign': True,
+        })
+
+        self.assertEqual(decoded, b'\xff' * 448)
+
     def test_aligns_row_data_after_end_of_line(self):
         data = pack_bits('0000' + EOL + WHITE[5] + EOL + WHITE[5])
 
@@ -277,6 +292,22 @@ class TestCCITTG3Decoder(unittest.TestCase):
         })
 
         self.assertEqual(decoded, b'\xff\xff\x00')
+
+    def test_damage_recovery_restarts_at_the_row_boundary(self):
+        data = pack_bits(
+            EOL + WHITE[5] + EOL + WHITE[0] + BLACK[8] + EOL
+        )
+
+        decoded = ccittfaxdecode(data, {
+            'K': 0,
+            'Columns': 8,
+            'Rows': 2,
+            'EndOfBlock': False,
+            'EndOfLine': True,
+            'DamagedRowsBeforeError': 1,
+        })
+
+        self.assertEqual(decoded, b'\xff\x00')
 
     def test_replaces_consecutive_damaged_rows_with_white(self):
         data = pack_bits(
