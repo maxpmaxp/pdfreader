@@ -116,6 +116,7 @@ Table of contents
    images
    metadata
    large-files
+   persistent-index
    malformed-pdfs
    comparison
    pdf-compatibility

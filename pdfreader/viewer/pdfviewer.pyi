@@ -3,6 +3,7 @@ from typing import Any, BinaryIO, Dict, Optional
 from ..cache import CacheLimits
 from ..document import PDFDocument
 from ..exceptions import NavigationException
+from ..index import PersistentIndex
 from .canvas import SimpleCanvas
 
 
@@ -66,6 +67,7 @@ class PDFViewer(ContextualViewer):
         fobj: BinaryIO,
         password: str = ...,
         cache_limits: Optional[CacheLimits] = ...,
+        index: Optional[PersistentIndex] = ...,
     ) -> None: ...
 
     @property

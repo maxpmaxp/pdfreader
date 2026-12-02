@@ -10,6 +10,7 @@ from .exceptions import (
 )
 from .parsers import RegistryPDFParser
 from .page_tree import PageTreeIndex
+from .index import PersistentIndex
 from .securityhandler import security_handler_factory
 from .types import (
     IndirectObject, Stream, Array, Dictionary, IndirectReference,
@@ -23,6 +24,8 @@ class PDFDocument(object):
     Represents PDF document structure
 
     :param fobj: file-like object: binary file descriptor, BytesIO stream etc.
+    :param index: Optional PersistentIndex sidecar. Loading is read-only;
+                  saving is explicit with save_index.
     :param password: Optional. Password to access PDF content. Defaults to the empty string.
     :param cache_limits: Optional :class:`pdfreader.CacheLimits`. Defaults to
                         unlimited caches for backward compatibility.
@@ -35,10 +38,17 @@ class PDFDocument(object):
     #: references to document's Catalog instance
     root = None
 
-    def __init__(self, fobj, password='', cache_limits=None):
+    def __init__(self, fobj, password='', cache_limits=None, index=None):
         """ Constructor method
         """
 
+        if index is not None and not isinstance(index, PersistentIndex):
+            raise TypeError("index must be a PersistentIndex")
+        self._persistent_index = index
+        index_data = index.load(fobj) if index is not None else None
+        self._persistent_index_fingerprint = (
+            index._last_fingerprint if index is not None else None
+        )
         self.cache_limits = normalize_cache_limits(cache_limits)
         self._cache_resolved_children = all(
             getattr(self.cache_limits, name) is None
@@ -49,7 +59,9 @@ class PDFDocument(object):
             self.cache_limits.resolved_objects
         )
 
-        self.parser = RegistryPDFParser(fobj, self.registry)
+        self.parser = RegistryPDFParser(
+            fobj, self.registry, index_data=index_data
+        )
         self.header = self.parser.header
         self.trailer = self.parser.trailer
 
@@ -92,6 +104,15 @@ class PDFDocument(object):
             )
         self.root = self.obj_by_ref(root_reference)
         self._page_tree_index = PageTreeIndex(self)
+        if index_data is not None and index_data.page_sources is not None:
+            self._page_tree_index.restore(index_data.page_sources)
+
+    def save_index(self, index=None):
+        """Explicitly publish a validated sidecar for this document."""
+        index = self._persistent_index if index is None else index
+        if not isinstance(index, PersistentIndex):
+            raise TypeError("index must be a PersistentIndex")
+        index.save(self)
 
     def __enter__(self):
         return self

@@ -1,6 +1,7 @@
 from typing import Any, BinaryIO, Dict, Iterator, Optional
 
 from .cache import CacheLimits
+from .index import PersistentIndex
 
 
 class PDFDocument:
@@ -15,11 +16,14 @@ class PDFDocument:
         fobj: BinaryIO,
         password: str = ...,
         cache_limits: Optional[CacheLimits] = ...,
+        index: Optional[PersistentIndex] = ...,
     ) -> None: ...
 
     def __enter__(self) -> "PDFDocument": ...
 
     def __exit__(self, type: Any, value: Any, traceback: Any) -> None: ...
+
+    def save_index(self, index: Optional[PersistentIndex] = ...) -> None: ...
 
     @property
     def encrypt(self) -> Optional[Any]: ...

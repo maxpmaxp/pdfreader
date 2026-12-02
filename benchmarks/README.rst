@@ -73,6 +73,22 @@ decoded-payload eviction counts.
 The bounded-object case also reports cache limits and eviction counters so a
 regression that retains the whole scan is visible in benchmark artifacts.
 
+Repeat-open profiling
+---------------------
+
+Use the separate repeat-open benchmark to compare ordinary first-open parsing
+with an explicitly saved and validated sidecar index::
+
+    python benchmarks/repeat_open.py --repeat 5 \
+        --output repeat-open-results.json
+
+It measures the deterministic xref-heavy and deep-page-tree fixtures plus the
+bundled tutorial PDF. The result includes first-open and repeated-open samples,
+index construction and publication costs, fixture sizes, and a semantic
+digest. Timing is advisory; a semantic mismatch fails the command. The
+sidecar is created in a temporary directory and is not part of repository
+history.
+
 The benchmark workflow also pins the Python container image. The requirements
 file is a benchmark-environment lock for the project's existing runtime
 dependencies; it is not an installed package extra.
