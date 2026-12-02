@@ -4,6 +4,12 @@ from io import BytesIO
 from .exceptions import EOFException
 
 
+# ``Buffer.current`` is on the hot path for every parser token.  Reusing these
+# immutable one-byte values avoids allocating a new ``bytes`` object for each
+# byte while preserving the parser's existing bytes-based API.
+_BYTE_VALUES = tuple(bytes([value]) for value in range(256))
+
+
 class Buffer(object):
     """
     Buffer, that iterates bytes forward and backward from the file one by one taking care of reading more data.
@@ -167,7 +173,7 @@ class Buffer(object):
                 self._read_forward()
             elif self.index < 0:
                 self._read_backward()
-            res = bytes([self.data[self.index]])
+            res = _BYTE_VALUES[self.data[self.index]]
         except EOFException:
             res = None
         return res
