@@ -1,5 +1,5 @@
 .. meta::
-   :description: Python pdfreader examples for extracting PDF text, images, forms, fonts, and CMaps or inspecting raw PDF objects.
+   :description: Python pdfreader examples for task-oriented PDF text, image, form, font, annotation, and raw-object extraction.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
    :og:title: pdfreader examples by task
    :og:description: Working Python examples for common PDF extraction and object-inspection tasks.
@@ -11,6 +11,13 @@ Examples by task
 
 Start with :doc:`document_vs_viewer` if you are unsure whether your task needs
 raw PDF objects or interpreted page content.
+
+Task-oriented recipes
+---------------------
+
+:doc:`task-recipes`
+  Choose a current API for common extraction tasks and review output semantics,
+  limitations, and failure modes before adapting a recipe.
 
 Extract page content
 --------------------
@@ -41,6 +48,7 @@ Inspect document resources
    :hidden:
 
    document_vs_viewer
+   task-recipes
    extract_image
    extract_page_text
    extract_form_text
