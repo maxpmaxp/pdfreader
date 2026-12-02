@@ -1,5 +1,5 @@
 from ..pillow import PILImageMixin
-from .native import Stream, Dictionary, Array
+from .native import IndirectObject, IndirectReference, Stream, Dictionary, Array
 
 
 class StartXRef(object):
@@ -60,15 +60,139 @@ class StreamBasedObject(Stream):
 
 
 class ArrayBasedObject(Array):
-    """ Array-based object.
-        Automatically resolves indirect references on items access """
+    """Array-based object that resolves nested PDF objects on access.
+
+    It remains a ``list`` subclass. Indexing, slicing, iteration, containment,
+    equality, and mutating list methods expose resolved values while untouched
+    entries remain lazy.
+    """
 
     def __init__(self, doc, lst):
         self.doc = doc
-        # ToDo: this must be lazier thing.
-        # Need to build objects only on access attempt only. For example: a.index, a[i], a[1:2] etc.
-        lst = [self.doc.build(obj, lazy=True) for obj in lst]
         super(ArrayBasedObject, self).__init__(lst)
+
+    @staticmethod
+    def _needs_build(obj):
+        return isinstance(obj, (IndirectObject, IndirectReference, Stream)) \
+            or type(obj) in (Array, Dictionary)
+
+    def _item(self, index):
+        obj = super(ArrayBasedObject, self).__getitem__(index)
+        if self._needs_build(obj):
+            obj = self.doc.build(obj, lazy=True)
+            super(ArrayBasedObject, self).__setitem__(index, obj)
+        return obj
+
+    def __getitem__(self, item):
+        if isinstance(item, slice):
+            return [self._item(index) for index in range(*item.indices(len(self)))]
+        return self._item(item)
+
+    def __iter__(self):
+        index = 0
+        while index < len(self):
+            yield self._item(index)
+            index += 1
+
+    def _resolved(self):
+        return list(self)
+
+    def __reversed__(self):
+        return self._reverse_iterator(len(self) - 1)
+
+    def _reverse_iterator(self, index):
+        while index >= 0:
+            if index >= len(self):
+                return
+            yield self._item(index)
+            index -= 1
+
+    def __add__(self, other):
+        if isinstance(other, ArrayBasedObject):
+            other = other._resolved()
+        return self._resolved() + other
+
+    def __radd__(self, other):
+        return other + self._resolved()
+
+    def __mul__(self, count):
+        return self._resolved() * count
+
+    def __rmul__(self, count):
+        return count * self._resolved()
+
+    def __contains__(self, item):
+        return any(obj == item for obj in self)
+
+    def __eq__(self, other):
+        if not isinstance(other, list):
+            return NotImplemented
+        return self._resolved() == list(other)
+
+    def __ne__(self, other):
+        result = self.__eq__(other)
+        if result is NotImplemented:
+            return NotImplemented
+        return not result
+
+    def __lt__(self, other):
+        if not isinstance(other, list):
+            return NotImplemented
+        return self._resolved() < list(other)
+
+    def __le__(self, other):
+        if not isinstance(other, list):
+            return NotImplemented
+        return self._resolved() <= list(other)
+
+    def __gt__(self, other):
+        if not isinstance(other, list):
+            return NotImplemented
+        return self._resolved() > list(other)
+
+    def __ge__(self, other):
+        if not isinstance(other, list):
+            return NotImplemented
+        return self._resolved() >= list(other)
+
+    def __repr__(self):
+        self._resolved()
+        return super(ArrayBasedObject, self).__repr__()
+
+    def count(self, item):
+        return sum(obj == item for obj in self)
+
+    def index(self, item, start=0, stop=None):
+        if stop is None:
+            stop = len(self)
+        for index in range(*slice(start, stop).indices(len(self))):
+            if self._item(index) == item:
+                return index
+        raise ValueError("{} is not in list".format(repr(item)))
+
+    def pop(self, index=-1):
+        if not self:
+            raise IndexError("pop from empty list")
+        obj = self._item(index)
+        super(ArrayBasedObject, self).__delitem__(index)
+        return obj
+
+    def remove(self, item):
+        del self[self.index(item)]
+
+    def extend(self, values):
+        super(ArrayBasedObject, self).extend(list(values))
+
+    def __iadd__(self, values):
+        self.extend(values)
+        return self
+
+    def copy(self):
+        return self._resolved()
+
+    def sort(self, *args, **kwargs):
+        self._resolved()
+        return super(ArrayBasedObject, self).sort(*args, **kwargs)
 
 
 class DictBasedObject(Dictionary):
@@ -129,6 +253,9 @@ class DictBasedObject(Dictionary):
 
 
 def obj_factory(doc, obj):
+    if isinstance(obj, (StreamBasedObject, ArrayBasedObject, DictBasedObject)):
+        return obj
+
     klass = None
     if isinstance(obj, Stream):
         if obj.Type == 'XObject':

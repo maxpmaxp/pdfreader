@@ -70,6 +70,15 @@
         ]
       },
       "semantic_sha256": "c14ecab705cc56d15fd7a39c069c58da712f44d91951426c2e8468b38417d1a9"
+    },
+    "resolve_full_object_stream": {
+      "facts": {
+        "first_ordinal": 10,
+        "last_ordinal": 265,
+        "object_stream_objects": 256,
+        "resolved_count": 256
+      },
+      "semantic_sha256": "6556935b45f866134984250686aaf5a311bedf93ba6fc78a2a9d02546b66bfc2"
     }
   },
   "fixtures": {

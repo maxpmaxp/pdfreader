@@ -35,6 +35,10 @@ not exercise:
     Resolves selected objects from a PDF 1.5 object stream containing 256
     compressed objects.
 
+``resolve_full_object_stream``
+    Resolves all 256 objects from the same stream to catch repeated decoding
+    or other full-traversal regressions.
+
 The generator source is committed, but the resulting PDFs are not. Fixture
 lengths and SHA-256 hashes are checked so accidental generator changes fail
 before measurements are accepted.
@@ -44,7 +48,8 @@ The output records individual runtimes, their median, peak Python allocations,
 maximum resident set size when the platform exposes it, fixture sizes and
 hashes, Python version, and platform details. It also reports xref section and
 entry counts, registry and resolved-object counts, and viewer page, canvas, and
-decoder cache sizes when those structures exist.
+decoder cache sizes when those structures exist. Object-stream measurements
+include indexed, parsed, cached, and decoded-payload eviction counts.
 
 The benchmark workflow also pins the Python container image. The requirements
 file is a benchmark-environment lock for the project's existing runtime

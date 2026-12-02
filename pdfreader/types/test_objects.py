@@ -1,0 +1,175 @@
+import unittest
+
+from ..document import PDFDocument
+from . import ArrayBasedObject, DictBasedObject, IndirectReference
+
+
+class FakeParser(object):
+
+    def __init__(self):
+        self.calls = []
+
+    def locate_object(self, number, generation):
+        self.calls.append((number, generation))
+        return {"Value": number}
+
+
+class ArrayBasedObjectTests(unittest.TestCase):
+
+    def setUp(self):
+        self.parser = FakeParser()
+        self.document = PDFDocument.__new__(PDFDocument)
+        self.document._resolved_objects = {}
+        self.document.parser = self.parser
+        self.values = ArrayBasedObject(
+            self.document,
+            [
+                IndirectReference(1, 0),
+                IndirectReference(2, 0),
+                IndirectReference(3, 0),
+            ],
+        )
+
+    def test_indexing_and_slicing_resolve_only_selected_items(self):
+        self.assertEqual(2, self.values[1]["Value"])
+        self.assertEqual([(2, 0)], self.parser.calls)
+
+        self.assertEqual([1, 2], [item["Value"] for item in self.values[:2]])
+        self.assertEqual([(2, 0), (1, 0)], self.parser.calls)
+
+    def test_iteration_containment_and_equality_remain_list_like(self):
+        expected = [
+            DictBasedObject(self.document, Value=number)
+            for number in (1, 2, 3)
+        ]
+
+        self.assertIn(expected[1], self.values)
+        self.assertEqual([(1, 0), (2, 0)], self.parser.calls)
+        self.assertEqual(expected, self.values)
+        self.assertEqual(self.values, expected)
+        self.assertEqual([1, 2, 3], [item["Value"] for item in self.values])
+        self.assertEqual([(1, 0), (2, 0), (3, 0)], self.parser.calls)
+        self.assertNotEqual(self.values, object())
+        self.assertEqual(1, self.values.count(expected[0]))
+        self.assertEqual(2, self.values.index(expected[2]))
+        self.assertEqual(expected, self.values.copy())
+        self.assertEqual(repr(expected), repr(self.values))
+
+    def test_inherited_sequence_operations_expose_resolved_values(self):
+        expected = [
+            DictBasedObject(self.document, Value=number)
+            for number in (1, 2, 3)
+        ]
+
+        self.assertEqual(list(reversed(expected)), list(reversed(self.values)))
+        self.assertEqual(expected + [4], self.values + [4])
+        self.assertEqual([0] + expected, [0] + self.values)
+        other = ArrayBasedObject(
+            self.document,
+            [IndirectReference(4, 0), IndirectReference(5, 0)],
+        )
+        self.assertEqual(expected + [{"Value": 4}, {"Value": 5}], self.values + other)
+        self.assertEqual(expected * 2, self.values * 2)
+        self.assertEqual(expected * 2, 2 * self.values)
+        self.assertLess(self.values, expected + [4])
+        self.assertLessEqual(self.values, expected)
+        self.assertGreater(self.values, expected[:-1])
+        self.assertGreaterEqual(self.values, expected)
+
+    def test_equality_retains_list_type_semantics(self):
+        self.assertNotEqual(self.values, (1, 2, 3))
+        self.assertNotEqual(self.values, iter((1, 2, 3)))
+        with self.assertRaises(TypeError):
+            self.values < (1, 2, 3)
+
+    def test_iterators_match_list_mutation_semantics(self):
+        forward = iter(self.values)
+        self.assertEqual(1, next(forward)["Value"])
+        self.values.append(IndirectReference(4, 0))
+        self.assertEqual([2, 3, 4], [item["Value"] for item in forward])
+
+        shrinking = iter(self.values)
+        self.assertEqual(1, next(shrinking)["Value"])
+        del self.values[:]
+        self.assertEqual([], list(shrinking))
+
+        values = ArrayBasedObject(
+            self.document,
+            [
+                IndirectReference(1, 0),
+                IndirectReference(2, 0),
+                IndirectReference(3, 0),
+            ],
+        )
+        backward = reversed(values)
+        values.append(IndirectReference(4, 0))
+        self.assertEqual([3, 2, 1], [item["Value"] for item in backward])
+
+        values = ArrayBasedObject(
+            self.document,
+            [
+                IndirectReference(1, 0),
+                IndirectReference(2, 0),
+                IndirectReference(3, 0),
+            ],
+        )
+        backward = reversed(values)
+        self.assertEqual(3, next(backward)["Value"])
+        values.append(IndirectReference(4, 0))
+        self.assertEqual([2, 1], [item["Value"] for item in backward])
+
+        values = ArrayBasedObject(
+            self.document,
+            [
+                IndirectReference(1, 0),
+                IndirectReference(2, 0),
+                IndirectReference(3, 0),
+            ],
+        )
+        backward = reversed(values)
+        self.assertEqual(3, next(backward)["Value"])
+        del values[1:]
+        self.assertEqual([], list(backward))
+
+    def test_mutation_uses_resolved_values_and_accepts_new_references(self):
+        popped = self.values.pop(0)
+        self.values.append(IndirectReference(4, 0))
+        self.values[0] = IndirectReference(5, 0)
+
+        self.assertEqual(1, popped["Value"])
+        self.assertEqual(5, self.values[0]["Value"])
+        self.assertEqual(4, self.values[-1]["Value"])
+        self.values.remove(self.values[0])
+        self.assertEqual([3, 4], [item["Value"] for item in self.values])
+
+        other = ArrayBasedObject(
+            self.document,
+            [IndirectReference(6, 0), IndirectReference(7, 0)],
+        )
+        self.values += other
+        self.assertEqual([3, 4, 6, 7], [item["Value"] for item in self.values])
+
+    def test_list_errors_and_sort_remain_compatible(self):
+        empty = ArrayBasedObject(self.document, [])
+        with self.assertRaisesRegex(IndexError, "pop from empty list"):
+            empty.pop()
+        with self.assertRaises(ValueError):
+            self.values.index({"Value": 99})
+
+        values = ArrayBasedObject(self.document, [3, 1, 2])
+        values.sort()
+        self.assertEqual([1, 2, 3], values)
+
+    def test_build_wraps_nested_array_without_resolving_its_items(self):
+        wrapped = self.document.build(
+            [IndirectReference(1, 0), IndirectReference(2, 0)]
+        )
+
+        self.assertIsInstance(wrapped, ArrayBasedObject)
+        self.assertEqual([], self.parser.calls)
+        self.assertEqual(1, wrapped[0]["Value"])
+        self.assertEqual([(1, 0)], self.parser.calls)
+
+
+if __name__ == "__main__":
+    unittest.main()

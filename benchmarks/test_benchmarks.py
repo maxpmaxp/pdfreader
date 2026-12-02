@@ -42,6 +42,59 @@ class GeneratedFixtureTests(unittest.TestCase):
             self.assertEqual(expected[0], len(first))
             self.assertEqual(expected[1], hashlib.sha256(first).hexdigest())
 
+    def test_object_stream_case_reports_lazy_materialization(self):
+        case = ALL_CASES_BY_NAME["resolve_object_stream"]
+        owner, selected, summary, unused_elapsed = benchmark_run._execute_case(
+            case,
+            io.BytesIO(fixture_bytes(case.fixture)),
+            selected_pages=[],
+            random_count=0,
+        )
+
+        self.assertEqual([10, 137, 265], summary["selected_ordinals"])
+        self.assertEqual(3, len(selected))
+        self.assertEqual(
+            {
+                "object_stream_cached": 3,
+                "object_stream_evicted": 1,
+                "object_stream_indexed": 256,
+                "object_stream_parsed": 3,
+            },
+            dict(
+                (key, value)
+                for key, value in benchmark_run._document_statistics(owner).items()
+                if key.startswith("object_stream_")
+            ),
+        )
+        self.assertEqual(6, len(owner.registry.known_indirect_objects))
+
+    def test_full_object_stream_case_reuses_decoded_payload(self):
+        case = ALL_CASES_BY_NAME["resolve_full_object_stream"]
+        owner, selected, summary, unused_elapsed = benchmark_run._execute_case(
+            case,
+            io.BytesIO(fixture_bytes(case.fixture)),
+            selected_pages=[],
+            random_count=0,
+        )
+
+        self.assertEqual(256, len(selected))
+        self.assertEqual(10, summary["selected_ordinals"][0])
+        self.assertEqual(265, summary["selected_ordinals"][-1])
+        self.assertEqual(
+            {
+                "object_stream_cached": 256,
+                "object_stream_evicted": 1,
+                "object_stream_indexed": 256,
+                "object_stream_parsed": 256,
+            },
+            dict(
+                (key, value)
+                for key, value in benchmark_run._document_statistics(owner).items()
+                if key.startswith("object_stream_")
+            ),
+        )
+        self.assertEqual(259, len(owner.registry.known_indirect_objects))
+
 
 class ComparisonTests(unittest.TestCase):
 

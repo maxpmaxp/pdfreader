@@ -91,7 +91,10 @@ class PDFDocument(object):
 
         # resolve subsequent references for Arrays, Dictionaries and Streams
         if isinstance(obj, Array):
-            obj = [self.build(o, visited, lazy) for o in obj]
+            if lazy:
+                obj = obj_factory(self, obj)
+            else:
+                obj = [self.build(o, visited, lazy) for o in obj]
         elif isinstance(obj, Dictionary):
             if not lazy:
                 obj = {k: self.build(o, visited, lazy) for k, o in obj.items()}
