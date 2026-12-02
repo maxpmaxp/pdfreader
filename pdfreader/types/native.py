@@ -51,9 +51,13 @@ def apply_filter_multi(filters, binary, params):
         raise TypeError("Incorrect filter type: {}".format(filters))
 
     filters_applied = []
-    for fname in farr:
+    for index, fname in enumerate(farr):
+        if isinstance(params, Array):
+            filter_params = params[index] if index < len(params) else None
+        else:
+            filter_params = params
         try:
-            binary = apply_filter(fname, binary, params)
+            binary = apply_filter(fname, binary, filter_params)
             filters_applied.append(fname)
         except NotImplementedError:
             log.exception("Partially decoded. Filters applied: {}".format(filters_applied))
