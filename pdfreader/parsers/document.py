@@ -586,6 +586,9 @@ class RegistryPDFParser(PDFParser):
             try:
                 self.brute_force_lookup_stack.append((num, gen))
                 _ = self.next_brute_force_object()
+                # A newly discovered object stream may now index the requested
+                # compressed object without eagerly registering its siblings.
+                self.registry.get(num, gen)
             except ParserException:
                 # treat not-found objects as nulls
                 logging.exception("!!!Failed to locate {} {}: assuming null".format(num, gen))

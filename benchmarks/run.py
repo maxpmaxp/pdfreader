@@ -39,6 +39,11 @@ CASES = (
     Case("render_large_stream", "generated-large-stream.pdf", "render_selected"),
     Case("enumerate_deep_page_tree", "generated-deep-page-tree.pdf", "enumerate"),
     Case("resolve_object_stream", "generated-object-stream.pdf", "object_stream"),
+    Case(
+        "resolve_full_object_stream",
+        "generated-object-stream.pdf",
+        "object_stream_all",
+    ),
 )
 CASES_BY_NAME = dict((case.name, case) for case in CASES)
 EXTERNAL_CASES = (
@@ -192,6 +197,14 @@ def _facts(case, result, summary):
             "selected_ordinals": summary["selected_ordinals"],
         }
 
+    if case.operation == "object_stream_all":
+        return {
+            "first_ordinal": summary["selected_ordinals"][0],
+            "last_ordinal": summary["selected_ordinals"][-1],
+            "object_stream_objects": summary["object_stream_objects"],
+            "resolved_count": len(summary["selected_ordinals"]),
+        }
+
     if case.operation == "random_navigation":
         return {
             "navigation_count": len(summary["pages"]),
@@ -243,6 +256,12 @@ def _document_statistics(owner):
         ),
         "xref_sections": len(document.trailer.xrefs),
     }
+    statistics_result.update(dict(
+        ("object_stream_{}".format(key), value)
+        for key, value in getattr(
+            registry, "object_stream_stats", {}
+        ).items()
+    ))
     if hasattr(owner, "_pages"):
         statistics_result["cached_pages"] = len(owner._pages)
     if hasattr(owner, "_canvas_cache"):
@@ -313,13 +332,25 @@ def _render_selected_summary(canvases, summary_context):
     }
 
 
-def _object_stream_case(source):
+def _object_stream_case(source, resolve_all=False):
     from pdfreader import PDFDocument
+    from pdfreader.types import IndirectReference
 
     document = PDFDocument(source)
     started = time.perf_counter()
     object_stream = document.root.ObjectStream
-    generated = document.root.Generated
+    if resolve_all:
+        numbers = sorted(
+            entry.number
+            for entry in document.parser.xref_index.values()
+            if entry.is_compressed
+        )
+        generated = [
+            document.build(IndirectReference(number, 0), lazy=True)
+            for number in numbers
+        ]
+    else:
+        generated = document.root.Generated
     selected_ordinals = [int(item.Ordinal) for item in generated]
     elapsed = time.perf_counter() - started
     summary = {
@@ -371,6 +402,8 @@ def _execute_case(case, source, selected_pages, random_count):
         return _render_selected_case(source, pages)
     if case.operation == "object_stream":
         return _object_stream_case(source)
+    if case.operation == "object_stream_all":
+        return _object_stream_case(source, resolve_all=True)
     if case.operation == "random_navigation":
         return _random_navigation_case(source, random_count)
     raise ValueError("Unknown benchmark operation {}".format(case.operation))
