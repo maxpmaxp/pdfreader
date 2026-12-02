@@ -1,9 +1,11 @@
 pdfreader benchmarks
 ====================
 
-This directory contains reproducible, repository-only benchmarks for the
-bundled tutorial and form PDF fixtures. The benchmark tooling is not included
-in the installed ``pdfreader`` package and adds no runtime dependency.
+This directory contains reproducible benchmarks for the bundled tutorial and
+form PDFs and for deterministic PDFs generated in memory. The benchmark
+tooling is not included in the installed ``pdfreader`` package and adds no
+runtime dependency. It neither downloads documents nor invokes another PDF
+library or command-line tool.
 
 Running the benchmarks
 ----------------------
@@ -17,10 +19,32 @@ environment and run the measurements::
 Use ``--check-only`` to validate each fixture's semantic output once without
 the separate peak-memory pass. Use ``--list`` to inspect the available cases.
 
+The generated cases cover performance shapes that small example documents do
+not exercise:
+
+``initialize_xref_heavy``
+    Initializes a PDF with 20,001 xref entries.
+
+``render_large_stream``
+    Renders a page containing a deterministic 2 MiB content stream.
+
+``enumerate_deep_page_tree``
+    Enumerates 128 pages below a 48-level page-tree chain.
+
+``resolve_object_stream``
+    Resolves selected objects from a PDF 1.5 object stream containing 256
+    compressed objects.
+
+The generator source is committed, but the resulting PDFs are not. Fixture
+lengths and SHA-256 hashes are checked so accidental generator changes fail
+before measurements are accepted.
+
 Every runtime sample runs in a fresh Python process with ``PYTHONHASHSEED=0``.
 The output records individual runtimes, their median, peak Python allocations,
-maximum resident set size when the platform exposes it, fixture hashes, Python
-version, and platform details.
+maximum resident set size when the platform exposes it, fixture sizes and
+hashes, Python version, and platform details. It also reports xref section and
+entry counts, registry and resolved-object counts, and viewer page, canvas, and
+decoder cache sizes when those structures exist.
 
 The benchmark workflow also pins the Python container image. The requirements
 file is a benchmark-environment lock for the project's existing runtime
@@ -41,14 +65,54 @@ when a separately reviewed correctness change intentionally changes output.
 Comparing an optimization
 -------------------------
 
-Run the same command for the merge base and candidate commit in the same
-pinned environment. Compare the individual samples and medians, not results
-from different machines. Runtime and memory values are reported but do not
-have pass/fail thresholds: shared CI runners are too noisy for an absolute
-performance gate. The GitHub Actions workflow retains the JSON as a development
-artifact for inspection.
+Run the same command for the merge base and candidate commit in the same pinned
+environment. For example, from a feature worktree::
+
+    base=$(git merge-base HEAD origin/master)
+    git worktree add /tmp/pdfreader-benchmark-base "$base"
+    (cd /tmp/pdfreader-benchmark-base && /path/to/python benchmarks/run.py \
+        --repeat 5 --output /tmp/pdfreader-base.json)
+    python benchmarks/run.py --repeat 5 --output /tmp/pdfreader-candidate.json
+    python benchmarks/compare.py /tmp/pdfreader-base.json \
+        /tmp/pdfreader-candidate.json --output /tmp/pdfreader-comparison.json
+    git worktree remove /tmp/pdfreader-benchmark-base
+
+``compare.py`` reports relative runtime, peak Python allocation, and RSS
+changes plus semantic compatibility. It deliberately has no timing failure
+threshold: shared CI runners are too noisy for an absolute performance gate.
+It rejects results with different fixture digests, Python versions,
+implementations, or platform descriptions instead of presenting invalid
+deltas.
+The GitHub Actions workflow retains the candidate JSON as a development
+artifact for inspection. Compare individual samples and medians only when both
+revisions ran on the same machine and interpreter.
 
 ``tracemalloc`` measures Python allocations and adds overhead, so the harness
 uses a separate process for peak-memory measurement. Maximum resident set size
 includes interpreter and native-library allocations and is most useful when
 comparing two revisions on the same operating system.
+
+Measuring an external large PDF
+-------------------------------
+
+Pass a local file explicitly to measure initialization, complete page
+enumeration, selected-page rendering, and deterministic random navigation::
+
+    python benchmarks/run.py --external /path/to/large.pdf \
+        --external-pages 1,100,200 --external-random-count 25 \
+        --repeat 5 --output external-results.json
+
+The command reads the supplied path locally. It does not copy the PDF into the
+repository, download a document, or record the original path in the result.
+Only the basename, byte length, and SHA-256 digest identify the input.
+
+For the public files referenced by issues #40 and #106, download the document
+yourself and pass its local path to ``--external``. This keeps third-party
+documents and network availability out of repository history and CI.
+
+The initialization timer covers ``PDFDocument`` construction. Enumeration is
+timed after document construction. Selected rendering is timed after viewer
+construction and includes page navigation and rendering. Random navigation is
+timed after viewer construction, uses seed ``0``, and does not render pages.
+The separate memory sample covers the complete worker workload, including the
+setup needed to reach the measured phase.

@@ -2,9 +2,11 @@
 import argparse
 import gc
 import hashlib
+import io
 import json
 import os
 import platform
+import random
 import statistics
 import subprocess
 import sys
@@ -12,6 +14,11 @@ import time
 import tracemalloc
 from collections import namedtuple
 from decimal import Decimal
+
+try:
+    from benchmarks.fixtures import FIXTURES, fixture_bytes
+except ImportError:
+    from fixtures import FIXTURES, fixture_bytes
 
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -28,8 +35,21 @@ CASES = (
     Case("render_tutorial", "tutorial-example.pdf", "render"),
     Case("parse_form", "example-form.pdf", "parse"),
     Case("render_form", "example-form.pdf", "render"),
+    Case("initialize_xref_heavy", "generated-xref-heavy.pdf", "initialize"),
+    Case("render_large_stream", "generated-large-stream.pdf", "render_selected"),
+    Case("enumerate_deep_page_tree", "generated-deep-page-tree.pdf", "enumerate"),
+    Case("resolve_object_stream", "generated-object-stream.pdf", "object_stream"),
 )
 CASES_BY_NAME = dict((case.name, case) for case in CASES)
+EXTERNAL_CASES = (
+    Case("external_initialize", "__external__", "initialize"),
+    Case("external_enumerate", "__external__", "enumerate"),
+    Case("external_render_selected", "__external__", "render_selected"),
+    Case("external_random_navigation", "__external__", "random_navigation"),
+)
+ALL_CASES_BY_NAME = dict(
+    (case.name, case) for case in CASES + EXTERNAL_CASES
+)
 
 
 def _sha256_bytes(data):
@@ -76,23 +96,18 @@ def _stream_lengths(contents):
     return [len(stream.stream) for stream in streams]
 
 
-def _parse_document(path):
+def _parse_document(source):
     from pdfreader import PDFDocument
 
-    source = open(path, "rb")
-    try:
-        document = PDFDocument(source)
-        pages = list(document.pages())
-        summary = {
-            "header_version": document.header.version,
-            "media_boxes": [_canonical(page.MediaBox) for page in pages],
-            "page_count": len(pages),
-            "stream_lengths": [_stream_lengths(page.Contents) for page in pages],
-        }
-        return source, summary
-    except Exception:
-        source.close()
-        raise
+    document = PDFDocument(source)
+    pages = list(document.pages())
+    summary = {
+        "header_version": document.header.version,
+        "media_boxes": [_canonical(page.MediaBox) for page in pages],
+        "page_count": len(pages),
+        "stream_lengths": [_stream_lengths(page.Contents) for page in pages],
+    }
+    return document, pages, summary
 
 
 def _image_summary(name, image, encoded_data):
@@ -135,17 +150,12 @@ def _canvas_summary(canvas):
     }
 
 
-def _render_document(path):
+def _render_document(source):
     from pdfreader import SimplePDFViewer
 
-    source = open(path, "rb")
-    try:
-        viewer = SimplePDFViewer(source)
-        canvases = list(viewer)
-        return source, canvases
-    except Exception:
-        source.close()
-        raise
+    viewer = SimplePDFViewer(source)
+    canvases = list(viewer)
+    return viewer, canvases
 
 
 def _render_summary(canvases):
@@ -170,9 +180,21 @@ def _canvas_facts(canvas):
 
 
 def _facts(case, result, summary):
-    if case.operation == "parse":
+    if case.operation in ("parse", "initialize", "enumerate"):
         return {
             "header_version": summary["header_version"],
+            "page_count": summary["page_count"],
+        }
+
+    if case.operation == "object_stream":
+        return {
+            "object_stream_objects": summary["object_stream_objects"],
+            "selected_ordinals": summary["selected_ordinals"],
+        }
+
+    if case.operation == "random_navigation":
+        return {
+            "navigation_count": len(summary["pages"]),
             "page_count": summary["page_count"],
         }
 
@@ -187,11 +209,171 @@ def _facts(case, result, summary):
         canvas_totals = _canvas_facts(canvas)
         for key in canvas_totals:
             totals[key] += canvas_totals[key]
+    if case.operation == "render_selected":
+        totals["page_count"] = summary["page_count"]
+        totals["rendered_page_count"] = len(result)
     if case.name == "render_form":
         totals["first_page_fm9_text"] = "".join(
             result[0].forms["Fm9"].strings
         )
     return totals
+
+
+def _open_source(case, external_path):
+    if case.fixture == "__external__":
+        return open(external_path, "rb")
+    if case.fixture in FIXTURES:
+        return io.BytesIO(fixture_bytes(case.fixture))
+    return open(os.path.join(FIXTURE_ROOT, case.fixture), "rb")
+
+
+def _document_statistics(owner):
+    document = getattr(owner, "doc", owner)
+    registry = document.registry
+    statistics_result = {
+        "registry_offsets": len(registry.indirect_object_offsets),
+        "registry_objects": len(registry.known_indirect_objects),
+        "resolved_objects": len(document._resolved_objects),
+        "xref_compressed_entries": sum(
+            len(xref.compressed) for xref in document.trailer.xrefs
+        ),
+        "xref_entries": sum(
+            len(xref.free) + len(xref.in_use) + len(xref.compressed)
+            for xref in document.trailer.xrefs
+        ),
+        "xref_sections": len(document.trailer.xrefs),
+    }
+    if hasattr(owner, "_pages"):
+        statistics_result["cached_pages"] = len(owner._pages)
+    if hasattr(owner, "_canvas_cache"):
+        statistics_result["cached_canvases"] = len(owner._canvas_cache)
+    if hasattr(owner, "_decoders"):
+        statistics_result["cached_decoders"] = len(owner._decoders)
+    return statistics_result
+
+
+def _initialize_case(source):
+    from pdfreader import PDFDocument
+
+    started = time.perf_counter()
+    document = PDFDocument(source)
+    elapsed = time.perf_counter() - started
+    summary = {
+        "header_version": document.header.version,
+        "page_count": int(document.root.Pages.Count),
+        "root_type": str(document.root.Type),
+    }
+    return document, summary, summary, elapsed
+
+
+def _enumerate_case(source):
+    from pdfreader import PDFDocument
+
+    document = PDFDocument(source)
+    started = time.perf_counter()
+    pages = list(document.pages())
+    elapsed = time.perf_counter() - started
+    summary = {
+        "benchmark_pages": [page.get("BenchmarkPage") for page in pages],
+        "header_version": document.header.version,
+        "media_boxes": [_canonical(page.MediaBox) for page in pages],
+        "page_count": len(pages),
+    }
+    return document, pages, summary, elapsed
+
+
+def _render_selected_case(source, selected_pages):
+    from pdfreader import SimplePDFViewer
+
+    viewer = SimplePDFViewer(source)
+    page_count = int(viewer.doc.root.Pages.Count)
+    canvases = []
+    started = time.perf_counter()
+    for page_number in selected_pages:
+        viewer.navigate(page_number)
+        viewer.render()
+        canvases.append(viewer._canvas_cache[page_number])
+    elapsed = time.perf_counter() - started
+    summary_context = {
+        "page_count": page_count,
+        "page_numbers": list(selected_pages),
+    }
+    return viewer, canvases, summary_context, elapsed
+
+
+def _render_selected_summary(canvases, summary_context):
+    return {
+        "page_count": summary_context["page_count"],
+        "pages": [
+            {"number": number, "canvas": _canvas_summary(canvas)}
+            for number, canvas in zip(
+                summary_context["page_numbers"], canvases
+            )
+        ],
+    }
+
+
+def _object_stream_case(source):
+    from pdfreader import PDFDocument
+
+    document = PDFDocument(source)
+    started = time.perf_counter()
+    object_stream = document.root.ObjectStream
+    generated = document.root.Generated
+    selected_ordinals = [int(item.Ordinal) for item in generated]
+    elapsed = time.perf_counter() - started
+    summary = {
+        "object_stream_objects": int(object_stream.N),
+        "selected": [_canonical(dict(item)) for item in generated],
+        "selected_ordinals": selected_ordinals,
+    }
+    return document, generated, summary, elapsed
+
+
+def _random_navigation_case(source, random_count):
+    from pdfreader import SimplePDFViewer
+
+    viewer = SimplePDFViewer(source)
+    page_count = int(viewer.doc.root.Pages.Count)
+    generator = random.Random(0)
+    targets = [generator.randint(1, page_count) for unused in range(random_count)]
+    pages = []
+    started = time.perf_counter()
+    for page_number in targets:
+        viewer.navigate(page_number)
+        pages.append(viewer.current_page)
+    elapsed = time.perf_counter() - started
+    summary = {
+        "media_boxes": [_canonical(page.MediaBox) for page in pages],
+        "page_count": page_count,
+        "pages": targets,
+    }
+    return viewer, pages, summary, elapsed
+
+
+def _execute_case(case, source, selected_pages, random_count):
+    if case.operation == "parse":
+        started = time.perf_counter()
+        document, pages, summary = _parse_document(source)
+        elapsed = time.perf_counter() - started
+        return document, pages, summary, elapsed
+    if case.operation == "render":
+        started = time.perf_counter()
+        viewer, canvases = _render_document(source)
+        elapsed = time.perf_counter() - started
+        return viewer, canvases, None, elapsed
+    if case.operation == "initialize":
+        return _initialize_case(source)
+    if case.operation == "enumerate":
+        return _enumerate_case(source)
+    if case.operation == "render_selected":
+        pages = selected_pages if case.fixture == "__external__" else [1]
+        return _render_selected_case(source, pages)
+    if case.operation == "object_stream":
+        return _object_stream_case(source)
+    if case.operation == "random_navigation":
+        return _random_navigation_case(source, random_count)
+    raise ValueError("Unknown benchmark operation {}".format(case.operation))
 
 
 def _max_rss_bytes():
@@ -206,58 +388,75 @@ def _max_rss_bytes():
     return int(value * 1024)
 
 
-def _worker(case, mode):
-    path = os.path.join(FIXTURE_ROOT, case.fixture)
+def _worker(case, mode, external_path=None, selected_pages=None, random_count=20):
+    selected_pages = selected_pages or [1]
     gc.collect()
     if mode == "memory":
         tracemalloc.start()
-
-    started = time.perf_counter()
-    if case.operation == "parse":
-        source, result = _parse_document(path)
-    else:
-        source, result = _render_document(path)
-    elapsed = time.perf_counter() - started
-
-    if mode == "memory":
-        python_peak_bytes = tracemalloc.get_traced_memory()[1]
-        tracemalloc.stop()
-        max_rss_bytes = _max_rss_bytes()
-    else:
-        python_peak_bytes = None
-        max_rss_bytes = None
+    legacy_started = (
+        time.perf_counter() if case.operation in ("parse", "render") else None
+    )
+    source = None
 
     try:
-        if case.operation == "parse":
-            summary = result
+        source = _open_source(case, external_path)
+        owner, result, summary, elapsed = _execute_case(
+            case, source, selected_pages, random_count
+        )
+        if legacy_started is not None:
+            elapsed = time.perf_counter() - legacy_started
+        if mode == "memory":
+            python_peak_bytes = tracemalloc.get_traced_memory()[1]
+            tracemalloc.stop()
+            max_rss_bytes = _max_rss_bytes()
         else:
+            python_peak_bytes = None
+            max_rss_bytes = None
+        if summary is None:
             summary = _render_summary(result)
+        elif case.operation == "render_selected":
+            summary = _render_selected_summary(result, summary)
         facts = _facts(case, result, summary)
+        object_statistics = _document_statistics(owner)
     finally:
-        source.close()
+        if tracemalloc.is_tracing():
+            tracemalloc.stop()
+        if source is not None:
+            source.close()
 
     return {
         "facts": facts,
         "max_rss_bytes": max_rss_bytes,
+        "object_statistics": object_statistics,
         "python_peak_bytes": python_peak_bytes,
         "seconds": elapsed,
         "semantic_sha256": _semantic_digest(summary),
     }
 
 
-def _invoke_worker(case, mode):
+def _invoke_worker(
+    case, mode, external_path=None, selected_pages=None, random_count=20
+):
     environment = os.environ.copy()
     environment["PYTHONHASHSEED"] = "0"
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    command = [
+        sys.executable,
+        os.path.abspath(__file__),
+        "--_worker",
+        case.name,
+        "--_mode",
+        mode,
+    ]
+    if external_path:
+        command.extend(["--external", external_path])
+    if selected_pages:
+        command.extend(
+            ["--external-pages", ",".join(str(page) for page in selected_pages)]
+        )
+    command.extend(["--external-random-count", str(random_count)])
     process = subprocess.Popen(
-        [
-            sys.executable,
-            os.path.abspath(__file__),
-            "--_worker",
-            case.name,
-            "--_mode",
-            mode,
-        ],
+        command,
         env=environment,
         stderr=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -285,9 +484,26 @@ def _load_expected():
         return json.load(source)
 
 
-def _verify_fixture(case, expected):
-    path = os.path.join(FIXTURE_ROOT, case.fixture)
-    actual = _sha256_file(path)
+def _fixture_sha256(case, external_path=None):
+    if case.fixture == "__external__":
+        return _sha256_file(external_path)
+    if case.fixture in FIXTURES:
+        return _sha256_bytes(fixture_bytes(case.fixture))
+    return _sha256_file(os.path.join(FIXTURE_ROOT, case.fixture))
+
+
+def _fixture_size(case, external_path=None):
+    if case.fixture == "__external__":
+        return os.path.getsize(external_path)
+    if case.fixture in FIXTURES:
+        return len(fixture_bytes(case.fixture))
+    return os.path.getsize(os.path.join(FIXTURE_ROOT, case.fixture))
+
+
+def _verify_fixture(case, expected, external_path=None):
+    if case.fixture == "__external__":
+        return
+    actual = _fixture_sha256(case, external_path)
     wanted = expected["fixtures"][case.fixture]
     if actual != wanted:
         raise RuntimeError(
@@ -315,12 +531,77 @@ def _verify_semantics(case, result, expected):
         )
 
 
-def _environment(selected_cases):
+def _verify_result(case, result, expected, reference=None, sample="runtime"):
+    if case.fixture != "__external__":
+        _verify_semantics(case, result, expected)
+        return
+    if reference is None:
+        return
+    if result["semantic_sha256"] != reference["semantic_sha256"]:
+        raise RuntimeError(
+            "External semantic output changed during {} sample for {}".format(
+                sample, case.name
+            )
+        )
+    if result["facts"] != reference["facts"]:
+        raise RuntimeError(
+            "External semantic facts changed during {} sample for {}".format(
+                sample, case.name
+            )
+        )
+
+
+def _environment(
+    selected_cases,
+    external_path=None,
+    external_sha256=None,
+    external_size=None,
+    external_pages=None,
+    external_random_count=None,
+):
     fixtures = sorted(set(case.fixture for case in selected_cases))
+    external_basename = (
+        os.path.basename(external_path)
+        if "__external__" in fixtures
+        else None
+    )
     return {
+        "external_basename": external_basename,
+        "external_pages": list(external_pages or [1]) if external_basename else None,
+        "external_random_count": (
+            external_random_count if external_basename else None
+        ),
         "executable": sys.executable,
         "fixture_sha256": dict(
-            (name, _sha256_file(os.path.join(FIXTURE_ROOT, name)))
+            (
+                "external" if name == "__external__" else name,
+                external_sha256
+                if name == "__external__" and external_sha256 is not None
+                else _fixture_sha256(
+                    next(
+                        case
+                        for case in selected_cases
+                        if case.fixture == name
+                    ),
+                    external_path,
+                ),
+            )
+            for name in fixtures
+        ),
+        "fixture_size_bytes": dict(
+            (
+                "external" if name == "__external__" else name,
+                external_size
+                if name == "__external__" and external_size is not None
+                else _fixture_size(
+                    next(
+                        case
+                        for case in selected_cases
+                        if case.fixture == name
+                    ),
+                    external_path,
+                ),
+            )
             for name in fixtures
         ),
         "implementation": platform.python_implementation(),
@@ -329,38 +610,94 @@ def _environment(selected_cases):
     }
 
 
-def _run(selected_cases, repeat, check_only):
+def _run(
+    selected_cases,
+    repeat,
+    check_only,
+    external_path=None,
+    selected_pages=None,
+    random_count=20,
+):
     expected = _load_expected()
     if expected["schema_version"] != SCHEMA_VERSION:
         raise RuntimeError("Unsupported expected-results schema")
 
+    uses_external = any(
+        case.fixture == "__external__" for case in selected_cases
+    )
+    external_sha256 = (
+        _sha256_file(external_path) if uses_external else None
+    )
+    external_size = os.path.getsize(external_path) if uses_external else None
+
+    def verify_external_unchanged():
+        if (
+            uses_external
+            and _sha256_file(external_path) != external_sha256
+        ):
+            raise RuntimeError("External benchmark input changed during the run")
+
     results = {}
     for case in selected_cases:
-        _verify_fixture(case, expected)
+        _verify_fixture(case, expected, external_path)
+        fixture_sha256 = (
+            external_sha256
+            if case.fixture == "__external__"
+            else _fixture_sha256(case, external_path)
+        )
         runtime_results = []
         for unused_index in range(1 if check_only else repeat):
-            result = _invoke_worker(case, "runtime")
-            _verify_semantics(case, result, expected)
+            verify_external_unchanged()
+            result = _invoke_worker(
+                case,
+                "runtime",
+                external_path,
+                selected_pages,
+                random_count,
+            )
+            verify_external_unchanged()
+            reference = runtime_results[0] if runtime_results else None
+            _verify_result(case, result, expected, reference)
             runtime_results.append(result)
 
         entry = {
             "facts": runtime_results[0]["facts"],
+            "fixture_sha256": fixture_sha256,
             "median_seconds": statistics.median(
                 item["seconds"] for item in runtime_results
             ),
+            "object_statistics": runtime_results[0]["object_statistics"],
             "seconds": [item["seconds"] for item in runtime_results],
             "semantic_sha256": runtime_results[0]["semantic_sha256"],
         }
         if not check_only:
-            memory_result = _invoke_worker(case, "memory")
-            _verify_semantics(case, memory_result, expected)
+            verify_external_unchanged()
+            memory_result = _invoke_worker(
+                case,
+                "memory",
+                external_path,
+                selected_pages,
+                random_count,
+            )
+            verify_external_unchanged()
+            _verify_result(
+                case, memory_result, expected, runtime_results[0], "memory"
+            )
             entry["max_rss_bytes"] = memory_result["max_rss_bytes"]
             entry["python_peak_bytes"] = memory_result["python_peak_bytes"]
         results[case.name] = entry
 
+    verify_external_unchanged()
     return {
         "cases": results,
-        "environment": _environment(selected_cases),
+        "environment": _environment(
+            selected_cases,
+            external_path,
+            external_sha256,
+            external_size,
+            selected_pages,
+            random_count,
+        ),
         "schema_version": SCHEMA_VERSION,
     }
 
@@ -376,12 +713,12 @@ def _write_output(result, output):
 
 def _parse_args(argv):
     parser = argparse.ArgumentParser(
-        description="Benchmark pdfreader's bundled tutorial and form fixtures."
+        description="Benchmark pdfreader with deterministic and opt-in fixtures."
     )
     parser.add_argument(
         "--case",
         action="append",
-        choices=[case.name for case in CASES],
+        choices=sorted(ALL_CASES_BY_NAME),
         dest="cases",
         help="Run only this case. May be repeated.",
     )
@@ -406,7 +743,24 @@ def _parse_args(argv):
         type=int,
         help="Number of isolated runtime samples per case (default: 3).",
     )
-    parser.add_argument("--_worker", choices=list(CASES_BY_NAME), help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--external",
+        help="Measure this local PDF without copying or downloading it.",
+    )
+    parser.add_argument(
+        "--external-pages",
+        default="1",
+        help="Comma-separated page numbers to render (default: 1).",
+    )
+    parser.add_argument(
+        "--external-random-count",
+        default=20,
+        type=int,
+        help="Deterministic random navigation count (default: 20).",
+    )
+    parser.add_argument(
+        "--_worker", choices=sorted(ALL_CASES_BY_NAME), help=argparse.SUPPRESS
+    )
     parser.add_argument(
         "--_mode",
         choices=("memory", "runtime"),
@@ -416,26 +770,64 @@ def _parse_args(argv):
     args = parser.parse_args(argv)
     if args.repeat < 1:
         parser.error("--repeat must be at least 1")
+    if args.external_random_count < 1:
+        parser.error("--external-random-count must be at least 1")
+    try:
+        args.external_pages = [
+            int(value) for value in args.external_pages.split(",") if value
+        ]
+    except ValueError:
+        parser.error("--external-pages must contain positive integers")
+    if not args.external_pages or any(page < 1 for page in args.external_pages):
+        parser.error("--external-pages must contain positive integers")
+    selected_names = args.cases or []
+    if any(name.startswith("external_") for name in selected_names):
+        if not args.external:
+            parser.error("external benchmark cases require --external PATH")
+    if args.external and not os.path.isfile(args.external):
+        parser.error("--external must name an existing file")
+    if args.external and args.output != "-":
+        output_exists = os.path.exists(args.output)
+        same_path = os.path.realpath(args.external) == os.path.realpath(args.output)
+        same_file = output_exists and os.path.samefile(args.external, args.output)
+        if same_path or same_file:
+            parser.error("--output must not replace the external PDF")
     return args
 
 
 def main(argv=None):
     args = _parse_args(argv)
     if args._worker:
-        result = _worker(CASES_BY_NAME[args._worker], args._mode)
+        result = _worker(
+            ALL_CASES_BY_NAME[args._worker],
+            args._mode,
+            args.external,
+            args.external_pages,
+            args.external_random_count,
+        )
         _write_output(result, "-")
         return 0
     if args.list:
         for case in CASES:
             sys.stdout.write(case.name + "\n")
+        for case in EXTERNAL_CASES:
+            sys.stdout.write(case.name + " (requires --external PATH)\n")
         return 0
 
-    selected_cases = (
-        [CASES_BY_NAME[name] for name in args.cases]
-        if args.cases
-        else list(CASES)
+    if args.cases:
+        selected_cases = [ALL_CASES_BY_NAME[name] for name in args.cases]
+    elif args.external:
+        selected_cases = list(EXTERNAL_CASES)
+    else:
+        selected_cases = list(CASES)
+    result = _run(
+        selected_cases,
+        args.repeat,
+        args.check_only,
+        args.external,
+        args.external_pages,
+        args.external_random_count,
     )
-    result = _run(selected_cases, args.repeat, args.check_only)
     _write_output(result, args.output)
     return 0
 

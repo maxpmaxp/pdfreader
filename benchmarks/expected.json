@@ -1,5 +1,19 @@
 {
   "cases": {
+    "enumerate_deep_page_tree": {
+      "facts": {
+        "header_version": "1.4",
+        "page_count": 128
+      },
+      "semantic_sha256": "b4df2db59be2e0be16e9d35b4b75adf77594623fba3395bef4b91f756e9ddba2"
+    },
+    "initialize_xref_heavy": {
+      "facts": {
+        "header_version": "1.4",
+        "page_count": 1
+      },
+      "semantic_sha256": "65157af456be3f6ab3b168f20dde4ae606dcb982f14b69fda377fc29f1b4300f"
+    },
     "parse_form": {
       "facts": {
         "header_version": "1.7",
@@ -25,6 +39,17 @@
       },
       "semantic_sha256": "97dd542d96c315a8d8cbacd912a4c4b6f0c20e485516e0155482710795fe824c"
     },
+    "render_large_stream": {
+      "facts": {
+        "forms": 0,
+        "images": 0,
+        "inline_images": 0,
+        "page_count": 1,
+        "rendered_page_count": 1,
+        "strings": 0
+      },
+      "semantic_sha256": "ea2eaa0e7028afb3dc48716969216cd7167a281b94de2b086bd4568dba90ddc2"
+    },
     "render_tutorial": {
       "facts": {
         "forms": 0,
@@ -34,10 +59,25 @@
         "strings": 6111
       },
       "semantic_sha256": "d8205389260e33e0083cc4bcb9a2b4b3643e722e749e9289f8c1ff499383d4cc"
+    },
+    "resolve_object_stream": {
+      "facts": {
+        "object_stream_objects": 256,
+        "selected_ordinals": [
+          10,
+          137,
+          265
+        ]
+      },
+      "semantic_sha256": "c14ecab705cc56d15fd7a39c069c58da712f44d91951426c2e8468b38417d1a9"
     }
   },
   "fixtures": {
     "example-form.pdf": "3d218e6d96a7c5a7875b6783588f9c4086898c37bd5807bd5510a835a69fd579",
+    "generated-deep-page-tree.pdf": "8d16c148a312a0482f49ecc80f8104bb0c37d07c28ee60b210e3ab195af59128",
+    "generated-large-stream.pdf": "f02658cb2f136e3d80f44d3c6e248c3a868d795538eea785bb2a17d04d5acba7",
+    "generated-object-stream.pdf": "ffce6302e38b6bfe134f27fac25fe2c618c31caae43e1a2217ee37660823b59c",
+    "generated-xref-heavy.pdf": "1420685c8d0ba64758ffecfefa1afc6ba8bdc8d30bba3c5721096343696749c4",
     "tutorial-example.pdf": "3037fdef102c6c65c5e4d8a136b81fa13d3c28ec8eec8bf4521cb5fdb0f7d4de"
   },
   "schema_version": 1
