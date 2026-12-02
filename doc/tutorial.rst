@@ -388,19 +388,29 @@ Links are available in :class:`~pdfreader.types.objects.Page` annotations
 (see `12.5 Annotations <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=389>`_),
 which describe interactive page regions.
 
-Annotations for a current page are accessible through :meth:`~pdfreader.viewer.SimplePDFViewer.annotations`.
+Annotations for the current page are stored on
+:attr:`~pdfreader.viewer.SimpleCanvas.annotations`, together with the other
+page-dependent content. Pages without annotations expose ``None``.
 The sample document has three annotations:
 
 .. doctest::
 
-  >>> len(viewer.annotations)
+  >>> len(viewer.canvas.annotations)
   3
+
+The deprecated ``viewer.annotations`` property remains a compatibility alias
+throughout the 0.2.x release series:
+
+.. doctest::
+
+  >>> viewer.annotations is viewer.canvas.annotations
+  True
 
 Hyperlink annotations have a ``Subtype`` of ``Link``. Extract their URIs:
 
 .. doctest::
 
-  >>> links = [annot.A.URI for annot in viewer.annotations
+  >>> links = [annot.A.URI for annot in viewer.canvas.annotations
   ...          if annot.Subtype == 'Link']
   >>> links
   [b'http://www.apple.com', b'http://example.com', b'mailto:example@example.com']
