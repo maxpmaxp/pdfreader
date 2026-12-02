@@ -1,7 +1,14 @@
 import unittest
 
 from ..document import PDFDocument
-from . import ArrayBasedObject, DictBasedObject, IndirectReference
+from . import (
+    ArrayBasedObject,
+    DictBasedObject,
+    Image,
+    IndirectReference,
+    Stream,
+    StreamBasedObject,
+)
 
 
 class FakeParser(object):
@@ -12,6 +19,31 @@ class FakeParser(object):
     def locate_object(self, number, generation):
         self.calls.append((number, generation))
         return {"Value": number}
+
+
+class StreamBasedObjectTests(unittest.TestCase):
+
+    def setUp(self):
+        self.document = PDFDocument.__new__(PDFDocument)
+        stream = Stream({'Length': 4, 'Type': 'XObject'}, b'data')
+        self.source = StreamBasedObject(self.document, stream)
+
+    def assert_wrapper(self, wrapper, expected_type):
+        self.assertIsInstance(wrapper, expected_type)
+        self.assertIs(wrapper.doc, self.document)
+        self.assertIs(wrapper.dictionary, self.source.dictionary)
+        self.assertEqual(wrapper.stream, b'data')
+        self.assertEqual(wrapper._cache, {})
+
+    def test_from_stream_returns_initialized_wrapper(self):
+        wrapper = StreamBasedObject.from_stream(self.source)
+
+        self.assert_wrapper(wrapper, StreamBasedObject)
+
+    def test_from_stream_honors_requested_subclass(self):
+        wrapper = Image.from_stream(self.source)
+
+        self.assert_wrapper(wrapper, Image)
 
 
 class ArrayBasedObjectTests(unittest.TestCase):
