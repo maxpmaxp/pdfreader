@@ -51,6 +51,8 @@ of these values reconstructs visual paragraphs, columns, or tables.
       :annotation:
    .. autoattribute:: grouped_strings
       :annotation:
+   .. autoattribute:: annotations
+      :annotation:
    .. autoattribute:: images
       :annotation:
    .. autoattribute:: inline_images

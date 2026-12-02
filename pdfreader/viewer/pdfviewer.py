@@ -310,6 +310,7 @@ class PDFViewer(ContextualViewer):
 
     def after_navigate(self, n):
         self.canvas.reset()
+        self.canvas.annotations = self.current_page.Annots
         self.gss = GraphicsStateStack()
         self.resources = self.get_resources()
 
@@ -323,9 +324,12 @@ class PDFViewer(ContextualViewer):
     @property
     def annotations(self):
         """
-        Current page annotations
+        Compatibility alias for :attr:`canvas.annotations`.
 
-        :getter: Returns list of annotations for current page
-        :type: string
+        This property is deprecated in favor of ``viewer.canvas.annotations``.
+        It remains available throughout the 0.2.x release series and will not
+        be removed before 0.3.0.
+
+        :getter: Returns the current page annotations, or ``None`` when absent.
         """
-        return self.current_page.Annots
+        return self.canvas.annotations

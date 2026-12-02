@@ -21,6 +21,10 @@ class SimpleCanvas(object):
     #: Positioning numbers in TJ arrays do not create spaces.
     grouped_strings = None
 
+    #: Shall be the current page annotations, or ``None`` when the page has no
+    #: annotations.
+    annotations = None
+
     #: Shall be list of :class:`~pdfreader.types.content.InlineImage`
     #: objects as they appear on page stream (BI/ID/EI operators)
     inline_images = None
@@ -35,6 +39,7 @@ class SimpleCanvas(object):
         self.inline_images = []
         self.strings = []
         self.grouped_strings = []
+        self.annotations = None
 
     @classmethod
     def fromCanvas(cls, other):
@@ -45,6 +50,7 @@ class SimpleCanvas(object):
         canvas.inline_images = list(other.inline_images)
         canvas.strings = list(other.strings)
         canvas.grouped_strings = list(other.grouped_strings)
+        canvas.annotations = other.annotations
         return canvas
 
     def copy(self):
@@ -69,5 +75,11 @@ class SimpleCanvas(object):
         ['Progress Report']
         >>> other.grouped_strings is canvas.grouped_strings
         False
+        >>> canvas.annotations = ["page note"]
+        >>> other = canvas.copy()
+        >>> other.annotations
+        ['page note']
+        >>> other.annotations is canvas.annotations
+        True
         """
         return self.fromCanvas(self)
