@@ -4,7 +4,7 @@ import sys
 if sys.version_info[:2] < (3, 6):
     raise RuntimeError("Python version >= 3.6 required.")
 
-version = '0.1.16'
+version = '0.2.0'
 
 
 import os.path
