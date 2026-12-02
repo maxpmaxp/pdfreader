@@ -1,31 +1,61 @@
 import logging
+import weakref
 log = logging.getLogger(__name__)
 
 from .parsers import ObjStmParser
+from .cache import create_cache, mapping_cache_statistics
 from .types import Stream
 
 
 class _ObjectStreamSource(object):
 
-    def __init__(self, stream, first_offset, payload):
-        self.stream = stream
+    def __init__(
+        self, registry, key, stream, first_offset, payload, retain_stream
+    ):
+        self.registry = registry
+        self.key = key
         self.first_offset = first_offset
+        self._stream = stream if retain_stream else None
+        self._stream_ref = weakref.ref(stream)
         self._payload = payload
         self._parser = ObjStmParser(payload)
+
+    def attach(self, stream):
+        self._stream_ref = weakref.ref(stream)
+        if self._stream is not None:
+            self._stream = stream
+
+    def _get_stream(self):
+        stream = self._stream or self._stream_ref()
+        if stream is None:
+            stream = self.registry.reload_object_stream(self.key)
+        if stream is None:
+            raise KeyError(self.key)
+        self.attach(stream)
+        return stream
 
     def object(self, number, offset):
         payload = self._payload
         if payload is None:
-            payload = self.stream.filtered
+            stream = self._stream
+            if stream is None:
+                stream = self._get_stream()
+            payload = stream.filtered
             self._payload = payload
             self._parser = ObjStmParser(payload)
         return self._parser.object_at(number, self.first_offset, offset)
 
-    def release(self):
-        had_payload = self._payload is not None or 'filtered' in self.stream.__dict__
+    def release(self, drop_stream=False):
+        stream = self._stream or self._stream_ref()
+        had_payload = self._payload is not None or (
+            stream is not None and 'filtered' in stream.__dict__
+        )
         self._payload = None
         self._parser = None
-        self.stream.__dict__.pop('filtered', None)
+        if stream is not None:
+            stream.__dict__.pop('filtered', None)
+        if drop_stream:
+            self._stream = None
         return had_payload
 
 
@@ -33,8 +63,9 @@ class Registry(object):
 
     """ Registry of known indirect objects  """
 
-    def __init__(self):
-        self.known_indirect_objects = {}
+    def __init__(self, cache_size=None):
+        self.cache_size = cache_size
+        self.known_indirect_objects = create_cache(cache_size)
         # id -> begin/end offsets. End means the next byte after obj
         # this may help to implement different indirect references resolution strategies
         self.indirect_object_offsets = {}
@@ -45,6 +76,15 @@ class Registry(object):
         self._parsed_compressed_objects = set()
         self._object_stream_parsed = 0
         self._object_stream_evicted = 0
+        self._object_loader = None
+
+    def set_object_loader(self, loader):
+        self._object_loader = loader
+
+    def reload_object_stream(self, key):
+        if self._object_loader is None or not isinstance(key, tuple):
+            return None
+        return self._object_loader(*key)
 
     def is_registered(self, n, gen):
         return (n, gen) in self.known_indirect_objects
@@ -53,7 +93,8 @@ class Registry(object):
         if force or not self.is_registered(obj.num, obj.gen):
             key = obj.num, obj.gen
             self.known_indirect_objects[key] = obj.val
-            self.indirect_object_offsets[key] = (b_offset, e_offset)
+            if key not in self.indirect_object_offsets or b_offset is not None:
+                self.indirect_object_offsets[key] = (b_offset, e_offset)
             log.debug("Indirect object registered: {key} -> {val}".format(key=key, val=obj.val))
 
             if isinstance(obj.val, Stream):
@@ -97,10 +138,20 @@ class Registry(object):
             'evicted': self._object_stream_evicted,
         }
 
-    def release_object_stream_payloads(self):
+    @property
+    def cache_statistics(self):
+        """Resolved indirect-object cache statistics."""
+        return mapping_cache_statistics(self.known_indirect_objects)
+
+    def clear_cache(self):
+        """Release resolved values while preserving compact lookup metadata."""
+        self.known_indirect_objects.clear()
+        self.release_object_stream_payloads(drop_stream=True)
+
+    def release_object_stream_payloads(self, drop_stream=False):
         """Release any decoded object-stream payloads retained temporarily."""
         for source in self._object_streams.values():
-            if source.release():
+            if source.release(drop_stream=drop_stream):
                 self._object_stream_evicted += 1
         self._active_object_stream = None
 
@@ -116,12 +167,20 @@ class Registry(object):
         if key is None:
             key = id(objstm)
         if key in self._object_streams:
+            self._object_streams[key].attach(objstm)
             return
 
         payload = objstm.filtered
         parser = ObjStmParser(payload)
         entries = parser.index(objstm["N"])
-        source = _ObjectStreamSource(objstm, objstm["First"], payload)
+        source = _ObjectStreamSource(
+            self,
+            key,
+            objstm,
+            objstm["First"],
+            payload,
+            retain_stream=self.cache_size is None,
+        )
         self._object_streams[key] = source
 
         for number, offset in entries:

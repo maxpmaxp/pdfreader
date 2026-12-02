@@ -40,6 +40,9 @@ Choose a starting point
 :doc:`pdf-compatibility`
   Understand PDF 1.7 and PDF 2.0 compatibility boundaries.
 
+:doc:`large-files`
+  Bound retained objects and rendered pages in long-running workloads.
+
 Capabilities and limits
 -----------------------
 
@@ -81,6 +84,7 @@ Table of contents
 
    installation
    tutorial
+   large-files
    pdf-compatibility
    examples/index
    api/index

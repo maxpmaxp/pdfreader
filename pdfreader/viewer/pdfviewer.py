@@ -1,9 +1,10 @@
 import logging
 log = logging.getLogger(__name__)
 
+from ..cache import create_cache, mapping_cache_statistics, normalize_cache_limits
 from ..document import PDFDocument
 from ..types.content import Operator, InlineImage
-from ..types.objects import StreamBasedObject
+from ..types.objects import StreamBasedObject, clear_resolved_object_caches
 from .graphicsstate import GraphicsStateStack, GraphicsState
 from .resources import Resources
 
@@ -211,11 +212,14 @@ class PDFViewer(ContextualViewer):
 
     operators_aliases = {}
 
-    def __init__(self, fobj, password=''):
+    def __init__(self, fobj, password='', cache_limits=None):
         """ Constructor method """
-        self._pages = {}  # pages cache
+        self.cache_limits = normalize_cache_limits(cache_limits)
+        self._pages = create_cache(self.cache_limits.pages)
         self.current_page_number = None
-        self.doc = PDFDocument(fobj, password=password)
+        self.doc = PDFDocument(
+            fobj, password=password, cache_limits=self.cache_limits
+        )
         super(PDFViewer, self).__init__(None, Resources(), self.graphics_state_stack_class())
 
     @property
@@ -231,6 +235,38 @@ class PDFViewer(ContextualViewer):
     def current_page(self):
         """ :return: Current :class:`~pdfreader.types.objects.Page` instance """
         return self._pages[self.current_page_number]
+
+    @property
+    def cache_statistics(self):
+        """Return document, page, decoder, and canvas cache statistics."""
+        result = {
+            "document": self.doc.cache_statistics,
+            "pages": mapping_cache_statistics(self._pages),
+        }
+        if hasattr(self, "_decoder_cache"):
+            result["decoder"] = self._decoder_cache.statistics
+        if hasattr(self, "_canvas_cache"):
+            result["canvases"] = mapping_cache_statistics(
+                self._canvas_cache
+            )
+        return result
+
+    def clear_caches(self):
+        """Clear caches without invalidating the current viewer page."""
+        current_page = None
+        if self.current_page_number in self._pages:
+            current_page = self._pages[self.current_page_number]
+        self._pages.clear()
+        if current_page is not None:
+            clear_resolved_object_caches(current_page)
+            self._pages[self.current_page_number] = current_page
+        self.doc.clear_caches()
+        if hasattr(self, "_decoder_cache"):
+            self._decoder_cache.clear()
+        if hasattr(self, "_canvas_cache"):
+            self._canvas_cache.clear()
+        if current_page is not None:
+            self.after_navigate(self.current_page_number)
 
     def navigate(self, n):
         """

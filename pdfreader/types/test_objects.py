@@ -1,4 +1,6 @@
+import gc
 import unittest
+import weakref
 
 from ..document import PDFDocument
 from . import (
@@ -44,6 +46,18 @@ class StreamBasedObjectTests(unittest.TestCase):
         wrapper = Image.from_stream(self.source)
 
         self.assert_wrapper(wrapper, Image)
+
+    def test_bounded_mode_does_not_retain_resolved_attributes(self):
+        self.document._cache_resolved_children = False
+        self.document._resolved_objects = {}
+        self.document.parser = FakeParser()
+        stream = Stream(
+            {'Length': 4, 'Parent': IndirectReference(1, 0)}, b'data'
+        )
+        source = StreamBasedObject(self.document, stream)
+
+        self.assertEqual(1, source.Parent['Value'])
+        self.assertEqual({}, source._cache)
 
 
 class ArrayBasedObjectTests(unittest.TestCase):
@@ -201,6 +215,85 @@ class ArrayBasedObjectTests(unittest.TestCase):
         self.assertEqual([], self.parser.calls)
         self.assertEqual(1, wrapped[0]["Value"])
         self.assertEqual([(1, 0)], self.parser.calls)
+
+    def test_bounded_mode_does_not_replace_or_retain_lazy_items(self):
+        self.document._cache_resolved_children = False
+
+        child = self.values[0]
+
+        self.assertEqual(1, child['Value'])
+        raw = super(ArrayBasedObject, self.values).__getitem__(0)
+        self.assertIsInstance(raw, IndirectReference)
+
+
+class DictBasedObjectMutationTests(unittest.TestCase):
+
+    def setUp(self):
+        self.parser = FakeParser()
+        self.document = PDFDocument.__new__(PDFDocument)
+        self.document._resolved_objects = {}
+        self.document.parser = self.parser
+        self.values = DictBasedObject(
+            self.document,
+            Value=IndirectReference(1, 0),
+            Other=IndirectReference(2, 0),
+        )
+
+    def test_set_and_delete_invalidate_resolved_values(self):
+        self.assertEqual(1, self.values["Value"]["Value"])
+
+        self.values["Value"] = IndirectReference(3, 0)
+        self.assertEqual(3, self.values["Value"]["Value"])
+        del self.values["Value"]
+
+        self.assertNotIn("Value", self.values)
+        with self.assertRaises(KeyError):
+            self.values["Value"]
+
+    def test_pop_and_popitem_remove_underlying_values_and_cache(self):
+        resolved = self.values["Value"]
+
+        self.assertIs(resolved, self.values.pop("Value"))
+        self.assertNotIn("Value", self.values)
+        key, value = self.values.popitem()
+        self.assertEqual("Other", key)
+        self.assertEqual(2, value["Value"])
+        self.assertEqual({}, self.values)
+
+    def test_update_clear_and_setdefault_never_return_stale_values(self):
+        self.assertEqual(1, self.values["Value"]["Value"])
+        self.values.update(Value=IndirectReference(3, 0))
+
+        self.assertEqual(3, self.values["Value"]["Value"])
+        self.assertEqual(4, self.values.setdefault(
+            "New", IndirectReference(4, 0)
+        )["Value"])
+        self.assertIs(self.values["New"], self.values.setdefault(
+            "New", IndirectReference(5, 0)
+        ))
+        self.values.clear()
+        self.assertEqual({}, self.values)
+        self.assertEqual({}, self.values._cache)
+
+    def test_in_place_union_invalidates_cached_values(self):
+        self.assertEqual(1, self.values["Value"]["Value"])
+
+        self.values |= {"Value": IndirectReference(3, 0)}
+
+        self.assertEqual(3, self.values["Value"]["Value"])
+
+    def test_bounded_mode_releases_children_after_top_level_eviction(self):
+        self.document._cache_resolved_children = False
+        self.document._resolved_objects = {}
+        child = self.values['Value']
+        child_ref = weakref.ref(child)
+
+        self.assertEqual({}, self.values._cache)
+        del self.document._resolved_objects[1, 0]
+        del child
+        gc.collect()
+
+        self.assertIsNone(child_ref())
 
 
 class DictBasedObjectTests(unittest.TestCase):

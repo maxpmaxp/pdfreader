@@ -28,6 +28,7 @@ Viewer
 
    .. autoproperty:: metadata
    .. autoproperty:: glyph_diagnostics
+   .. autoproperty:: cache_statistics
    .. automethod:: render
    .. automethod:: navigate
    .. automethod:: next
@@ -35,6 +36,7 @@ Viewer
    .. autoproperty:: annotations
    .. automethod:: __iter__
    .. automethod:: iter_pages
+   .. automethod:: clear_caches
 
 Unknown glyph diagnostics
 -------------------------

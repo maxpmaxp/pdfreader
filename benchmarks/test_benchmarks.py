@@ -17,6 +17,7 @@ from benchmarks.fixtures import (
     navigation_page_tree_pdf,
 )
 from benchmarks.run import ALL_CASES_BY_NAME, _facts, _render_selected_case
+from pdfreader import CacheLimits
 from pdfreader.document import PDFDocument
 
 
@@ -149,6 +150,57 @@ class GeneratedFixtureTests(unittest.TestCase):
         document.invalidate_page_tree()
 
         self.assertEqual(17, document.page(1).BenchmarkPage)
+
+    def test_bounded_page_tree_preserves_progress_across_eviction_and_clear(self):
+        document = PDFDocument(
+            io.BytesIO(navigation_page_tree_pdf()),
+            cache_limits=CacheLimits(
+                resolved_objects=1,
+                registry_objects=4,
+                pages=1,
+            ),
+        )
+
+        self.assertEqual(200, document.page(200).BenchmarkPage)
+        before = document.page_tree_statistics
+        self.assertEqual(100, document.page(100).BenchmarkPage)
+        after_eviction = document.page_tree_statistics
+
+        self.assertEqual(before["children_visited"], after_eviction["children_visited"])
+        self.assertEqual(0, after_eviction["generation"])
+
+        document.clear_caches()
+        after_clear = document.page_tree_statistics
+        self.assertEqual(200, after_clear["discovered_pages"])
+        self.assertEqual(after_eviction["pending_depth"], after_clear["pending_depth"])
+        self.assertEqual(220, document.page(220).BenchmarkPage)
+        self.assertEqual(0, document.page_tree_statistics["generation"])
+
+    def test_bounded_object_stream_case_limits_retained_values(self):
+        case = ALL_CASES_BY_NAME["resolve_bounded_object_stream"]
+        owner, selected, summary, unused_elapsed = benchmark_run._execute_case(
+            case,
+            io.BytesIO(fixture_bytes(case.fixture)),
+            selected_pages=[],
+            random_count=0,
+        )
+
+        self.assertEqual(256, len(selected))
+        self.assertEqual(list(range(10, 266)), summary["selected_ordinals"])
+        self.assertLessEqual(len(owner._resolved_objects), 8)
+        self.assertLessEqual(len(owner.registry.known_indirect_objects), 16)
+        self.assertGreater(
+            owner.cache_statistics["resolved_objects"]["evictions"], 0
+        )
+        self.assertGreater(
+            owner.cache_statistics["registry_objects"]["evictions"], 0
+        )
+        statistics = benchmark_run._document_statistics(owner)
+        self.assertEqual(8, statistics["resolved_objects_cache_max_size"])
+        self.assertEqual(16, statistics["registry_objects_cache_max_size"])
+        self.assertGreater(
+            statistics["registry_objects_cache_evictions"], 0
+        )
 
 
 class ComparisonTests(unittest.TestCase):

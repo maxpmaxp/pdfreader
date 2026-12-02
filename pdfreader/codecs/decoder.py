@@ -9,6 +9,8 @@ except (ImportError, AttributeError):
 
 from io import BytesIO
 
+from ..cache import create_cache, mapping_cache_statistics
+
 from ..codecs.differences import DifferencesCodec
 from ..constants import DEFAULT_ENCODING, predefined_cmap_names
 from ..parsers.cmap import CMapParser
@@ -301,9 +303,12 @@ class DecoderCache(object):
         cmaps=None,
         collect_glyph_diagnostics=False,
         glyph_diagnostics=None,
+        decoder_limit=None,
+        cmap_limit=None,
     ):
-        self.decoders = {} if decoders is None else decoders
-        self.cmaps = {} if cmaps is None else cmaps
+        self.decoders = create_cache(decoder_limit) \
+            if decoders is None else decoders
+        self.cmaps = create_cache(cmap_limit) if cmaps is None else cmaps
         self.glyph_diagnostics = glyph_diagnostics
         if self.glyph_diagnostics is None:
             self.glyph_diagnostics = GlyphDiagnostics(
@@ -366,6 +371,17 @@ class DecoderCache(object):
             gid=gid,
         )
         return self.glyph_diagnostics.record(info)
+
+    @staticmethod
+    def _statistics(mapping):
+        return mapping_cache_statistics(mapping)
+
+    @property
+    def statistics(self):
+        return {
+            "decoders": self._statistics(self.decoders),
+            "cmaps": self._statistics(self.cmaps),
+        }
 
 
 def _build_decoder(font, cmap_resolver=None):

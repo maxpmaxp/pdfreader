@@ -455,6 +455,8 @@ class RegistryPDFParser(PDFParser):
     def __init__(self, fileobj, registry, security_handler=None):
         super(RegistryPDFParser, self).__init__(fileobj)
         self.registry = registry
+        self._record_indirect_object_offsets = registry.cache_size is not None
+        self.registry.set_object_loader(self.locate_object)
         self.security_handler = security_handler
         self.header = self.pdf_header()
         self.trailer = self.pdf_trailer()
@@ -481,7 +483,10 @@ class RegistryPDFParser(PDFParser):
             raise ValueError("Security handler already set")
 
     def on_parsed_indirect_object(self, obj):
-        self.registry.register(obj)
+        offsets = getattr(self, '_parsed_indirect_object_offsets', (None, None))
+        self.registry.register(
+            obj, b_offset=offsets[0], e_offset=offsets[1]
+        )
 
     def decrypt_indirect_object_if_necessary(self, obj):
         if self.security_handler and isinstance(obj.val, (String, Stream, HexString)):
@@ -527,6 +532,22 @@ class RegistryPDFParser(PDFParser):
 
         return self.registry.get(num, gen)
 
+    def locate_object_by_registry_offset(self, num, gen):
+        """Reload a previously scanned object without restarting brute force."""
+        offsets = self.registry.indirect_object_offsets.get((num, gen))
+        if offsets is None or offsets[0] is None:
+            return None
+
+        saved_state = self.get_state()
+        try:
+            self.reset(offsets[0])
+            self.indirect_object()
+        except ParserException:
+            return None
+        finally:
+            self.set_state(saved_state)
+        return self.registry.get(num, gen)
+
 
     def locate_object(self, num, gen):
         """
@@ -564,6 +585,10 @@ class RegistryPDFParser(PDFParser):
             return obj
 
         obj = self.locate_object_by_xref(num, gen)
+        if self.registry.is_registered(num, gen):
+            return obj
+
+        obj = self.locate_object_by_registry_offset(num, gen)
         if self.registry.is_registered(num, gen):
             return obj
 
@@ -682,10 +707,21 @@ class RegistryPDFParser(PDFParser):
         return res
 
     def indirect_object(self):
+        if not self._record_indirect_object_offsets:
+            obj = super(RegistryPDFParser, self).indirect_object()
+            obj = self.decrypt_indirect_object_if_necessary(obj)
+            self.on_parsed_indirect_object(obj)
+            return obj
+        begin_offset = self.buffer.position
         obj = super(RegistryPDFParser, self).indirect_object()
+        end_offset = self.buffer.position
         obj = self.decrypt_indirect_object_if_necessary(obj)
         # handle all known indirect objects
-        self.on_parsed_indirect_object(obj)
+        self._parsed_indirect_object_offsets = (begin_offset, end_offset)
+        try:
+            self.on_parsed_indirect_object(obj)
+        finally:
+            del self._parsed_indirect_object_offsets
         return obj
 
 

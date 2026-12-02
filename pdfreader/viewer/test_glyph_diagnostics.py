@@ -2,6 +2,8 @@ from collections import OrderedDict
 from io import BytesIO
 import unittest
 
+from pdfreader import CacheLimits
+
 from .simple import SimplePDFViewer
 
 
@@ -143,6 +145,38 @@ class ViewerGlyphDiagnosticsTests(unittest.TestCase):
 
         self.assertEqual(len(first.glyph_diagnostics), 2)
         self.assertEqual(len(second.glyph_diagnostics), 0)
+
+    def test_bounded_caches_preserve_glyph_diagnostics(self):
+        viewer = SimplePDFViewer(
+            BytesIO(glyph_diagnostic_pdf()),
+            collect_glyph_diagnostics=True,
+            cache_limits=CacheLimits(
+                resolved_objects=4,
+                registry_objects=8,
+                decoders=1,
+                cmaps=1,
+                pages=1,
+                canvases=1,
+            ),
+        )
+
+        viewer.render()
+
+        diagnostics = list(viewer.glyph_diagnostics)
+        self.assertEqual(2, len(diagnostics))
+        self.assertEqual(3, sum(item.count for item in diagnostics))
+        self.assertEqual(
+            1, viewer.cache_statistics["decoder"]["decoders"]["max_size"]
+        )
+        self.assertEqual(
+            1, viewer.cache_statistics["decoder"]["cmaps"]["max_size"]
+        )
+        self.assertGreater(
+            viewer.cache_statistics["decoder"]["decoders"]["evictions"], 0
+        )
+        self.assertGreater(
+            viewer.cache_statistics["decoder"]["cmaps"]["evictions"], 0
+        )
 
 
 if __name__ == "__main__":
