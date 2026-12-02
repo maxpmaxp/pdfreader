@@ -85,8 +85,13 @@ Documentation
 * `Install or upgrade pdfreader <https://pdfreader.readthedocs.io/en/latest/installation.html>`_
 * `Follow the tutorial <https://pdfreader.readthedocs.io/en/latest/tutorial.html>`_
 * `Improve text extraction and diagnose unknown glyphs <https://pdfreader.readthedocs.io/en/latest/text-extraction.html>`_
+* `Extract images <https://pdfreader.readthedocs.io/en/latest/images.html>`_
+* `Read PDF metadata <https://pdfreader.readthedocs.io/en/latest/metadata.html>`_
 * `Check PDF version compatibility <https://pdfreader.readthedocs.io/en/latest/pdf-compatibility.html>`_
 * `Configure bounded caches for large files <https://pdfreader.readthedocs.io/en/latest/large-files.html>`_
+* `Handle malformed PDFs <https://pdfreader.readthedocs.io/en/latest/malformed-pdfs.html>`_
+* `Compare Python PDF libraries <https://pdfreader.readthedocs.io/en/latest/comparison.html>`_
+* `Use integration recipes <https://pdfreader.readthedocs.io/en/latest/examples/integration-recipes.html>`_
 * `Choose PDFDocument or SimplePDFViewer <https://pdfreader.readthedocs.io/en/latest/examples/document_vs_viewer.html>`_
 * `Browse task-based examples <https://pdfreader.readthedocs.io/en/latest/examples/index.html>`_
 * `Read the API reference <https://pdfreader.readthedocs.io/en/latest/api/index.html>`_

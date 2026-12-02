@@ -48,6 +48,22 @@ Choose a starting point
   Diagnose unmapped font codes, add custom Unicode mappings, and choose a safe
   unknown-glyph policy.
 
+:doc:`images`
+  Inspect and save supported PDF images through the page canvas.
+
+:doc:`metadata`
+  Read document metadata and distinguish trailer information from XMP streams.
+
+:doc:`malformed-pdfs`
+  Diagnose parser failures and decide when to preserve, reject, or route a PDF
+  to another tool.
+
+:doc:`comparison`
+  Choose between pdfreader, pypdf, pdfplumber, and PyMuPDF.
+
+:doc:`examples/integration-recipes`
+  Copy integration patterns for FastAPI, batch jobs, streams, and OCR fallback.
+
 Capabilities and limits
 -----------------------
 
@@ -92,7 +108,12 @@ Table of contents
    installation
    tutorial
    text-extraction
+   images
+   metadata
    large-files
+   malformed-pdfs
+   comparison
    pdf-compatibility
    examples/index
+   examples/integration-recipes
    api/index
