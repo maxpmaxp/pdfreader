@@ -59,9 +59,10 @@ with shared quality gates for compatibility, tests, and releases.
 - **#54 — signatures:** scope the first API to extracting signature dictionaries,
   byte ranges, metadata, and raw signature contents. Cryptographic validation is
   a separate feature.
-- **#142 — PDF 2.0:** maintain a capability matrix and split concrete failing
-  features into reproducible issues instead of treating the version as one
-  indivisible change.
+- **#142 — PDF 2.0:** version 0.1.16 documents and tests file-header
+  recognition. Continue expanding the capability matrix and split concrete
+  failing features into reproducible issues instead of treating the version as
+  one indivisible change.
 
 ### Triage or separate projects
 
@@ -100,8 +101,9 @@ Using the repository's bundled fixtures on one pinned benchmark environment:
 
 ## Release sequence
 
-- **0.1.16:** test and packaging foundation, open parser fixes, and Priority 0
-  correctness work.
-- **0.1.17:** decoder and parser performance improvements plus CCITT Group 3.
-- **0.2.0:** additive or deprecated API evolution for annotations, logical text
-  grouping, signatures, and documented PDF 2.0 capabilities.
+- **0.1.16:** test and packaging foundation, parser and decoder correctness
+  fixes, CCITT Group 3 support, and backward-compatible annotations and grouped
+  text APIs, plus documented and tested PDF 2.0 header recognition.
+- **0.1.17:** decoder and parser performance improvements.
+- **0.2.0:** signatures, documented PDF 2.0 capabilities, and broader API
+  evolution that requires a minor release.

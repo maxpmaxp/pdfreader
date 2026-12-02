@@ -11,8 +11,9 @@ pdfreader |release| documentation
 =================================
 
 **pdfreader** is a read-only Python library for inspecting PDF files and
-extracting their content. It targets the PDF 1.7 data model and exposes two
-complementary interfaces:
+extracting their content. It targets the PDF 1.7 data model and recognizes PDF
+2.0 file headers. See :doc:`pdf-compatibility` for the supported scope and
+reporting guidance.
 
 * :class:`~pdfreader.document.PDFDocument` gives low-level access to the
   document catalog, page tree, indirect objects, streams, and metadata.
@@ -35,6 +36,9 @@ Choose a starting point
 
 :doc:`api/index`
   Look up public classes, methods, attributes, and PDF object types.
+
+:doc:`pdf-compatibility`
+  Understand PDF 1.7 and PDF 2.0 compatibility boundaries.
 
 Capabilities and limits
 -----------------------
@@ -77,5 +81,6 @@ Table of contents
 
    installation
    tutorial
+   pdf-compatibility
    examples/index
    api/index

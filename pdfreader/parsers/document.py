@@ -107,6 +107,12 @@ class PDFParser(BasicTypesParser):
         2. Acrobat viewers will also accept a header in the form of
         %IPS-Adobe-N.n PDF-M.m
 
+        PDF 2.0 uses the same header syntax.
+
+        >>> f = b'%PDF-2.0\\nblablablanblablabla'
+        >>> PDFParser(f).pdf_header()
+        <PDF Header:v=2.0 (major=2, minor=0), offset=0)>
+
         >>> f = b'%PDF-1.6\\nblablablanblablabla'
         >>> PDFParser(f).pdf_header()
         <PDF Header:v=1.6 (major=1, minor=6), offset=0)>
