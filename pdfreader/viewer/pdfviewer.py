@@ -1,8 +1,6 @@
 import logging
 log = logging.getLogger(__name__)
 
-from itertools import islice
-
 from ..document import PDFDocument
 from ..types.content import Operator, InlineImage
 from ..types.objects import StreamBasedObject
@@ -246,8 +244,8 @@ class PDFViewer(ContextualViewer):
         """
         if n not in self._pages:
             try:
-                self._pages[n] = next(islice(self.doc.pages(), n - 1, n))
-            except StopIteration:
+                self._pages[n] = self.doc.page(n)
+            except IndexError:
                 raise PageDoesNotExist(n)
         self.before_navigate(n)
         self.current_page_number = n

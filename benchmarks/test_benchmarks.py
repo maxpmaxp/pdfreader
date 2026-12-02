@@ -7,14 +7,27 @@ from unittest import mock
 
 import benchmarks.run as benchmark_run
 from benchmarks.compare import compare_results
-from benchmarks.fixtures import FIXTURES, deep_page_tree_pdf, fixture_bytes
+from benchmarks.fixtures import (
+    FIXTURES,
+    NAVIGATION_PAGE_TREE_LEAVES,
+    NAVIGATION_PAGE_TREE_PAGES,
+    PAGE_TREE_DEPTH,
+    deep_page_tree_pdf,
+    fixture_bytes,
+    navigation_page_tree_pdf,
+)
 from benchmarks.run import ALL_CASES_BY_NAME, _facts, _render_selected_case
+from pdfreader.document import PDFDocument
 
 
 EXPECTED_FIXTURES = {
     "generated-deep-page-tree.pdf": (
         24665,
         "8d16c148a312a0482f49ecc80f8104bb0c37d07c28ee60b210e3ab195af59128",
+    ),
+    "generated-navigation-page-tree.pdf": (
+        46185,
+        "5fbd56c038a1194baeb4adaf14f0d7656c068b8b82240f67ce5baf1a22bfca1d",
     ),
     "generated-large-stream.pdf": (
         2097599,
@@ -94,6 +107,48 @@ class GeneratedFixtureTests(unittest.TestCase):
             ),
         )
         self.assertEqual(259, len(owner.registry.known_indirect_objects))
+
+    def test_page_lookup_leaves_later_page_and_contents_unresolved(self):
+        document = PDFDocument(io.BytesIO(navigation_page_tree_pdf()))
+        first_page = (
+            2 + PAGE_TREE_DEPTH + 1 + NAVIGATION_PAGE_TREE_LEAVES
+        )
+        target_page = first_page + 199
+        next_page = target_page + 1
+        content_object = first_page + NAVIGATION_PAGE_TREE_PAGES
+
+        page = document.page(200)
+
+        self.assertEqual(200, page.BenchmarkPage)
+        self.assertIn((target_page, 0), document._resolved_objects)
+        self.assertNotIn((next_page, 0), document._resolved_objects)
+        self.assertNotIn((content_object, 0), document._resolved_objects)
+
+    def test_page_tree_invalidation_does_not_resolve_cached_siblings(self):
+        document = PDFDocument(io.BytesIO(navigation_page_tree_pdf()))
+        branch = document.root.Pages
+        for unused in range(PAGE_TREE_DEPTH):
+            branch = branch.Kids[0]
+        branch.Kids[0]
+        resolved_before = set(document._resolved_objects)
+
+        document.invalidate_page_tree()
+
+        self.assertIn((51, 0), resolved_before)
+        self.assertEqual(resolved_before, set(document._resolved_objects))
+        self.assertNotIn((52, 0), document._resolved_objects)
+
+    def test_page_tree_invalidation_preserves_real_in_place_mutation(self):
+        document = PDFDocument(io.BytesIO(navigation_page_tree_pdf()))
+        branch = document.root.Pages
+        for unused in range(PAGE_TREE_DEPTH):
+            branch = branch.Kids[0]
+        second_leaf = branch.Kids[1]
+        branch.Kids[:] = [second_leaf]
+
+        document.invalidate_page_tree()
+
+        self.assertEqual(17, document.page(1).BenchmarkPage)
 
 
 class ComparisonTests(unittest.TestCase):
@@ -234,6 +289,23 @@ class ComparisonTests(unittest.TestCase):
 
 
 class ExternalBenchmarkTests(unittest.TestCase):
+
+    def test_page_tree_navigation_reuses_discovered_positions(self):
+        case = ALL_CASES_BY_NAME["navigate_deep_page_tree"]
+        owner, pages, summary, unused_elapsed = benchmark_run._execute_case(
+            case,
+            io.BytesIO(fixture_bytes(case.fixture)),
+            selected_pages=[],
+            random_count=0,
+        )
+
+        self.assertEqual([200, 100, 200], summary["pages"])
+        self.assertEqual([200, 100, 200], [page.BenchmarkPage for page in pages])
+        stats = owner.doc.page_tree_statistics
+        self.assertEqual(200, stats["discovered_pages"])
+        self.assertEqual(1, stats["cache_hits"])
+        self.assertEqual(261, stats["children_visited"])
+
 
     def test_render_summary_is_excluded_from_memory_measurement(self):
         case = ALL_CASES_BY_NAME["render_tutorial"]

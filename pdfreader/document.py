@@ -3,6 +3,7 @@ log = logging.getLogger(__name__)
 
 from .registry import Registry
 from .parsers import RegistryPDFParser
+from .page_tree import PageTreeIndex
 from .securityhandler import security_handler_factory
 from .types import IndirectObject, Stream, Array, Dictionary, IndirectReference, obj_factory
 from .utils import cached_property, from_pdf_datetime
@@ -42,6 +43,7 @@ class PDFDocument(object):
             self.parser.set_security_handler(sec_handler)
 
         self.root = self.obj_by_ref(self.trailer.root)
+        self._page_tree_index = PageTreeIndex(self)
 
     def __enter__(self):
         return self
@@ -150,7 +152,23 @@ class PDFDocument(object):
 
         :return:  :class:`~pdfreader.types.objects.Page` generator.
         """
-        return self.root.Pages.pages()
+        return self._page_tree_index.pages()
+
+    def page(self, number):
+        """Return a page by its one-based number.
+
+        :raises IndexError: if *number* does not identify a document page.
+        """
+        return self._page_tree_index.page(number)
+
+    def invalidate_page_tree(self):
+        """Discard navigation state after mutating the document page tree."""
+        self._page_tree_index.invalidate()
+
+    @property
+    def page_tree_statistics(self):
+        """Return counters describing progressive page-tree discovery."""
+        return self._page_tree_index.statistics()
 
     @property
     def metadata(self):

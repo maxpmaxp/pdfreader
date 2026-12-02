@@ -203,5 +203,74 @@ class ArrayBasedObjectTests(unittest.TestCase):
         self.assertEqual([(1, 0)], self.parser.calls)
 
 
+class DictBasedObjectTests(unittest.TestCase):
+
+    def make_values(self):
+        document = PDFDocument.__new__(PDFDocument)
+        document._resolved_objects = {}
+        document.parser = FakeParser()
+        return DictBasedObject(
+            document,
+            First=IndirectReference(1, 0),
+            Second=IndirectReference(2, 0),
+        )
+
+    def test_assignment_invalidates_only_the_replaced_cached_value(self):
+        values = self.make_values()
+        first = values.First
+        second = values.Second
+
+        values["First"] = IndirectReference(3, 0)
+
+        self.assertEqual(3, values.First.Value)
+        self.assertIs(second, values.Second)
+        self.assertIsNot(first, values.First)
+
+    def test_update_and_in_place_union_invalidate_replaced_values(self):
+        values = self.make_values()
+        first = values.First
+
+        values.update(First=IndirectReference(3, 0))
+        self.assertEqual(3, values.First.Value)
+        self.assertIsNot(first, values.First)
+
+        values.__ior__({"First": IndirectReference(4, 0)})
+        self.assertEqual(4, values.First.Value)
+
+    def test_delete_pop_and_popitem_remove_cached_values(self):
+        values = self.make_values()
+        values.First
+        del values["First"]
+        self.assertNotIn("First", values)
+        self.assertNotIn("First", values._cache)
+
+        second = values.Second
+        self.assertIs(second, values.pop("Second"))
+        self.assertNotIn("Second", values._cache)
+
+        values.update(
+            First=IndirectReference(1, 0),
+            Second=IndirectReference(2, 0),
+        )
+        values.First
+        key, unused_value = values.popitem()
+        self.assertNotIn(key, values)
+        self.assertNotIn(key, values._cache)
+
+    def test_clear_and_setdefault_keep_cache_coherent(self):
+        values = self.make_values()
+        second = values.Second
+
+        self.assertIs(second, values.setdefault("Second"))
+        self.assertEqual(
+            3,
+            values.setdefault("Third", IndirectReference(3, 0)).Value,
+        )
+        values.clear()
+
+        self.assertEqual({}, values)
+        self.assertEqual({}, values._cache)
+
+
 if __name__ == "__main__":
     unittest.main()

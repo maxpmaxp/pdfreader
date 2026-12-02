@@ -14,6 +14,13 @@
       },
       "semantic_sha256": "65157af456be3f6ab3b168f20dde4ae606dcb982f14b69fda377fc29f1b4300f"
     },
+    "navigate_deep_page_tree": {
+      "facts": {
+        "navigation_count": 3,
+        "page_count": 256
+      },
+      "semantic_sha256": "e85fe7bb2018e7a10c3b1e2ef03000cd8dbecfc22bb0b936a61483dabe1ea546"
+    },
     "parse_form": {
       "facts": {
         "header_version": "1.7",
@@ -85,6 +92,7 @@
     "example-form.pdf": "3d218e6d96a7c5a7875b6783588f9c4086898c37bd5807bd5510a835a69fd579",
     "generated-deep-page-tree.pdf": "8d16c148a312a0482f49ecc80f8104bb0c37d07c28ee60b210e3ab195af59128",
     "generated-large-stream.pdf": "f02658cb2f136e3d80f44d3c6e248c3a868d795538eea785bb2a17d04d5acba7",
+    "generated-navigation-page-tree.pdf": "5fbd56c038a1194baeb4adaf14f0d7656c068b8b82240f67ce5baf1a22bfca1d",
     "generated-object-stream.pdf": "ffce6302e38b6bfe134f27fac25fe2c618c31caae43e1a2217ee37660823b59c",
     "generated-xref-heavy.pdf": "1420685c8d0ba64758ffecfefa1afc6ba8bdc8d30bba3c5721096343696749c4",
     "tutorial-example.pdf": "3037fdef102c6c65c5e4d8a136b81fa13d3c28ec8eec8bf4521cb5fdb0f7d4de"
