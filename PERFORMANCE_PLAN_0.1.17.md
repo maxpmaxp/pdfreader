@@ -123,6 +123,9 @@ Acceptance:
   avoiding a scan of every xref section for each object lookup.
 - Correct xref-stream `/Index` handling for every range pair, not only the
   first pair.
+- Correct xref-stream row semantics: key type-2 entries by the compressed
+  object's row number, retain the object-stream number separately, and apply
+  the specification's type-1 default when the first `/W` field is omitted.
 - Remove duplicate work in `XRef.merge()` and retain malformed-document
   fallbacks behind focused regression tests.
 
@@ -132,6 +135,8 @@ Acceptance:
   benchmark environment.
 - Direct, incremental, stream, compressed, free, missing, and malformed xref
   cases produce compatible results.
+- Focused fixtures cover multi-range `/Index` arrays, omitted type fields, and
+  type-2 rows whose object number differs from their object-stream number.
 - Lookup complexity is constant with respect to the number of incremental xref
   sections after document initialization.
 
@@ -178,6 +183,9 @@ Acceptance:
   referenced object is requested.
 - Avoid registering every compressed object merely because one object stream
   was opened.
+- Separate the compact object index from the decoded object-stream payload so
+  the full decompressed bytes can be released after an object is parsed and
+  recreated only when another object from that stream is requested.
 - Remove duplicate eager resolution in `PDFDocument.build()` and
   `ArrayBasedObject`.
 - Design lazy array access so indexing, slicing, iteration, containment,
@@ -189,15 +197,37 @@ Acceptance:
 - Accessing one compressed object does not materialize unrelated objects from
   the same object stream.
 - Lazy access returns the same public object types and values as 0.1.16.
-- Memory is proportional to accessed objects rather than total compressed
-  objects for the generated object-stream benchmark.
+- Retained memory is proportional to accessed objects rather than total
+  compressed objects. Peak memory may include one decompressed object stream,
+  but its decoded payload must not remain cached indefinitely.
 
-### 7. Cache correctness and bounded-cache options
+### 7. Page-tree navigation index
+
+- Build a compact page-tree index progressively and reuse it across navigation
+  calls instead of restarting traversal from the root for every uncached page.
+- Preserve lazy page construction: indexing must not resolve page contents,
+  resources, annotations, or unrelated objects.
+- Keep sequential iteration streaming-friendly and make random lookup reuse the
+  already discovered page-tree path.
+- Define index invalidation behavior for any supported page-tree mutation.
+
+Acceptance:
+
+- Visiting pages 200, 100, and 200 again does not traverse the first 199 pages
+  for each lookup.
+- Index memory is proportional to page-tree structure, not rendered page data.
+- Sequential iteration, random navigation, missing pages, inherited page
+  attributes, and deeply nested page trees remain compatible.
+
+### 8. Cache correctness and bounded-cache options
 
 - Fix stale `DictBasedObject` cache entries after set, delete, pop, update, and
   clear operations.
 - Add optional LRU limits for resolved objects, pages, and rendered canvases
   using standard-library data structures.
+- Bound `Registry.known_indirect_objects` value retention in bounded mode while
+  preserving compact object offsets and xref metadata needed to reload an
+  evicted object without brute-force rescanning.
 - Preserve existing unbounded behavior by default in 0.1.17; bounded caches
   are explicitly enabled by constructor options.
 - Provide cache clearing and statistics APIs useful for long-running services.
@@ -208,9 +238,11 @@ Acceptance:
 
 - Mutation never returns a stale cached value.
 - Cache eviction changes performance and memory only, never extracted content.
+- A sequential large-document scan in bounded mode does not retain every parsed
+  dictionary and stream through the registry.
 - Defaults remain backward compatible.
 
-### 8. Parser boundary scans
+### 9. Parser boundary scans
 
 - Use chunk searches for `startxref`, `%%EOF`, `endobj`, and `endstream` while
   preserving comments, incremental updates, and malformed-file recovery.
@@ -226,7 +258,7 @@ Acceptance:
 - New adversarial tests cover tokens split across buffer blocks and token-like
   bytes inside binary content.
 
-### 9. Correctness fixes discovered during profiling
+### 10. Correctness fixes discovered during profiling
 
 Deliver each unrelated bug as its own focused pull request:
 
@@ -238,7 +270,7 @@ Deliver each unrelated bug as its own focused pull request:
 - Add focused tests for multi-range xref streams and falsey indirect objects.
 - Remove Python 3.14+ invalid-escape warnings in parser regular expressions.
 
-### 10. Coverage, documentation, and release
+### 11. Coverage, documentation, and release
 
 - Require focused tests and performance evidence in every implementation pull
   request.
@@ -269,7 +301,8 @@ Deliver each unrelated bug as its own focused pull request:
 
 Start with the benchmark foundation, then implement decoder/CMap reuse and
 bulk Buffer I/O as the first two measured optimizations. Xref indexing follows
-the Buffer work. Lazy object streams, lazy arrays, and bounded caches build on
-those primitives. Parser boundary scans come last because they are broader and
-carry the highest malformed-document compatibility risk. Correctness fixes can
-ship independently whenever their focused regression coverage is ready.
+the Buffer work. Lazy object streams, lazy arrays, the page-tree index, and
+bounded caches build on those primitives. Parser boundary scans come last
+because they are broader and carry the highest malformed-document compatibility
+risk. Correctness fixes can ship independently whenever their focused
+regression coverage is ready.
