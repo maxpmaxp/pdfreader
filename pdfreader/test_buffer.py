@@ -125,6 +125,52 @@ class BufferTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             buffer.find(b'')
 
+    def test_find_honors_a_bounded_search(self):
+        buffer = Buffer(b'012345token', 0, 3)
+
+        self.assertEqual(-1, buffer.find(b'token', max_bytes=10))
+        self.assertEqual(6, buffer.find(b'token', max_bytes=11))
+
+    def test_rfind_handles_a_token_across_block_boundaries(self):
+        buffer = Buffer(b'head--token--middle--token--tail', -1, 4)
+        state = buffer.get_state()
+
+        self.assertEqual(12, buffer.rfind(b'--token'))
+        self.assertEqual(state, buffer.get_state())
+
+    def test_rfind_honors_a_bounded_search(self):
+        buffer = Buffer(b'head--token--tail', -1, 3)
+
+        self.assertEqual(-1, buffer.rfind(b'--token', max_bytes=10))
+        self.assertEqual(12, buffer.rfind(b'--token', max_bytes=16))
+
+    def test_rfind_rejects_invalid_search_arguments(self):
+        buffer = Buffer(b'payload', -1, 3)
+
+        with self.assertRaises(ValueError):
+            buffer.rfind(b'')
+        with self.assertRaises(ValueError):
+            buffer.rfind(b'x', max_bytes=-1)
+
+    def test_skip_backwards_until_moves_to_the_token(self):
+        buffer = Buffer(b'head--token--tail', -1, 3)
+
+        self.assertTrue(buffer.skip_backwards_until(b'--token'))
+        self.assertEqual(b'--token', buffer.read(7))
+
+    def test_read_until_crosses_block_boundaries(self):
+        buffer = Buffer(b'payload--token--tail', 0, 4)
+
+        self.assertEqual(b'payload', buffer.read_until(b'--token'))
+        self.assertEqual(buffer.current, b'-')
+
+    def test_failed_read_until_does_not_move_the_buffer(self):
+        buffer = Buffer(b'payload', 0, 3)
+        state = buffer.get_state()
+
+        self.assertIsNone(buffer.read_until(b'missing'))
+        self.assertEqual(state, buffer.get_state())
+
     def test_read_past_eof_preserves_exception_type(self):
         buffer = Buffer(b'012', 0, 2)
 
