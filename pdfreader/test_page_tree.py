@@ -1,5 +1,6 @@
 import unittest
 
+from .exceptions import ParserException
 from .page_tree import PageTreeIndex
 from .types.objects import Catalog, Page, PageTreeNode
 from .viewer.resources import Resources
@@ -106,6 +107,15 @@ class PageTreeIndexTest(unittest.TestCase):
 
         self.assertEqual(1, index.page(1).Number)
         self.assertEqual(1100, index.statistics()["nodes_visited"])
+
+    def test_cyclic_tree_raises_parser_exception(self):
+        document = FakeDocument.__new__(FakeDocument)
+        root = node(document, [])
+        root.Kids.append(root)
+        FakeDocument.__init__(document, root)
+
+        with self.assertRaisesRegex(ParserException, "Cyclic page tree"):
+            PageTreeIndex(document).page(1)
 
     def test_lookup_does_not_resolve_unrelated_page_attributes(self):
         document = self.make_document(page_count=2, branch_size=2)

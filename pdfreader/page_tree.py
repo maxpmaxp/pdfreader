@@ -1,5 +1,6 @@
 """Progressive page-tree traversal shared by document consumers."""
 
+from .exceptions import ParserException
 from .types.objects import Page, PageTreeNode
 
 
@@ -53,33 +54,8 @@ class PageTreeIndex(object):
         self._node_sources[id(node)] = (node, kids)
         return kids
 
-    @staticmethod
-    def _clear_cached_kids(root):
-        stack = [root]
-        visited = set()
-        while stack:
-            node = stack.pop()
-            identity = id(node)
-            if identity in visited:
-                continue
-            visited.add(identity)
-            kids = node._cache.pop("Kids", None)
-            if kids is None:
-                continue
-            for child in list.__iter__(kids):
-                if isinstance(child, PageTreeNode):
-                    stack.append(child)
-
-    def _clear_structure_caches(self):
-        catalog = self.document.root
-        cached_root = catalog._cache.pop("Pages", None)
-        root = cached_root if isinstance(cached_root, PageTreeNode) else self._root
-        if root is not None:
-            self._clear_cached_kids(root)
-
     def invalidate(self):
         """Discard all discovered positions after a page-tree mutation."""
-        self._clear_structure_caches()
         self._generation += 1
         if self._root is not None:
             self._reset()
@@ -99,6 +75,8 @@ class PageTreeIndex(object):
                 self._pages.append(child)
                 return child
 
+            if id(child) in self._node_sources:
+                raise ParserException("Cyclic page tree")
             self._nodes_visited += 1
             self._remember_node(child)
             self._stack.append([child, 0])

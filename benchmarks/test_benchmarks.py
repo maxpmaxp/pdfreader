@@ -131,6 +131,18 @@ class GeneratedFixtureTests(unittest.TestCase):
         self.assertEqual(resolved_before, set(document._resolved_objects))
         self.assertNotIn((52, 0), document._resolved_objects)
 
+    def test_page_tree_invalidation_preserves_real_in_place_mutation(self):
+        document = PDFDocument(io.BytesIO(deep_page_tree_pdf()))
+        branch = document.root.Pages
+        for unused in range(PAGE_TREE_DEPTH):
+            branch = branch.Kids[0]
+        second_leaf = branch.Kids[1]
+        branch.Kids[:] = [second_leaf]
+
+        document.invalidate_page_tree()
+
+        self.assertEqual(17, document.page(1).BenchmarkPage)
+
 
 class ComparisonTests(unittest.TestCase):
 

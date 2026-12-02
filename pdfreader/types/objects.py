@@ -214,6 +214,10 @@ class DictBasedObject(Dictionary):
         self._cache[item] = obj
         return self._cache[item]
 
+    def __setitem__(self, item, value):
+        self._cache.pop(item, None)
+        super(DictBasedObject, self).__setitem__(item, value)
+
     def __delitem__(self, item): # real signature unknown
         """ Delete self[key]. """
         del self._cache[item]

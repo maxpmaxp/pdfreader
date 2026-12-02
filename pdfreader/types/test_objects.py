@@ -203,5 +203,26 @@ class ArrayBasedObjectTests(unittest.TestCase):
         self.assertEqual([(1, 0)], self.parser.calls)
 
 
+class DictBasedObjectTests(unittest.TestCase):
+
+    def test_assignment_invalidates_only_the_replaced_cached_value(self):
+        document = PDFDocument.__new__(PDFDocument)
+        document._resolved_objects = {}
+        document.parser = FakeParser()
+        values = DictBasedObject(
+            document,
+            First=IndirectReference(1, 0),
+            Second=IndirectReference(2, 0),
+        )
+        first = values.First
+        second = values.Second
+
+        values["First"] = IndirectReference(3, 0)
+
+        self.assertEqual(3, values.First.Value)
+        self.assertIs(second, values.Second)
+        self.assertIsNot(first, values.First)
+
+
 if __name__ == "__main__":
     unittest.main()
