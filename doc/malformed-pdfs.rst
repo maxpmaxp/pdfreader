@@ -33,7 +33,7 @@ unsupported encryption or password failures:
           document = PDFDocument(stream)
           print(document.header.version)
           print(document.page_tree_statistics)
-  except (ParserException, EOFException, TypeError, ValueError) as error:
+  except (KeyError, ParserException, EOFException, TypeError, ValueError) as error:
       print("Could not read PDF: {}".format(error))
 
 The exception message is useful evidence, but it is not a repair diagnosis.

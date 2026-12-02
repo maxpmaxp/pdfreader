@@ -38,26 +38,30 @@ XObjects are in the canvas ``images`` dictionary and inline images are in the
 
 
   def to_pillow(image):
-      if hasattr(image, "stream"):
-          return image.to_Pillow()
       filters = image.Filter
       if not isinstance(filters, (list, tuple)):
           filters = [filters] if filters else []
-      data = image.data
+      jpeg_index = next(
+          (index for index, name in enumerate(filters)
+           if name in ("DCTDecode", "JPXDecode")),
+          None,
+      )
+      if jpeg_index is None:
+          return image.to_Pillow()
+      if jpeg_index != len(filters) - 1:
+          raise ValueError("JPEG filter must be last")
+      has_stream = hasattr(image, "stream")
+      data = image.stream if has_stream else image.data
       params = image.DecodeParms
-      for index, filter_name in enumerate(filters):
-          if filter_name in ("DCTDecode", "JPXDecode"):
-              if index != len(filters) - 1:
-                  raise ValueError("JPEG filter must be last")
-              pil_image = PillowImage.open(BytesIO(data))
-              pil_image.load()
-              return pil_image
+      for index, filter_name in enumerate(filters[:jpeg_index]):
           if isinstance(params, (list, tuple)):
               filter_params = params[index] if index < len(params) else None
           else:
               filter_params = params
           data = apply_filter(filter_name, data, filter_params)
-      return image.to_Pillow()
+      pil_image = PillowImage.open(BytesIO(data))
+      pil_image.load()
+      return pil_image
 
   with open("document.pdf", "rb") as stream:
       viewer = SimplePDFViewer(stream)
@@ -70,17 +74,12 @@ XObjects are in the canvas ``images`` dictionary and inline images are in the
       for number, image in enumerate(viewer.canvas.inline_images):
           to_pillow(image).save("inline-{}.png".format(number))
 
-``images`` is keyed by the resource name used by the page. A form XObject is
-rendered into a nested :class:`~pdfreader.viewer.SimpleCanvas`; images used by
-that form are therefore under the corresponding entry in ``canvas.forms``:
-
-.. code-block:: python
-
-  for form_name, form_canvas in viewer.canvas.forms.items():
-      for image_name, image in form_canvas.images.items():
-          image.to_Pillow().save(
-              "form-{}-{}.png".format(form_name, image_name)
-          )
+``images`` is keyed by the resource name used by the page. Form XObjects are
+rendered into nested canvases for text, but the current ``FormViewer`` does not
+populate nested image collections for image ``Do`` operations. Use
+``Resources.from_page(page).XObject`` to inspect those PDF-native image
+resources, or use a renderer when the application needs images after complete
+form composition.
 
 Inspect image resources directly
 ---------------------------------

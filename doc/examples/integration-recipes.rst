@@ -213,10 +213,12 @@ available on ``PATH`` (or configured through ``pytesseract``). Neither
 The fallback below first uses decoded PDF text. Only when a page has no decoded
 strings does it pass embedded image objects to OCR. ``SimplePDFViewer`` exposes
 page-level XObject images through ``canvas.images`` and inline images through
-``canvas.inline_images``; images used by form XObjects are on nested canvases.
-``to_Pillow()`` converts those objects to Pillow images. This is the boundary:
-``pdfreader`` reads the PDF image objects, while Pillow and Tesseract perform
-image conversion and OCR respectively.
+``canvas.inline_images``. Form canvases contain decoded text, but the current
+``FormViewer`` does not populate image collections for image ``Do`` operations;
+this recipe therefore handles top-level page images and inline images only.
+``to_Pillow()`` converts supported objects to Pillow images. This is the
+boundary: ``pdfreader`` reads the PDF image objects, while Pillow and Tesseract
+perform image conversion and OCR respectively.
 
 .. code-block:: python
 
@@ -234,9 +236,6 @@ image conversion and OCR respectively.
            yield image
        for image in canvas.inline_images:
            yield image
-       for form_canvas in canvas.forms.values():
-           for image in iter_images(form_canvas):
-               yield image
 
 
    def text_from_canvas(canvas):
@@ -249,26 +248,30 @@ image conversion and OCR respectively.
    def to_pillow(image):
        # Inline JPEG/JPX images expose their encoded bytes as ``data`` rather
        # than the stream attribute used by PDF image XObjects.
-       if hasattr(image, "stream"):
-           return image.to_Pillow()
        filters = image.Filter
        if not isinstance(filters, (list, tuple)):
            filters = [filters] if filters else []
-       data = image.data
+       jpeg_index = next(
+           (index for index, name in enumerate(filters)
+            if name in ("DCTDecode", "JPXDecode")),
+           None,
+       )
+       if jpeg_index is None:
+           return image.to_Pillow()
+       if jpeg_index != len(filters) - 1:
+           raise ValueError("JPEG filter must be last")
+       has_stream = hasattr(image, "stream")
+       data = image.stream if has_stream else image.data
        params = image.DecodeParms
-       for index, filter_name in enumerate(filters):
-           if filter_name in ("DCTDecode", "JPXDecode"):
-               if index != len(filters) - 1:
-                   raise ValueError("JPEG filter must be last")
-               pil_image = PillowImage.open(BytesIO(data))
-               pil_image.load()
-               return pil_image
+       for index, filter_name in enumerate(filters[:jpeg_index]):
            if isinstance(params, (list, tuple)):
                filter_params = params[index] if index < len(params) else None
            else:
                filter_params = params
            data = apply_filter(filter_name, data, filter_params)
-       return image.to_Pillow()
+       pil_image = PillowImage.open(BytesIO(data))
+       pil_image.load()
+       return pil_image
 
 
    def ocr_canvas(canvas):
