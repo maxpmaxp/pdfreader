@@ -3,7 +3,15 @@ from pathlib import Path
 
 from ..exceptions import ParserException
 from ..registry import Registry
-from ..types import CompressedObjEntry, IndirectObject, XRefEntry, null
+from ..types import (
+    Array,
+    CompressedObjEntry,
+    Dictionary,
+    IndirectObject,
+    String,
+    XRefEntry,
+    null,
+)
 from ..types.xref import BaseXrefEntry, TYPE_FREE, TYPE_IN_USE
 from .document import PDFParser, RegistryPDFParser
 
@@ -187,6 +195,23 @@ class XRefObjectLookupTest(unittest.TestCase):
 
         self.assertEqual(value, 123)
         self.assertEqual(offsets, [42])
+
+    def test_registered_falsey_values_skip_fallback_lookup(self):
+        values = (null, False, 0, String(), Array(), Dictionary())
+        for value in values:
+            with self.subTest(value=value):
+                entry = XRefEntry(42, 8, 0, TYPE_IN_USE)
+                parser = self.parser_for(entry)
+                parser.registry.register(IndirectObject(8, 0, value))
+                parser.reset = lambda offset: self.fail(
+                    'unexpected xref lookup'
+                )
+                parser.next_brute_force_object = lambda: self.fail(
+                    'unexpected brute-force lookup'
+                )
+                parser.brute_force_lookup_stack = []
+
+                self.assertIs(parser.locate_object(8, 0), value)
 
     def test_malformed_in_use_entry_falls_back_without_result(self):
         entry = XRefEntry(42, 8, 0, TYPE_IN_USE)
