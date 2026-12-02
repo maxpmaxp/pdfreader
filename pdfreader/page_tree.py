@@ -101,10 +101,10 @@ class PageTreeIndex(object):
 
     def page(self, number):
         """Return the one-based page *number*, discovering only as needed."""
-        self._lookups += 1
         if number < 1:
             raise IndexError(number)
         self._ensure_current_root()
+        self._lookups += 1
 
         index = number - 1
         if index < len(self._pages):

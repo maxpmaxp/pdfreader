@@ -62,8 +62,10 @@ class PageTreeIndexTest(unittest.TestCase):
         with self.assertRaises(IndexError):
             index.page(0)
         self.assertNotIn("Pages", document.root._cache)
+        self.assertEqual(0, index.statistics()["lookups"])
         self.assertEqual(1, index.page(1).Number)
         self.assertIn("Pages", document.root._cache)
+        self.assertEqual(1, index.statistics()["lookups"])
 
     def test_random_lookups_reuse_discovered_pages(self):
         document = self.make_document()
@@ -78,6 +80,7 @@ class PageTreeIndexTest(unittest.TestCase):
         self.assertEqual(200, stats["discovered_pages"])
         self.assertEqual(after_first["children_visited"], stats["children_visited"])
         self.assertEqual(2, stats["cache_hits"])
+        self.assertEqual(3, stats["lookups"])
 
     def test_sequential_iterators_share_progress_without_eager_completion(self):
         document = self.make_document(page_count=20, branch_size=5)
