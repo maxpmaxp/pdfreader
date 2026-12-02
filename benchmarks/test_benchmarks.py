@@ -1,0 +1,330 @@
+import hashlib
+import io
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+import benchmarks.run as benchmark_run
+from benchmarks.compare import compare_results
+from benchmarks.fixtures import FIXTURES, deep_page_tree_pdf, fixture_bytes
+from benchmarks.run import ALL_CASES_BY_NAME, _facts, _render_selected_case
+
+
+EXPECTED_FIXTURES = {
+    "generated-deep-page-tree.pdf": (
+        24665,
+        "8d16c148a312a0482f49ecc80f8104bb0c37d07c28ee60b210e3ab195af59128",
+    ),
+    "generated-large-stream.pdf": (
+        2097599,
+        "f02658cb2f136e3d80f44d3c6e248c3a868d795538eea785bb2a17d04d5acba7",
+    ),
+    "generated-object-stream.pdf": (
+        15706,
+        "ffce6302e38b6bfe134f27fac25fe2c618c31caae43e1a2217ee37660823b59c",
+    ),
+    "generated-xref-heavy.pdf": (
+        869182,
+        "1420685c8d0ba64758ffecfefa1afc6ba8bdc8d30bba3c5721096343696749c4",
+    ),
+}
+
+
+class GeneratedFixtureTests(unittest.TestCase):
+
+    def test_fixture_bytes_are_deterministic(self):
+        self.assertEqual(set(EXPECTED_FIXTURES), set(FIXTURES))
+        for name, expected in EXPECTED_FIXTURES.items():
+            first = fixture_bytes(name)
+            second = fixture_bytes(name)
+            self.assertEqual(first, second)
+            self.assertEqual(expected[0], len(first))
+            self.assertEqual(expected[1], hashlib.sha256(first).hexdigest())
+
+
+class ComparisonTests(unittest.TestCase):
+
+    def _result(self, cases, fixture="fixture"):
+        fixtures = (
+            fixture
+            if isinstance(fixture, dict)
+            else {"fixture.pdf": fixture}
+        )
+        return {
+            "schema_version": 1,
+            "environment": {
+                "fixture_sha256": fixtures,
+                "implementation": "CPython",
+                "platform": "test-platform",
+                "python_version": "3.14.6",
+            },
+            "cases": cases,
+        }
+
+    def test_reports_relative_changes_without_thresholds(self):
+        base = self._result(
+            {
+                "case": {
+                    "facts": {"page_count": 1},
+                    "median_seconds": 2.0,
+                    "python_peak_bytes": 100,
+                    "max_rss_bytes": None,
+                    "semantic_sha256": "same",
+                }
+            }
+        )
+        candidate = self._result(
+            {
+                "case": {
+                    "facts": {"page_count": 1},
+                    "median_seconds": 1.0,
+                    "python_peak_bytes": 110,
+                    "max_rss_bytes": None,
+                    "semantic_sha256": "same",
+                }
+            }
+        )
+        result = compare_results(base, candidate)
+        case = result["cases"]["case"]
+        self.assertEqual(-0.5, case["metrics"]["median_seconds"]["relative_change"])
+        self.assertAlmostEqual(
+            0.1, case["metrics"]["python_peak_bytes"]["relative_change"]
+        )
+        self.assertIsNone(case["metrics"]["max_rss_bytes"]["relative_change"])
+        self.assertTrue(case["semantics_match"])
+
+    def test_reports_case_and_semantic_mismatches(self):
+        base = self._result(
+            {
+                "removed": {},
+                "shared": {"facts": {}, "semantic_sha256": "old"},
+            }
+        )
+        candidate = self._result(
+            {
+                "added": {},
+                "shared": {"facts": {}, "semantic_sha256": "new"},
+            }
+        )
+        result = compare_results(base, candidate)
+        self.assertEqual(["added"], result["missing_from_base"])
+        self.assertEqual(["removed"], result["missing_from_candidate"])
+        self.assertFalse(result["cases"]["shared"]["semantics_match"])
+
+    def test_allows_fixtures_for_new_cases(self):
+        base = self._result({"shared": {}}, {"shared.pdf": "same"})
+        candidate = self._result(
+            {"added": {}, "shared": {}},
+            {"added.pdf": "new", "shared.pdf": "same"},
+        )
+        result = compare_results(base, candidate)
+        self.assertEqual(["added"], result["missing_from_base"])
+        self.assertEqual(
+            {"shared.pdf": "same"},
+            result["environment"]["fixture_sha256"],
+        )
+
+    def test_rejects_different_inputs_for_a_shared_case(self):
+        base = self._result(
+            {"shared": {"fixture_sha256": "base"}},
+            {"base.pdf": "base"},
+        )
+        candidate = self._result(
+            {"shared": {"fixture_sha256": "candidate"}},
+            {"candidate.pdf": "candidate"},
+        )
+        with self.assertRaisesRegex(ValueError, "input does not match"):
+            compare_results(base, candidate)
+
+    def test_legacy_case_requires_its_expected_fixture(self):
+        fixtures = {
+            "example-form.pdf": "form",
+            "tutorial-example.pdf": "tutorial",
+        }
+        base = self._result({"parse_tutorial": {}}, fixtures)
+        candidate = self._result(
+            {"parse_tutorial": {"fixture_sha256": "form"}}, fixtures
+        )
+        with self.assertRaisesRegex(ValueError, "input does not match"):
+            compare_results(base, candidate)
+
+        candidate["cases"]["parse_tutorial"]["fixture_sha256"] = "tutorial"
+        result = compare_results(base, candidate)
+        self.assertIn("parse_tutorial", result["cases"])
+
+    def test_rejects_different_inputs_or_interpreters(self):
+        base = self._result({}, fixture="base")
+        candidate = self._result({}, fixture="candidate")
+        with self.assertRaisesRegex(ValueError, "environments do not match"):
+            compare_results(base, candidate)
+
+        base = self._result({})
+        candidate = self._result({})
+        candidate["environment"]["python_version"] = "3.13.9"
+        with self.assertRaisesRegex(ValueError, "environments do not match"):
+            compare_results(base, candidate)
+
+    def test_rejects_non_finite_metrics(self):
+        base = self._result({"case": {"median_seconds": float("nan")}})
+        candidate = self._result({"case": {"median_seconds": 1.0}})
+        with self.assertRaisesRegex(ValueError, "must be finite"):
+            compare_results(base, candidate)
+
+    def test_rejects_different_external_workloads(self):
+        base = self._result({"shared": {"fixture_sha256": "same"}})
+        candidate = self._result({"shared": {"fixture_sha256": "same"}})
+        base["environment"]["external_pages"] = [1]
+        candidate["environment"]["external_pages"] = [1, 2]
+        with self.assertRaisesRegex(ValueError, "environments do not match"):
+            compare_results(base, candidate)
+
+
+class ExternalBenchmarkTests(unittest.TestCase):
+
+    def test_render_summary_is_excluded_from_memory_measurement(self):
+        case = ALL_CASES_BY_NAME["render_tutorial"]
+
+        def summarize_after_measurement(result):
+            self.assertFalse(benchmark_run.tracemalloc.is_tracing())
+            return {"canvases": [], "page_count": 0}
+
+        def open_during_measurement(*unused):
+            self.assertTrue(benchmark_run.tracemalloc.is_tracing())
+            return io.BytesIO(b"")
+
+        with mock.patch(
+            "benchmarks.run._open_source", side_effect=open_during_measurement
+        ), mock.patch(
+            "benchmarks.run._execute_case",
+            return_value=(object(), [], None, 0.1),
+        ), mock.patch(
+            "benchmarks.run._render_summary",
+            side_effect=summarize_after_measurement,
+        ), mock.patch(
+            "benchmarks.run._facts", return_value={}
+        ), mock.patch(
+            "benchmarks.run._document_statistics", return_value={}
+        ):
+            result = benchmark_run._worker(case, "memory")
+
+        self.assertIsNotNone(result["python_peak_bytes"])
+
+    def test_selected_render_summary_is_excluded_from_memory_measurement(self):
+        case = ALL_CASES_BY_NAME["render_large_stream"]
+
+        def summarize_after_measurement(result, context):
+            self.assertFalse(benchmark_run.tracemalloc.is_tracing())
+            return {"pages": [], "page_count": context["page_count"]}
+
+        with mock.patch(
+            "benchmarks.run._open_source", return_value=io.BytesIO(b"")
+        ), mock.patch(
+            "benchmarks.run._execute_case",
+            return_value=(
+                object(),
+                [],
+                {"page_count": 1, "page_numbers": [1]},
+                0.1,
+            ),
+        ), mock.patch(
+            "benchmarks.run._render_selected_summary",
+            side_effect=summarize_after_measurement,
+        ), mock.patch(
+            "benchmarks.run._facts", return_value={}
+        ), mock.patch(
+            "benchmarks.run._document_statistics", return_value={}
+        ):
+            result = benchmark_run._worker(case, "memory")
+
+        self.assertIsNotNone(result["python_peak_bytes"])
+
+    def test_output_must_not_alias_external_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source_path = os.path.join(directory, "source.pdf")
+            alias_path = os.path.join(directory, "alias.pdf")
+            with open(source_path, "wb") as destination:
+                destination.write(deep_page_tree_pdf())
+            os.link(source_path, alias_path)
+
+            with mock.patch("sys.stderr", new=io.StringIO()):
+                for output_path in (source_path, alias_path):
+                    with self.assertRaises(SystemExit):
+                        benchmark_run._parse_args(
+                            ["--external", source_path, "--output", output_path]
+                        )
+
+    def test_external_metadata_cannot_collide_with_bundled_fixture(self):
+        environment = benchmark_run._environment(
+            [
+                ALL_CASES_BY_NAME["parse_tutorial"],
+                ALL_CASES_BY_NAME["external_initialize"],
+            ],
+            external_path="/tmp/tutorial-example.pdf",
+            external_sha256="external-digest",
+            external_size=123,
+            external_pages=[1, 5],
+            external_random_count=8,
+        )
+        self.assertEqual("tutorial-example.pdf", environment["external_basename"])
+        self.assertEqual([1, 5], environment["external_pages"])
+        self.assertEqual(8, environment["external_random_count"])
+        self.assertEqual(
+            {"external", "tutorial-example.pdf"},
+            set(environment["fixture_sha256"]),
+        )
+        self.assertEqual(
+            "external-digest", environment["fixture_sha256"]["external"]
+        )
+        self.assertEqual(123, environment["fixture_size_bytes"]["external"])
+
+    def test_selected_render_reports_total_and_rendered_page_counts(self):
+        case = ALL_CASES_BY_NAME["external_render_selected"]
+        owner, canvases, summary, unused_elapsed = _render_selected_case(
+            io.BytesIO(deep_page_tree_pdf()), [1, 64, 128]
+        )
+        facts = _facts(case, canvases, summary)
+        self.assertEqual(128, facts["page_count"])
+        self.assertEqual(3, facts["rendered_page_count"])
+        self.assertEqual(3, len(owner._canvas_cache))
+
+    def test_external_input_must_remain_unchanged(self):
+        case = ALL_CASES_BY_NAME["external_initialize"]
+        original_invoke_worker = benchmark_run._invoke_worker
+        with tempfile.NamedTemporaryFile(suffix=".pdf") as source:
+            source.write(deep_page_tree_pdf())
+            source.flush()
+
+            def mutate_after_measurement(*args, **kwargs):
+                result = original_invoke_worker(*args, **kwargs)
+                with open(source.name, "ab") as destination:
+                    destination.write(b"\n")
+                return result
+
+            with mock.patch(
+                "benchmarks.run._invoke_worker",
+                side_effect=mutate_after_measurement,
+            ):
+                with self.assertRaisesRegex(RuntimeError, "input changed"):
+                    benchmark_run._run(
+                        [case],
+                        repeat=1,
+                        check_only=True,
+                        external_path=source.name,
+                    )
+
+    def test_bundled_selected_render_ignores_external_pages(self):
+        case = ALL_CASES_BY_NAME["render_large_stream"]
+        owner, canvases, summary, unused_elapsed = benchmark_run._execute_case(
+            case,
+            io.BytesIO(fixture_bytes(case.fixture)),
+            selected_pages=[1, 1],
+            random_count=1,
+        )
+        self.assertEqual(1, len(canvases))
+        self.assertEqual(1, summary["page_count"])
+        self.assertEqual(1, len(owner._canvas_cache))
+
+
+if __name__ == "__main__":
+    unittest.main()
