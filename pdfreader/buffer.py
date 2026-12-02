@@ -77,6 +77,12 @@ class Buffer(object):
     >>> b.current
     b'3'
 
+    >>> b = Buffer(s, -1, 2)
+    >>> b.read_backward(3)
+    b'123'
+    >>> b.current is None
+    True
+
 
     """
 
@@ -93,44 +99,53 @@ class Buffer(object):
         self.reset(offset)
         self.stack = []
 
-    def _read_forward(self):
-        offset = self.last_block_offset + self.block_size
+    def _read_chunk(self, offset, size):
+        """Read up to ``size`` bytes, tolerating short file reads."""
         self.fileobj.seek(offset)
-        data = self.fileobj.read(self.block_size)
-        if not (bool(data)):
-            raise EOFException()
-        self.last_block_size = len(data)
-        self.last_block_offset += self.last_block_size
-        self.data += data
+        chunks = []
+        remaining = size
+        while remaining > 0:
+            chunk = self.fileobj.read(remaining)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        return b''.join(chunks)
 
-    def _read_backward(self):
-        if self.last_block_offset == 0:
-            raise EOFException()
-        size = min(self.last_block_offset, self.block_size)
-        offset = self.last_block_offset - size
-        self.fileobj.seek(offset)
-        self.fileobj.seek(offset)
-        data = self.fileobj.read(size)
-        self.last_block_size = len(data)
-        self.last_block_offset = offset
-        self.index = self.last_block_size + self.index
-        self.data = data + self.data
-
-    def _read_head(self, offset):
-        self.fileobj.seek(offset)
-        data = self.fileobj.read(self.block_size)
+    def _set_window(self, offset, data, index=0):
         self.last_block_offset = offset
         self.last_block_size = len(data)
         self.data = data
-        self.index = 0
+        self.index = index
+
+    def _read_forward(self):
+        offset = self.last_block_offset + self.index
+        data = self._read_chunk(offset, self.block_size)
+        if not data:
+            raise EOFException()
+        self._set_window(offset, data)
+
+    def _read_backward(self):
+        end = self.last_block_offset + self.index + 1
+        if end <= 0:
+            raise EOFException()
+        size = min(end, self.block_size)
+        offset = end - size
+        data = self._read_chunk(offset, size)
+        if not data:
+            raise EOFException()
+        self._set_window(offset, data, len(data) - 1)
+
+    def _read_head(self, offset):
+        data = self._read_chunk(offset, self.block_size)
+        self._set_window(offset, data)
 
     def _read_tail(self, offset):
         real_offset = self.fileobj.seek(offset, os.SEEK_END)
-        data = self.fileobj.read()
-        self.last_block_offset = real_offset
-        self.last_block_size = len(data)
-        self.data = data
-        self.index = len(data) - 1
+        end = self.fileobj.seek(0, os.SEEK_END)
+        start = max(real_offset, end - self.block_size)
+        data = self._read_chunk(start, end - start)
+        self._set_window(start, data, len(data) - 1)
 
     def next(self):
         """ Returns current byte and moves pointer to the next byte """
@@ -162,13 +177,104 @@ class Buffer(object):
         else:
             self._read_tail(offset)
 
+    @property
+    def position(self):
+        """Absolute position of the current byte."""
+        return self.last_block_offset + self.index
+
+    def find(self, token):
+        """Return the distance to ``token`` without moving the buffer."""
+        if not token:
+            raise ValueError("An empty token cannot be searched")
+
+        start = max(0, self.position)
+        offset = start
+        overlap = b''
+        overlap_size = len(token) - 1
+        read_size = max(self.block_size, len(token))
+        try:
+            while True:
+                data = self._read_chunk(offset, read_size)
+                if not data:
+                    return -1
+                window = overlap + data
+                found = window.find(token)
+                if found >= 0:
+                    absolute = offset - len(overlap) + found
+                    return absolute - start
+                if len(data) < read_size:
+                    return -1
+                if overlap_size:
+                    overlap = window[-overlap_size:]
+                offset += len(data)
+        finally:
+            self.fileobj.seek(max(0, self.position))
+
+    def skip_until(self, token):
+        """Move immediately after ``token`` and report whether it was found."""
+        start = max(0, self.position)
+        distance = self.find(token)
+        if distance < 0:
+            return False
+        self.reset(start + distance + len(token))
+        return True
+
+    def _raise_forward_read_error(self, remaining, message):
+        for _ in range(remaining):
+            self.next()
+        raise TypeError(message)
+
+    def _raise_backward_read_error(self, message):
+        self.prev()
+        raise TypeError(message)
+
     def read(self, n):
-        return b''.join([self.next() for _ in range(n)])
+        chunks = []
+        remaining = n
+        while remaining > 0:
+            if self.index < 0:
+                try:
+                    self._read_backward()
+                except EOFException:
+                    self._raise_forward_read_error(
+                        remaining,
+                        "Cannot read before the start of the buffer")
+            elif self.index >= len(self.data):
+                try:
+                    self._read_forward()
+                except EOFException:
+                    self._raise_forward_read_error(
+                        remaining,
+                        "Cannot read beyond the end of the buffer")
+            available = len(self.data) - self.index
+            size = min(remaining, available)
+            chunks.append(self.data[self.index:self.index + size])
+            self.index += size
+            remaining -= size
+        return b''.join(chunks)
 
     def read_backward(self, n):
-        res = b''
-        for _ in range(n): res = self.prev() + res
-        return res
+        chunks = []
+        remaining = n
+        while remaining > 0:
+            if self.index < 0:
+                try:
+                    self._read_backward()
+                except EOFException:
+                    self._raise_backward_read_error(
+                        "Cannot read before the start of the buffer")
+            elif self.index >= len(self.data):
+                try:
+                    self._read_forward()
+                except EOFException:
+                    self._raise_backward_read_error(
+                        "Cannot read beyond the end of the buffer")
+            size = min(remaining, self.index + 1)
+            start = self.index - size + 1
+            chunks.append(self.data[start:self.index + 1])
+            self.index -= size
+            remaining -= size
+        return b''.join(reversed(chunks))
 
     @property
     def is_eof(self):
@@ -180,7 +286,7 @@ class Buffer(object):
     def set_state(self, state):
         for k, v in state.items():
             setattr(self, k, v)
-        self.fileobj.seek(self.last_block_offset)
+        self.fileobj.seek(max(0, self.last_block_offset + self.index))
 
 
 if __name__ == "__main__":
