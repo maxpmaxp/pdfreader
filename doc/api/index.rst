@@ -1,48 +1,46 @@
-pdfreader API
+.. meta::
+   :description: pdfreader API reference for PDFDocument, SimplePDFViewer, SimpleCanvas, graphics state, resources, and PDF object types.
+
+API reference
 =============
 
+The public API has three layers. Start with the layer that matches your task:
+
+:doc:`document`
+  Use :class:`~pdfreader.document.PDFDocument` to inspect PDF structure and raw
+  objects. This is the navigation layer used by the viewer.
+
+:doc:`viewer`
+  Use :class:`~pdfreader.viewer.SimplePDFViewer` to interpret page operators.
+  Each rendered page produces a :class:`~pdfreader.viewer.SimpleCanvas` with
+  extracted text, images, forms, and inline images.
+
+:doc:`types`
+  Inspect the Python classes that represent catalogs, pages, streams, images,
+  forms, inline images, and content operators.
+
+See :doc:`../examples/document_vs_viewer` for a task-based comparison before
+working directly with these classes.
+
 .. toctree::
+   :maxdepth: 1
 
    document
    viewer
    types
 
+Top-level imports
+-----------------
 
 .. automodule:: pdfreader
-   :synopsis: Pythonic API for PDF documents
+   :synopsis: Read PDF structure and extract page content
 
    .. autodata:: version
 
-   PDF data extraction, browsing objects:
-
    .. data:: PDFDocument
 
-      Alias for :class:`pdfreader.document.PDFDocument`
+      Alias for :class:`pdfreader.document.PDFDocument`.
 
    .. data:: SimplePDFViewer
 
-      Alias for :class:`pdfreader.viewer.SimplePDFViewer`
-
-
-   Major classes used by :class:`pdfreader.viewer.SimplePDFViewer`
-
-      - :class:`pdfreader.viewer.SimpleCanvas`
-      - :class:`pdfreader.viewer.Resources`
-      - :class:`pdfreader.viewer.GraphicsState`
-      - :class:`pdfreader.viewer.GraphicsStateStack`
-
-
-   Major classes and types:
-
-      - :class:`pdfreader.types.objects.StreamBasedObject`
-      - :class:`pdfreader.types.objects.DictBasedObject`
-      - :class:`pdfreader.types.objects.ArrayBasedObject`
-      - :class:`pdfreader.types.objects.Catalog`
-      - :class:`pdfreader.types.objects.Page`
-      - :class:`pdfreader.types.objects.PageTreeNode`
-      - :class:`pdfreader.types.objects.Image`
-
-   Objects you face up in page/form content streams:
-
-      - :class:`pdfreader.types.content.InlineImage`
-      - :class:`pdfreader.types.content.Operator`
+      Alias for :class:`pdfreader.viewer.SimplePDFViewer`.

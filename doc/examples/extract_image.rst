@@ -1,10 +1,9 @@
 .. meta::
-   :description: pdfreader - How to extract images from PDF
-   :keywords: pdfreader,python,pdf,image,inline,xobject,mask,parse,extract,SimplePDFViewer
+   :description: Extract image XObjects, inline images, and image masks from PDFs with SimplePDFViewer and Pillow.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
-   :og:title: pdfreader - How to extract images from PDF
-   :og:description: Real-life examples on extracting inline images, XObjects and image masks from PDF.
-   :og:site_name: pdfreader docs
+   :og:title: Extract images and image masks from PDFs
+   :og:description: Working examples for PDF image XObjects, inline images, masks, and Pillow conversion.
+   :og:site_name: pdfreader documentation
    :og:type: article
 
 .. testsetup::
@@ -15,13 +14,13 @@
   pdf_file_name = os.path.join(samples_dir, 'tutorial-example.pdf')
 
 
-How to extract XObject or Inline Images, Image Masks
-====================================================
+Extract images and image masks from PDFs
+========================================
 
-Extracting Inline Images is discussed in tutorial :ref:`tutorial-images`,
-so let's focus on XObject Images and Image Masks.
+The tutorial covers :ref:`tutorial-images`. This guide focuses on image
+XObjects, the viewer's image collections, and image masks.
 
-Extracting XObject Image
+Extract an image XObject
 ------------------------
 
 Open a sample document.
@@ -32,58 +31,53 @@ Open a sample document.
   >>> fd = open(file_name, "rb")
   >>> doc = PDFDocument(fd)
 
-Have a look at the sample file :download:`sample file <pdfs/example-image-xobject.pdf>`.
-There is a logo on the first page. Let's extract it.
+The first page of the :download:`sample file
+<pdfs/example-image-xobject.pdf>` contains a logo:
 
 .. doctest::
 
  >>> page = next(doc.pages())
 
-Let's check a dictionary of XObject resources for the page:
+Inspect the page's XObject resources:
 
 .. doctest::
 
   >>> page.Resources.XObject
   {'img0': <IndirectReference:n=11,g=0>}
 
-This stands for an XObject named `img0`, and referenced under number 11 and generation 0.
-The object has not been read by *pdfreader* still. We are lazy readers. We read objects only when we need them.
-Let's see what the object is.
+``img0`` is an indirect reference to object 11, generation 0. Resolve it by
+accessing the dictionary entry:
 
 .. doctest::
 
   >>> xobj = page.Resources.XObject['img0']
 
-We just read the object (`__getitem__` does this implicitly) and now we may access its attributes.
+The resolved object exposes its PDF dictionary entries as attributes:
 
 .. doctest::
 
   >>> xobj.Type, xobj.Subtype
   ('XObject', 'Image')
 
-Wow! It's really an image. Should we care about it's internal PDF representation?
-Of course no, let's just convert it to
-a `Pillow/PIL Image <https://pillow.readthedocs.io/en/stable/reference/Image.html>`_ and save.
+Convert it to a `Pillow image
+<https://pillow.readthedocs.io/en/stable/reference/Image.html>`_ and save it:
 
 .. doctest::
 
   >>> pil_image = xobj.to_Pillow()
   >>> pil_image.save("extract-logo.png")
 
-And here we are!
-
 .. image:: img/example-logo.png
 
-Try to open it and see any differences. It's absolutely the same as in the document.
+The resulting ``pil_image`` supports normal Pillow operations such as
+conversion, rotation, filtering, splitting, and merging.
 
-Now you can manipulate `pil_image` with usual PIL methods: rotate, convert, blur, split, inverse, merge
-and so on, so on, so on.
+Extract images with SimplePDFViewer
+-----------------------------------
 
-Extracting Images: a very simple way
-------------------------------------
-
-A very simple way also exisits.
-Use :class:`~pdfreader.viewer.SimplePDFViewer`:
+Use :class:`~pdfreader.viewer.SimplePDFViewer` when you want the top-level
+images from a rendered page. Images inside form XObjects are stored on the
+form's nested canvas instead:
 
 .. doctest::
 
@@ -92,7 +86,7 @@ Use :class:`~pdfreader.viewer.SimplePDFViewer`:
    >>> viewer = SimplePDFViewer(fd)
    >>> viewer.render()
 
-After rendering all 1st page images are on the canvas
+After rendering, the first page's images are on the canvas:
 
 .. doctest::
 
@@ -102,16 +96,17 @@ After rendering all 1st page images are on the canvas
    >>> img.Type, img.Subtype
    ('XObject', 'Image')
 
-Now you can convert it with magic :meth:`~pdfreader.types.objects.Image.to_Pillow` method, save or do whatever you want!
+Convert any image with :meth:`~pdfreader.types.objects.Image.to_Pillow`.
 
-Extracting Image Masks
-----------------------
+Extract image masks
+-------------------
 
-Image Mask is just a specific kind of image actually. Except it is not always visible directly in your PDF Viewer.
-Nevertheless it can be accessed absolutely the same way.
+An image mask is a special image that controls where another image or color is
+painted. It may not appear as a standalone picture in a PDF viewer, but it is
+available through the same image APIs.
 
-Let's have a look at the :download:`example <pdfs/tutorial-example.pdf>` from :ref:`tutorial-images`,
-and see what image masks it contains.
+Open the :download:`tutorial sample <pdfs/tutorial-example.pdf>` and inspect its
+inline images:
 
 .. doctest::
 
@@ -119,8 +114,8 @@ and see what image masks it contains.
   >>> fd = open(pdf_file_name, "rb")
   >>> viewer = SimplePDFViewer(fd)
 
-We use `Image.ImageMask` attribute to filter image masks from another images.
-Let's go to the 5th page and take the first image mask:
+Use the ``ImageMask`` attribute to distinguish masks from other images. Select
+the first mask on page five:
 
 .. doctest::
 
@@ -129,14 +124,12 @@ Let's go to the 5th page and take the first image mask:
   >>> inline_images = viewer.canvas.inline_images
   >>> image_mask = next(img for img in inline_images if img.ImageMask)
 
-Now convert it to Pillow object and save:
+Convert it to a Pillow image and save it:
 
 .. doctest::
 
   >>> pil_img = image_mask.to_Pillow()
   >>> pil_img.save("mask.png")
-
-Have a look! What a beautiful QR-code!
 
 .. image:: img/example-image-mask.png
 
@@ -144,6 +137,6 @@ Have a look! What a beautiful QR-code!
 Useful links
 ------------
 
-You find the complete list of PDF image attributes in the specification:
+The PDF 1.7 specification defines the complete image dictionaries:
   - `Image (sec. 8.9.5) <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=206>`_
   - `InlineImage (sec. 8.9.7) <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=214>`_

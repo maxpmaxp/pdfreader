@@ -1,5 +1,13 @@
-pdfreader.document submodule
-============================
+.. meta::
+   :description: PDFDocument API reference for opening PDFs, iterating pages, reading metadata, and locating raw PDF objects.
+
+PDF document structure API
+==========================
+
+:class:`~pdfreader.document.PDFDocument` reads the file structure and resolves
+PDF objects lazily. Use it for catalogs, page trees, metadata, object numbers,
+generations, and streams. It does not interpret page content operators; use
+the :doc:`viewer` for decoded page content.
 
 .. automodule:: pdfreader.document
 

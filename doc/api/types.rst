@@ -1,5 +1,12 @@
-pdfreader.types submodule
-==========================
+.. meta::
+   :description: API reference for pdfreader catalog, page, stream, image, form, inline-image, and content-operator types.
+
+PDF object types
+================
+
+These classes represent dictionaries, arrays, streams, pages, resources, and
+content-stream objects resolved by :class:`~pdfreader.document.PDFDocument` or
+produced while :class:`~pdfreader.viewer.SimplePDFViewer` renders a page.
 
  .. autoclass:: pdfreader.types.objects.DictBasedObject
 

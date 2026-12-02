@@ -1,47 +1,61 @@
 .. meta::
-   :description: pdfreader  - PDFDocument vs. SimplePDFViewer
-   :keywords: pdfreader,PDFDocument,SimplePDFViewer,pdf
+   :description: Choose PDFDocument for raw PDF structure or SimplePDFViewer and SimpleCanvas for decoded page content.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
-   :og:title: pdfreader - PDFDocument vs. SimplePDFViewer
-   :og:description: pdfreader - choosing right method PDFDocument vs. SimplePDFViewer
-   :og:site_name: pdfreader docs
+   :og:title: PDFDocument or SimplePDFViewer: choose the right API
+   :og:description: Understand how pdfreader document navigation, page rendering, canvases, and extracted data fit together.
+   :og:site_name: pdfreader documentation
    :og:type: article
 
-PDFDocument vs. SimplePDFViewer
-===============================
+Choose between PDFDocument and SimplePDFViewer
+==============================================
 
-*pdfreader* provides 2 different interfaces for PDFs:
-  - :class:`~pdfreader.document.PDFDocument`
-  - :class:`~pdfreader.viewer.SimplePDFViewer`
+pdfreader separates file structure from page-content interpretation. Both
+interfaces are read-only, but they answer different questions.
 
-What is the difference?
+Use PDFDocument for structure
+-----------------------------
 
-:class:`~pdfreader.document.PDFDocument`:
-  - knows nothing about interpretation of content-level PDF operators
-  - knows all about PDF file and document structure (types, objects, indirect objects, references etc.)
-  - can be used to access any document object: XRef table, DocumentCatalog, page tree nodes (aka Pages), binary
-    streams like Font, CMap, Form, Page etc.
-  - can be used to access raw objects content (raw page content stream for example)
-  - has no graphical state
+:class:`~pdfreader.document.PDFDocument` parses the PDF file structure. Use it
+when you need to:
 
-:class:`~pdfreader.viewer.SimplePDFViewer`:
-  - uses :class:`~pdfreader.document.PDFDocument` as document navigation engine
-  - can render document content properly decoding it and interpreting PDF operators
-  - has graphical state
+* traverse the catalog, page tree, or indirect references;
+* inspect object numbers, generations, dictionaries, arrays, or raw streams;
+* access resources such as fonts, CMaps, annotations, and metadata; or
+* read content streams without interpreting their drawing and text operators.
 
-Use :class:`~pdfreader.document.PDFDocument`  to navigate document and access raw data.
+PDFDocument resolves objects lazily and is the navigation engine used by the
+viewer. It does not maintain graphics state or produce a canvas.
 
-Use :class:`~pdfreader.viewer.SimplePDFViewer` to extract content you see in your favorite viewer
-(`Adobe Acrobat Reader <https://acrobat.adobe.com/us/en/acrobat/pdf-reader.html>`_, hehe :-).
+Use SimplePDFViewer for page content
+------------------------------------
 
-Let's see several usecases.
+:class:`~pdfreader.viewer.SimplePDFViewer` builds on PDFDocument. Use it when
+you need to decode and interpret the content displayed on a page:
 
-.. toctree::
-   :maxdepth: 3
+* call :meth:`~pdfreader.viewer.SimplePDFViewer.navigate` to select a page;
+* call :meth:`~pdfreader.viewer.SimplePDFViewer.render` to interpret its
+  content operators; and
+* read the resulting :class:`~pdfreader.viewer.SimpleCanvas` from
+  :attr:`~pdfreader.viewer.SimplePDFViewer.canvas`.
 
-   extract_image
-   extract_page_text
-   extract_form_text
-   extract_cmap
-   extract_fonts
-   navigate_objects
+The canvas stores decoded string fragments, text-showing groups, content-stream
+text, image XObjects, inline images, and nested canvases rendered from form
+XObjects. Navigation resets the current canvas, so call
+:meth:`~pdfreader.viewer.SimpleCanvas.copy` before moving if you need to retain
+its data. Viewer iteration returns canvas copies.
+
+Decision guide
+--------------
+
+===============================  ===========================================
+Task                             Start with
+===============================  ===========================================
+Read metadata or annotations     ``PDFDocument`` or viewer properties
+Inspect arbitrary PDF objects    ``PDFDocument``
+Locate a raw stream              ``PDFDocument``
+Extract decoded page text        ``SimplePDFViewer`` and ``SimpleCanvas``
+Extract displayed images/forms   ``SimplePDFViewer`` and ``SimpleCanvas``
+Reconstruct visual layout        Canvas data plus application-specific logic
+===============================  ===========================================
+
+Next, choose a task from :doc:`index` or open the :doc:`../api/index`.

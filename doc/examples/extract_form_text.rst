@@ -1,10 +1,9 @@
 .. meta::
-   :description: pdfreader - How to parse PDF Forms
-   :keywords: pdfreader,python,pdf,form,parse,extract,SimplePDFViewer
+   :description: Extract decoded text from PDF form XObjects with SimplePDFViewer and their nested SimpleCanvas data.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
-   :og:title: pdfreader - How to parse PDF Forms
-   :og:description: Extracting data from PDF forms. A real life example.
-   :og:site_name: pdfreader docs
+   :og:title: Extract text from PDF form XObjects
+   :og:description: Render PDF forms and collect decoded text from their nested canvas data.
+   :og:site_name: pdfreader documentation
    :og:type: article
 
 
@@ -15,20 +14,20 @@
   file_name = os.path.join(samples_dir, 'example-form.pdf')
 
 
-How to parse PDF Forms
-======================
+Extract text from PDF form XObjects
+===================================
 
-In most cases texts come within page binary content streams and can be extracted as in
-:ref:`tutorial-texts` and :ref:`examples-parse-texts`.
+Most page text comes from the page's content streams and is available as shown
+in :ref:`tutorial-texts` and :ref:`examples-parse-texts`.
 
-There is one more place where text data can be found: page forms. Form is a special subtype of XObject which
-is a part of page resources, and can be referenced from page by `do` command.
+Text can also appear inside form XObjects. A form is a reusable content stream
+stored in page resources and invoked by a ``Do`` operator.
 
-You may think of Form as of "small subpage" that is stored aside main content.
+You can think of a form as a nested subpage with its own canvas data.
 
 Have a look at one :download:`PDF form <pdfs/example-form.pdf>`.
 
-Let's open the document and get the 1st page.
+Open the document. The viewer starts on the first page:
 
 .. doctest::
 
@@ -36,7 +35,8 @@ Let's open the document and get the 1st page.
   >>> fd = open(file_name, "rb")
   >>> viewer = SimplePDFViewer(fd)
 
-And now, let's try to locate a string, located under the section *B.3 SOC (ONET/OES) occupation title*
+Render the page and look for the text under *B.3 SOC (ONET/OES) occupation
+title* in the page's top-level strings:
 
 .. image:: img/example-parse-form.png
 
@@ -47,16 +47,16 @@ And now, let's try to locate a string, located under the section *B.3 SOC (ONET/
   >>> "Farmworkers and Laborers" in plain_text
   False
 
-Apparently, the texts typed into the form are in some other place. They are in Form XObjects,
-listed under page resources. The viewer puts them on canvas:
+The value is inside a form XObject rather than the page's top-level content.
+The viewer stores rendered forms on the canvas:
 
 .. doctest::
 
   >>> sorted(list(viewer.canvas.forms.keys()))
   ['Fm1', 'Fm10', 'Fm11', 'Fm12', 'Fm13', 'Fm14',...]
 
-As Form is a kind of "sub-document" every entry in *viewer.canvas.forms* dictionary maps to
-:class:`~pdfreader.viewer.SimpleCanvas` instance:
+Each entry in ``viewer.canvas.forms`` maps a resource name to a nested
+:class:`~pdfreader.viewer.SimpleCanvas`:
 
 .. doctest::
 
@@ -64,6 +64,6 @@ As Form is a kind of "sub-document" every entry in *viewer.canvas.forms* diction
   >>> "".join(form9_canvas.strings)
   'Farmworkers and Laborers, Crop, Nursery, and Greenhouse'
 
-Here we are!
-
-More on PDF Form objects: `see sec. 8.10 <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=217>`_
+See `PDF 1.7 section 8.10
+<https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=217>`_
+for the form XObject specification.
