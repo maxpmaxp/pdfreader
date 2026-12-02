@@ -140,5 +140,19 @@ class XRefLookupTest(unittest.TestCase):
         self.assertTrue(index[0]._shadows_older_revision)
 
 
+class XRefEntryRegressionTest(unittest.TestCase):
+    def test_generation_overflow_is_retained_with_warning(self):
+        from ..parsers.document import PDFParser
+
+        parser = PDFParser(
+            b'xref\n42 1\n0000000010 65536 n\r\ntrailer'
+        )
+        with self.assertLogs('pdfreader.types.xref', level='WARNING') as logs:
+            xref = parser.direct_xref()
+
+        self.assertEqual(xref.in_use[42].generation, 65536)
+        self.assertIn('Incorrect generation 65536 for entry 42', logs.output[0])
+
+
 if __name__ == '__main__':
     unittest.main()

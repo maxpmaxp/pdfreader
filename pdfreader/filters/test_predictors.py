@@ -6,6 +6,14 @@ from .predictors import _remove_predictors
 
 
 class PNGPredictorTest(unittest.TestCase):
+    def test_row_filter_overrides_mismatched_fixed_predictor(self):
+        encoded = zlib.compress(b'\x00\x2a')
+
+        self.assertEqual(
+            decode(encoded, {'Predictor': 12, 'Columns': 1}),
+            b'\x2a',
+        )
+
     def test_reconstructs_all_png_filter_types(self):
         encoded = (
             b'\x00\x0a\x14\x1e'
