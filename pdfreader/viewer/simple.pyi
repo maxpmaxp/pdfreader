@@ -1,0 +1,51 @@
+from typing import Any, BinaryIO, Callable, Optional
+
+from ..cache import CacheLimits
+from ..codecs.glyphs import GlyphDiagnostics, GlyphInfo
+from .canvas import SimpleCanvas
+from .pdfviewer import ContextualViewer, PDFViewer
+
+
+def object_to_string(obj: Any) -> str: ...
+
+
+class TextOperatorsMixin:
+    @property
+    def mode(self) -> Optional[str]: ...
+
+    @property
+    def decoder(self) -> Any: ...
+
+    @property
+    def glyph_diagnostics(self) -> GlyphDiagnostics: ...
+
+    def decode_string(self, s: Any, honor_actual_text: bool = ...) -> str: ...
+
+
+GlyphResolver = Callable[[GlyphInfo], Optional[str]]
+
+
+class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
+    canvas: SimpleCanvas
+    current_page_number: int
+
+    def __init__(
+        self,
+        fobj: BinaryIO,
+        password: str = ...,
+        cache_limits: Optional[CacheLimits] = ...,
+        *,
+        collect_glyph_diagnostics: bool = ...,
+        glyph_resolver: Optional[GlyphResolver] = ...,
+        unknown_glyph_policy: str = ...,
+        unknown_glyph_replacement: str = ...,
+    ) -> None: ...
+
+    def __enter__(self) -> "SimplePDFViewer": ...
+
+    def __exit__(self, type: Any, value: Any, traceback: Any) -> None: ...
+
+    def render(self) -> None: ...
+
+
+class FormViewer(TextOperatorsMixin, ContextualViewer): ...
