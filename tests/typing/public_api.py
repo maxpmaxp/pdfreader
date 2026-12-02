@@ -1,0 +1,63 @@
+from io import BytesIO
+from typing import BinaryIO, Iterator, Optional
+
+from pdfreader import (
+    CacheLimits,
+    PDFDocument,
+    SimplePDFViewer,
+    UnknownGlyphError,
+)
+from pdfreader.codecs import GlyphDiagnostic, GlyphInfo
+from pdfreader.viewer import SimpleCanvas
+
+
+def resolve_glyph(info: GlyphInfo) -> Optional[str]:
+    if info.code_hex == "02":
+        return "?"
+    return None
+
+
+def inspect_document(stream: BinaryIO) -> None:
+    document = PDFDocument(
+        stream,
+        cache_limits=CacheLimits(pages=2, canvases=2),
+    )
+    metadata = document.metadata
+    if metadata is not None:
+        metadata.get("Title")
+    for page in document.pages():
+        page.MediaBox
+    document.page(1)
+    document.cache_statistics["resolved_objects"]
+
+
+def extract_text(stream: BinaryIO) -> Iterator[str]:
+    viewer = SimplePDFViewer(
+        stream,
+        collect_glyph_diagnostics=True,
+        glyph_resolver=resolve_glyph,
+    )
+    for canvas in viewer:
+        reveal_canvas(canvas)
+        yield canvas.text_content
+    for diagnostic in viewer.glyph_diagnostics:
+        reveal_diagnostic(diagnostic)
+
+
+def reveal_canvas(canvas: SimpleCanvas) -> None:
+    canvas.strings.append(canvas.text_content)
+    canvas.forms.get("form")
+    canvas.annotations
+
+
+def reveal_diagnostic(diagnostic: GlyphDiagnostic) -> None:
+    diagnostic.code_hex
+    diagnostic.page_numbers
+
+
+def handle_error(error: UnknownGlyphError) -> GlyphInfo:
+    return error.glyph
+
+
+def make_stream() -> BinaryIO:
+    return BytesIO(b"%PDF")
