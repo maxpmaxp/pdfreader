@@ -77,9 +77,25 @@ XObjects are in the canvas ``images`` dictionary and inline images are in the
 ``images`` is keyed by the resource name used by the page. Form XObjects are
 rendered into nested canvases for text, but the current ``FormViewer`` does not
 populate nested image collections for image ``Do`` operations. Use
-``Resources.from_page(page).XObject`` to inspect those PDF-native image
-resources, or use a renderer when the application needs images after complete
-form composition.
+``Resources.from_page(page).XObject`` to inspect page-level PDF-native image
+resources. When an image is referenced only from a form, inspect that form's
+own resource dictionary too; nested forms can have another ``Resources.XObject``
+dictionary of their own. For example:
+
+.. code-block:: python
+
+  def image_xobjects(resources):
+      for name, xobject in resources.XObject.items():
+          if getattr(xobject, "Subtype", None) == "Image":
+              yield name, xobject
+          elif getattr(xobject, "Subtype", None) == "Form" and xobject.Resources:
+              yield from image_xobjects(Resources(**xobject.Resources))
+
+  for name, image in image_xobjects(Resources.from_page(page)):
+      print(name, image.Width, image.Height)
+
+Use a renderer when the application needs images after complete form
+composition.
 
 Inspect image resources directly
 ---------------------------------
