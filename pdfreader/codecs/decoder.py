@@ -16,7 +16,10 @@ from ..constants import DEFAULT_ENCODING, predefined_cmap_names
 from ..parsers.cmap import CMapParser
 from ..types.native import HexString, Name
 from . import register_pdf_encodings
-from .glyphs import GlyphDiagnostics, GlyphInfo, font_key, font_metadata
+from .glyphs import (
+    GlyphDiagnostics, GlyphInfo, UnknownGlyphError, escaped_glyph_code,
+    font_key, font_metadata, normalize_unknown_glyph_policy,
+)
 
 register_pdf_encodings()
 
@@ -164,11 +167,16 @@ class CMAPDecoder(BaseDecoder):
         self._mapped_code_lengths = sorted(mapped_lengths)
 
     def decode_hexstring(self, s: HexString, on_unmapped=None):
-        if on_unmapped is not None:
-            self._report_unmapped(s, on_unmapped)
+        replacements = self._unmapped_replacements(s, on_unmapped)
         result = []
         offset = 0
         while offset < len(s):
+            replacement = replacements.get(offset)
+            if replacement is not None:
+                code_length, value = replacement
+                result.append(value)
+                offset += code_length
+                continue
             remaining = len(s) - offset
             mapped = False
             for code_length in self._code_lengths:
@@ -200,20 +208,45 @@ class CMAPDecoder(BaseDecoder):
 
         return "".join(result)
 
-    def _report_unmapped(self, s, callback):
+    def _unmapped_replacements(self, s, callback):
+        if callback is None:
+            return {}
+        replacements = {}
         offset = 0
         while offset < len(s):
+            remaining = len(s) - offset
+            if self._unicode_mapping:
+                mapped_length = self._mapped_length(s, offset, remaining)
+                if mapped_length is not None:
+                    offset += mapped_length
+                    continue
             code = self._source_code(s, offset)
             if not code:
                 break
             if self._unicode_mapping:
-                mapped = self.cmap.bf_ranges.get(code)
-                if mapped is None:
-                    callback(bytes.fromhex(code), cid=None, gid=None)
+                replacement = callback(
+                    bytes.fromhex(code), cid=None, gid=None
+                )
+                if replacement is not None:
+                    replacements[offset] = (len(code), replacement)
             else:
                 cid = self._cid_for_code(code)
-                callback(bytes.fromhex(code), cid=cid, gid=None)
+                replacement = callback(
+                    bytes.fromhex(code), cid=cid, gid=None
+                )
+                if replacement is not None:
+                    replacements[offset] = (len(code), replacement)
             offset += len(code)
+        return replacements
+
+    def _mapped_length(self, s, offset, remaining):
+        for code_length in self._code_lengths:
+            if code_length > remaining:
+                break
+            code = s[offset:offset + code_length]
+            if self.cmap.bf_ranges.get(code) is not None:
+                return code_length
+        return None
 
     def _cid_for_code(self, code):
         cid_ranges = getattr(self.cmap, "cid_ranges", None)
@@ -250,6 +283,7 @@ class EncodingDecoder(BaseDecoder):
     def decode_string(self, s, on_unmapped=None):
         from ..types.objects import DictBasedObject
 
+        reliable_encoding = True
         if isinstance(self.encoding, str):
             # encoding name
             try:
@@ -257,6 +291,7 @@ class EncodingDecoder(BaseDecoder):
             except LookupError:
                 log.debug("Unsupported encoding {}. Using default {}".format(self.encoding, DEFAULT_ENCODING))
                 codec = codecs.lookup(DEFAULT_ENCODING)
+                reliable_encoding = False
         elif isinstance(self.encoding, DictBasedObject):
             # Encoding object - See PDF spec PDF32000_2008.pdf p.255 sec 9.6.1
             # Base encoding with differences
@@ -265,17 +300,37 @@ class EncodingDecoder(BaseDecoder):
         else:
             # This should never happen
             raise TypeError("Unexpected type. Probably a bug: {} type of {}".format(self.encoding, type(self.encoding)))
-        return codec.decode(s)[0]
+        if on_unmapped is None:
+            return codec.decode(s)[0]
+
+        result = []
+        for value in bytearray(s):
+            raw_code = bytes(bytearray((value,)))
+            decoded = codec.decode(raw_code)[0]
+            if reliable_encoding and decoded:
+                result.append(decoded)
+                continue
+            replacement = on_unmapped(raw_code, cid=None, gid=None)
+            result.append(decoded if replacement is None else replacement)
+        return "".join(result)
 
 
 class UnmappedSimpleFontDecoder(EncodingDecoder):
     """Legacy fallback that reports spec-defined one-byte simple-font codes."""
 
     def decode_string(self, s, on_unmapped=None):
-        if on_unmapped is not None:
-            for value in bytearray(s):
-                on_unmapped(bytes(bytearray((value,))), cid=None, gid=None)
-        return super(UnmappedSimpleFontDecoder, self).decode_string(s)
+        if on_unmapped is None:
+            return super(UnmappedSimpleFontDecoder, self).decode_string(s)
+        result = []
+        for value in bytearray(s):
+            raw_code = bytes(bytearray((value,)))
+            replacement = on_unmapped(raw_code, cid=None, gid=None)
+            if replacement is None:
+                replacement = super(
+                    UnmappedSimpleFontDecoder, self
+                ).decode_string(raw_code)
+            result.append(replacement)
+        return "".join(result)
 
 
 default_decoder = EncodingDecoder(dict(Encoding="latin1"))
@@ -303,17 +358,48 @@ class DecoderCache(object):
         cmaps=None,
         collect_glyph_diagnostics=False,
         glyph_diagnostics=None,
+        glyph_resolver=None,
+        unknown_glyph_policy="legacy",
+        unknown_glyph_replacement="\ufffd",
         decoder_limit=None,
         cmap_limit=None,
     ):
         self.decoders = create_cache(decoder_limit) \
             if decoders is None else decoders
         self.cmaps = create_cache(cmap_limit) if cmaps is None else cmaps
+        if glyph_resolver is not None and not callable(glyph_resolver):
+            raise TypeError("glyph_resolver must be callable or None")
+        if not isinstance(unknown_glyph_replacement, str):
+            raise TypeError("unknown_glyph_replacement must be a string")
+        self.glyph_resolver = glyph_resolver
+        self.unknown_glyph_policy = normalize_unknown_glyph_policy(
+            unknown_glyph_policy
+        )
+        self.unknown_glyph_replacement = unknown_glyph_replacement
         self.glyph_diagnostics = glyph_diagnostics
         if self.glyph_diagnostics is None:
             self.glyph_diagnostics = GlyphDiagnostics(
-                enabled=collect_glyph_diagnostics
+                enabled=(
+                    collect_glyph_diagnostics
+                    or self.unknown_glyph_policy == "diagnose"
+                )
             )
+        elif self.unknown_glyph_policy == "diagnose":
+            self.glyph_diagnostics.enabled = True
+
+    @property
+    def handles_unmapped(self):
+        return (
+            self.custom_glyph_handling
+            or self.glyph_diagnostics.enabled
+        )
+
+    @property
+    def custom_glyph_handling(self):
+        return (
+            self.glyph_resolver is not None
+            or self.unknown_glyph_policy != "legacy"
+        )
 
     def get_cmap(self, stream):
         key = id(stream)
@@ -333,7 +419,7 @@ class DecoderCache(object):
 
         decoder = _build_decoder(font, cmap_resolver=self.get_cmap)
         if decoder is default_decoder \
-                and self.glyph_diagnostics.enabled \
+                and self.handles_unmapped \
                 and font.get("Subtype") != "Type0":
             decoder = UnmappedSimpleFontDecoder(
                 dict(Encoding="latin1")
@@ -358,8 +444,30 @@ class DecoderCache(object):
         """Record an unresolved code without retaining the resolved font."""
         if not self.glyph_diagnostics.enabled:
             return None
+        info = self.glyph_info(
+            font,
+            raw_code,
+            resource_name=resource_name,
+            page_number=page_number,
+            reference=reference,
+            cid=cid,
+            gid=gid,
+        )
+        return self.glyph_diagnostics.record(info)
+
+    def glyph_info(
+        self,
+        font,
+        raw_code,
+        resource_name=None,
+        page_number=None,
+        reference=None,
+        cid=None,
+        gid=None,
+    ):
+        """Build structured context for an unresolved font code."""
         font_name, font_subtype, font_encoding = font_metadata(font)
-        info = GlyphInfo(
+        return GlyphInfo(
             font_key(font, reference=reference),
             raw_code,
             font_name=font_name,
@@ -370,7 +478,43 @@ class DecoderCache(object):
             cid=cid,
             gid=gid,
         )
-        return self.glyph_diagnostics.record(info)
+
+    def resolve_unmapped(
+        self,
+        font,
+        raw_code,
+        resource_name=None,
+        page_number=None,
+        reference=None,
+        cid=None,
+        gid=None,
+    ):
+        """Resolve an unknown code or apply the configured output policy."""
+        info = self.glyph_info(
+            font,
+            raw_code,
+            resource_name=resource_name,
+            page_number=page_number,
+            reference=reference,
+            cid=cid,
+            gid=gid,
+        )
+        self.glyph_diagnostics.record(info)
+        if self.glyph_resolver is not None:
+            replacement = self.glyph_resolver(info)
+            if replacement is not None:
+                if not isinstance(replacement, str):
+                    raise TypeError(
+                        "glyph_resolver must return a string or None"
+                    )
+                return replacement
+        if self.unknown_glyph_policy == "replace":
+            return self.unknown_glyph_replacement
+        if self.unknown_glyph_policy == "escape":
+            return escaped_glyph_code(raw_code)
+        if self.unknown_glyph_policy == "raise":
+            raise UnknownGlyphError(info)
+        return None
 
     @staticmethod
     def _statistics(mapping):

@@ -1,9 +1,11 @@
+import codecs
 import unittest
 from unittest.mock import Mock, patch
 
 from . import decoder
-from .glyphs import GlyphDiagnostics
+from .glyphs import GlyphDiagnostics, UnknownGlyphError
 from ..types.native import Name
+from ..types.objects import Encoding
 
 
 class DecoderConstructionTests(unittest.TestCase):
@@ -34,6 +36,76 @@ class DecoderConstructionTests(unittest.TestCase):
         ).decode_string(b'abc')
 
         self.assertEqual(result, 'abc')
+
+    def test_registered_pdf_codecs_respect_requested_encoding(self):
+        self.assertEqual(codecs.lookup('WinAnsiEncoding').name,
+                         'WinAnsiEncoding')
+        self.assertEqual(codecs.lookup('StandardEncoding').name,
+                         'StandardEncoding')
+        self.assertEqual(codecs.lookup('MacRomanEncoding').name,
+                         'MacRomanEncoding')
+        self.assertEqual(codecs.lookup('PDFDocEncoding').name,
+                         'PDFDocEncoding')
+
+    def test_standard_encoding_bypasses_unknown_glyph_callback(self):
+        calls = []
+        result = decoder.EncodingDecoder(
+            dict(Encoding='WinAnsiEncoding')
+        ).decode_string(
+            b'A',
+            on_unmapped=lambda code, **unused: calls.append(code) or 'X',
+        )
+
+        self.assertEqual(result, 'A')
+        self.assertEqual(calls, [])
+
+    def test_differences_mapping_bypasses_unknown_glyph_callback(self):
+        document = Mock()
+        document.build.side_effect = lambda value, lazy=True: value
+        encoding = Encoding(document, {
+            'BaseEncoding': 'WinAnsiEncoding',
+            'Differences': [65, 'Aring'],
+        })
+        calls = []
+        result = decoder.EncodingDecoder(
+            dict(Encoding=encoding)
+        ).decode_string(
+            b'A',
+            on_unmapped=lambda code, **unused: calls.append(code) or 'X',
+        )
+
+        self.assertEqual(result, '\u00c5')
+        self.assertEqual(calls, [])
+
+    def test_unknown_differences_glyph_uses_callback(self):
+        document = Mock()
+        document.build.side_effect = lambda value, lazy=True: value
+        encoding = Encoding(document, {
+            'BaseEncoding': 'WinAnsiEncoding',
+            'Differences': [65, 'NotARealGlyph'],
+        })
+        calls = []
+        result = decoder.EncodingDecoder(
+            dict(Encoding=encoding)
+        ).decode_string(
+            b'A',
+            on_unmapped=lambda code, **unused: calls.append(code) or 'X',
+        )
+
+        self.assertEqual(result, 'X')
+        self.assertEqual(calls, [b'A'])
+
+    def test_unsupported_named_encoding_uses_callback(self):
+        calls = []
+        result = decoder.EncodingDecoder(
+            dict(Encoding='not-a-real-codec')
+        ).decode_string(
+            b'A',
+            on_unmapped=lambda code, **unused: calls.append(code) or 'X',
+        )
+
+        self.assertEqual(result, 'X')
+        self.assertEqual(calls, [b'A'])
 
 
 class DecoderCacheTests(unittest.TestCase):
@@ -130,6 +202,87 @@ class DecoderCacheTests(unittest.TestCase):
 
         self.assertEqual(text, 'AB')
         self.assertEqual(codes, [b'A', b'B'])
+
+    def test_custom_resolver_receives_font_specific_context(self):
+        observed = []
+        cache = decoder.DecoderCache(
+            glyph_resolver=lambda info: observed.append(info) or "mapped"
+        )
+        font = dict(Subtype='Type1', BaseFont='MissingMap')
+
+        result = cache.resolve_unmapped(font, b'\x02', resource_name='F1')
+
+        self.assertEqual(result, "mapped")
+        self.assertEqual(observed[0].font_name, 'MissingMap')
+        self.assertEqual(observed[0].resource_name, 'F1')
+
+    def test_missing_simple_font_map_uses_custom_resolver(self):
+        cache = decoder.DecoderCache(glyph_resolver=lambda info: 'X')
+        font = dict(Subtype='Type1', BaseFont='MissingMap')
+        result = cache.get_decoder(font)
+
+        text = result.decode_string(
+            b'AB',
+            on_unmapped=lambda raw_code, **values: cache.resolve_unmapped(
+                font, raw_code, **values
+            ),
+        )
+
+        self.assertEqual(text, 'XX')
+
+    def test_resolver_none_falls_through_to_selected_policy(self):
+        cache = decoder.DecoderCache(
+            glyph_resolver=lambda info: None,
+            unknown_glyph_policy='escape',
+        )
+
+        result = cache.resolve_unmapped({}, b'\x80\x05')
+
+        self.assertEqual(result, "\\x80\\x05")
+
+    def test_replace_policy_uses_configured_string(self):
+        cache = decoder.DecoderCache(
+            unknown_glyph_policy='replace',
+            unknown_glyph_replacement='[unknown]',
+        )
+
+        self.assertEqual(
+            cache.resolve_unmapped({}, b'\x02'),
+            '[unknown]',
+        )
+
+    def test_diagnose_policy_enables_legacy_diagnostics(self):
+        cache = decoder.DecoderCache(unknown_glyph_policy='diagnose')
+
+        result = cache.resolve_unmapped({}, b'\x02')
+
+        self.assertIsNone(result)
+        self.assertEqual(len(cache.glyph_diagnostics), 1)
+
+    def test_raise_policy_includes_structured_context(self):
+        cache = decoder.DecoderCache(unknown_glyph_policy='raise')
+
+        with self.assertRaises(UnknownGlyphError) as raised:
+            cache.resolve_unmapped(
+                dict(BaseFont='MissingMap'),
+                b'\x02',
+                resource_name='F1',
+            )
+
+        self.assertEqual(raised.exception.glyph.font_name, 'MissingMap')
+        self.assertEqual(raised.exception.glyph.code_hex, '02')
+
+    def test_rejects_invalid_resolver_and_replacement(self):
+        with self.assertRaises(TypeError):
+            decoder.DecoderCache(glyph_resolver='not callable')
+        with self.assertRaises(TypeError):
+            decoder.DecoderCache(unknown_glyph_replacement=None)
+
+    def test_rejects_invalid_resolver_result(self):
+        cache = decoder.DecoderCache(glyph_resolver=lambda info: 42)
+
+        with self.assertRaises(TypeError):
+            cache.resolve_unmapped({}, b'\x02')
 
     def test_diagnostics_survive_decoder_cache_clear(self):
         cache = decoder.DecoderCache(collect_glyph_diagnostics=True)

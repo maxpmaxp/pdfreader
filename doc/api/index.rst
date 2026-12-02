@@ -45,6 +45,6 @@ Top-level imports
 
       Alias for :class:`pdfreader.viewer.SimplePDFViewer`.
 
-``GlyphInfo``, ``GlyphDiagnostic``, and ``GlyphDiagnostics`` are top-level
-aliases for the structured unknown-glyph records documented in
-:doc:`viewer`.
+``GlyphInfo``, ``GlyphDiagnostic``, ``GlyphDiagnostics``, and
+``UnknownGlyphError`` are top-level aliases for the custom glyph-resolution
+API documented in :doc:`viewer`.

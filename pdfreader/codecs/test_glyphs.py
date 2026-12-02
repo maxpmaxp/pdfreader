@@ -1,6 +1,9 @@
 import unittest
 
-from .glyphs import GlyphDiagnostics, GlyphInfo, font_key
+from .glyphs import (
+    GlyphDiagnostics, GlyphInfo, UnknownGlyphError, escaped_glyph_code,
+    font_key, normalize_unknown_glyph_policy,
+)
 from ..types.native import IndirectReference
 
 
@@ -58,6 +61,26 @@ class GlyphDiagnosticsTests(unittest.TestCase):
             [item.font_key for item in diagnostics],
             ["font-one", "font-two"],
         )
+
+
+class UnknownGlyphPolicyTests(unittest.TestCase):
+
+    def test_validates_policy_names(self):
+        self.assertEqual(normalize_unknown_glyph_policy(None), "legacy")
+        self.assertEqual(normalize_unknown_glyph_policy("escape"), "escape")
+        with self.assertRaises(ValueError):
+            normalize_unknown_glyph_policy("guess")
+
+    def test_escapes_every_source_byte(self):
+        self.assertEqual(escaped_glyph_code(b"\x80\x05"), "\\x80\\x05")
+
+    def test_error_exposes_structured_glyph(self):
+        glyph = GlyphInfo("font", b"\x02")
+
+        error = UnknownGlyphError(glyph)
+
+        self.assertIs(error.glyph, glyph)
+        self.assertIn("02", str(error))
 
 
 class FontKeyTests(unittest.TestCase):

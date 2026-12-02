@@ -1,5 +1,6 @@
 from .codecs import (
-    GlyphDiagnostic, GlyphDiagnostics, GlyphInfo, register_pdf_encodings,
+    GlyphDiagnostic, GlyphDiagnostics, GlyphInfo, UnknownGlyphError,
+    register_pdf_encodings,
 )
 from .cache import CacheLimits
 from .document import PDFDocument

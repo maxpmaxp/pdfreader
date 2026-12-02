@@ -74,6 +74,13 @@ class TextOperatorsMixin(object):
     def __init__(self, *args, **kwargs):
         decoder_cache = kwargs.pop('decoder_cache', None)
         collect_diagnostics = kwargs.pop('collect_glyph_diagnostics', False)
+        glyph_resolver = kwargs.pop('glyph_resolver', None)
+        unknown_glyph_policy = kwargs.pop(
+            'unknown_glyph_policy', 'legacy'
+        )
+        unknown_glyph_replacement = kwargs.pop(
+            'unknown_glyph_replacement', '\ufffd'
+        )
         self._diagnostic_page_number = kwargs.pop(
             '_diagnostic_page_number', None
         )
@@ -83,12 +90,16 @@ class TextOperatorsMixin(object):
             decoder_limit=cache_limits.decoders,
             cmap_limit=cache_limits.cmaps,
             collect_glyph_diagnostics=collect_diagnostics,
+            glyph_resolver=glyph_resolver,
+            unknown_glyph_policy=unknown_glyph_policy,
+            unknown_glyph_replacement=unknown_glyph_replacement,
         )
         if collect_diagnostics:
             self._decoder_cache.glyph_diagnostics.enabled = True
         super(TextOperatorsMixin, self).__init__(*args, **kwargs)
-        self.bracket_commands_stack = [] # one day we may start support BX/EX, MDC/BMC/EMC.
+        self.bracket_commands_stack = [] # one day we may start support BX/EX and MDC.
                                          # BI/EI comes as a part of ContentParser due to inline image object nature
+        self._marked_content_stack = []
         self._decoders = self._decoder_cache.decoders
 
     @property
@@ -113,7 +124,14 @@ class TextOperatorsMixin(object):
         """
         return self._decoder_cache.glyph_diagnostics
 
-    def decode_string(self, s):
+    def decode_string(self, s, honor_actual_text=True):
+        actual_text = self._active_actual_text() if honor_actual_text else None
+        if actual_text is not None:
+            if actual_text["consumed"]:
+                return ""
+            actual_text["consumed"] = True
+            return actual_text["value"]
+
         name = self.gss.state.font_name
         font = self.resources.Font.get(name)
         if font is None:
@@ -125,9 +143,9 @@ class TextOperatorsMixin(object):
             page_number = self._diagnostic_page_number
             if page_number is None:
                 page_number = getattr(self, 'current_page_number', None)
-            if self._decoder_cache.glyph_diagnostics.enabled:
+            if self._decoder_cache.handles_unmapped:
                 def on_unmapped(raw_code, cid=None, gid=None):
-                    self._decoder_cache.record_unmapped(
+                    return self._decoder_cache.resolve_unmapped(
                         font,
                         raw_code,
                         resource_name=name,
@@ -216,10 +234,55 @@ class TextOperatorsMixin(object):
         if isinstance(props, dict):
             contents = props.get('Contents')
             if isinstance(contents, bytes):
-                props['Contents'] = self.decode_string(contents)
+                props['Contents'] = self.decode_string(
+                    contents,
+                    honor_actual_text=False,
+                )
 
     on_DP = _decode_prop_contents
-    on_BDC = _decode_prop_contents
+
+    def on_BDC(self, op):
+        self._decode_prop_contents(op)
+        props = op.args[1]
+        if isinstance(props, Name):
+            props = self.resources.Properties.get(props)
+        actual_text = props.get("ActualText") if isinstance(props, dict) else None
+        if self._decoder_cache.custom_glyph_handling \
+                and isinstance(actual_text, (bytes, HexString)):
+            actual_text = self._decode_actual_text(actual_text)
+        else:
+            actual_text = None
+        self._marked_content_stack.append(
+            None if actual_text is None else {
+                "value": actual_text,
+                "consumed": False,
+            }
+        )
+
+    def on_BMC(self, op):
+        self._marked_content_stack.append(None)
+
+    def on_EMC(self, op):
+        if self._marked_content_stack:
+            self._marked_content_stack.pop()
+        else:
+            log.debug("EMC operator without corresponding BMC or BDC")
+
+    def _active_actual_text(self):
+        for frame in reversed(self._marked_content_stack):
+            if frame is not None:
+                return frame
+        return None
+
+    @staticmethod
+    def _decode_actual_text(value):
+        if isinstance(value, HexString):
+            value = value.to_bytes()
+        if value.startswith(b"\xfe\xff"):
+            return value[2:].decode("utf-16-be")
+        if value.startswith(b"\xff\xfe"):
+            return value[2:].decode("utf-16-le")
+        return value.decode("PDFDocEncoding")
 
 
 class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
@@ -235,6 +298,16 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
         :param collect_glyph_diagnostics: Collect unresolved font-code records
                                           without changing extracted text.
                                           Defaults to ``False``.
+        :param glyph_resolver: Optional callback receiving a
+                               :class:`pdfreader.GlyphInfo` for each genuinely
+                               unresolved code. Return a Unicode string to use,
+                               or ``None`` to apply the selected policy.
+        :param unknown_glyph_policy: Output policy for unresolved codes not
+                                     handled by ``glyph_resolver``. One of
+                                     ``legacy``, ``diagnose``, ``replace``,
+                                     ``escape``, or ``raise``.
+        :param unknown_glyph_replacement: String used by the ``replace``
+                                          policy. Defaults to ``\ufffd``.
         :param cache_limits: Optional :class:`pdfreader.CacheLimits`. Defaults
                             to unlimited caches for backward compatibility.
 
@@ -276,6 +349,7 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
 
     def after_navigate(self, n):
         self.bracket_commands_stack = []
+        self._marked_content_stack = []
         super(SimplePDFViewer, self).after_navigate(n)
 
     def on_Do(self, op):

@@ -97,6 +97,52 @@ class CMapDecoderTestCase(unittest.TestCase):
 
         self.assertEqual(unresolved, [b"\x04", b"\x80\x05"])
 
+    def test_replaces_variable_width_codes_without_legacy_fragments(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("01", "0041"))
+        codespaces = CodespaceRanges()
+        codespaces.add(Range("00", "7F"))
+        codespaces.add(Range("8000", "FFFF"))
+
+        result = self.decoder(mappings, codespaces).decode_hexstring(
+            "01800502",
+            on_unmapped=lambda code, **unused: {
+                b"\x80\x05": "B",
+                b"\x02": "C",
+            }.get(code),
+        )
+
+        self.assertEqual(result, "ABC")
+
+    def test_reliable_to_unicode_mapping_bypasses_resolver(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("01", "0041"))
+        calls = []
+
+        result = self.decoder(mappings).decode_hexstring(
+            "01",
+            on_unmapped=lambda code, **unused: calls.append(code) or "X",
+        )
+
+        self.assertEqual(result, "A")
+        self.assertEqual(calls, [])
+
+    def test_longer_reliable_mapping_precedes_short_unmapped_codespace(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("0102", "0041"))
+        codespaces = CodespaceRanges()
+        codespaces.add(Range("00", "7F"))
+        codespaces.add(Range("0000", "FFFF"))
+        calls = []
+
+        result = self.decoder(mappings, codespaces).decode_hexstring(
+            "0102",
+            on_unmapped=lambda code, **unused: calls.append(code) or "X",
+        )
+
+        self.assertEqual(result, "A")
+        self.assertEqual(calls, [])
+
     def test_predefined_cmap_reports_reliable_cid_not_unicode(self):
         reports = []
         decoder = CMAPDecoder(dict(Encoding=Name("Identity-H")))
