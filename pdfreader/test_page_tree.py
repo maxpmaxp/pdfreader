@@ -149,6 +149,30 @@ class PageTreeIndexTest(unittest.TestCase):
         with self.assertRaises(IndexError):
             index.page(2)
 
+    def test_invalidation_before_first_lookup_stays_lazy(self):
+        document = self.make_document(page_count=2)
+        document.root._cache.clear()
+        index = PageTreeIndex(document)
+
+        index.invalidate()
+
+        self.assertNotIn("Pages", document.root._cache)
+        self.assertEqual(0, index.statistics()["nodes_visited"])
+        self.assertEqual(1, index.statistics()["generation"])
+
+    def test_catalog_replacement_restarts_automatically(self):
+        document = self.make_document(page_count=2, branch_size=2)
+        index = PageTreeIndex(document)
+        self.assertEqual(1, index.page(1).Number)
+
+        replacement = node(document, [page(document, 99)])
+        document.root = Catalog(
+            document, {"Type": "Catalog", "Pages": replacement}
+        )
+
+        self.assertEqual(99, index.page(1).Number)
+        self.assertEqual(1, index.statistics()["generation"])
+
     def test_invalidation_observes_reassigned_kids(self):
         document = self.make_document(page_count=2, branch_size=2)
         index = PageTreeIndex(document)
