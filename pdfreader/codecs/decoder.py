@@ -204,14 +204,21 @@ class CMAPDecoder(BaseDecoder):
             code = self._source_code(s, offset)
             if not code:
                 break
-            mapped = self.cmap.bf_ranges.get(code)
-            if not self._unicode_mapping or mapped is None:
-                cid = None
-                if not self._unicode_mapping and mapped is not None \
-                        and len(mapped) == 1:
-                    cid = ord(mapped)
+            if self._unicode_mapping:
+                mapped = self.cmap.bf_ranges.get(code)
+                if mapped is None:
+                    callback(bytes.fromhex(code), cid=None, gid=None)
+            else:
+                cid = self._cid_for_code(code)
                 callback(bytes.fromhex(code), cid=cid, gid=None)
             offset += len(code)
+
+    def _cid_for_code(self, code):
+        cid_ranges = getattr(self.cmap, "cid_ranges", None)
+        if cid_ranges is None:
+            return None
+        mapped = cid_ranges.get(code)
+        return ord(mapped) if mapped is not None and len(mapped) == 1 else None
 
     def _source_code(self, s, offset):
         remaining = len(s) - offset

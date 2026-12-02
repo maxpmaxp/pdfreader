@@ -2,6 +2,7 @@ import unittest
 
 from .decoder import CMAPDecoder
 from ..types.cmap import BFChar, CMapResource, CodespaceRanges, MappedCodespaceRanges, MapRange, Range
+from ..types.native import Name
 
 
 class CMapDecoderTestCase(unittest.TestCase):
@@ -96,14 +97,9 @@ class CMapDecoderTestCase(unittest.TestCase):
 
         self.assertEqual(unresolved, [b"\x04", b"\x80\x05"])
 
-    def test_non_unicode_cmap_reports_even_mapped_codes_with_cid(self):
-        mappings = MappedCodespaceRanges()
-        mappings.add(BFChar("0001", "0041"))
-        codespaces = CodespaceRanges()
-        codespaces.add(Range("0000", "FFFF"))
+    def test_predefined_cmap_reports_reliable_cid_not_unicode(self):
         reports = []
-        decoder = self.decoder(mappings, codespaces)
-        decoder._unicode_mapping = False
+        decoder = CMAPDecoder(dict(Encoding=Name("Identity-H")))
 
         result = decoder.decode_hexstring(
             "0001",
@@ -112,8 +108,8 @@ class CMapDecoderTestCase(unittest.TestCase):
             ),
         )
 
-        self.assertEqual(result, "A")
-        self.assertEqual(reports, [(b"\x00\x01", 65)])
+        self.assertEqual(result, "\x01")
+        self.assertEqual(reports, [(b"\x00\x01", 1)])
 
 
 class MappedCodespaceRangesIndexTestCase(unittest.TestCase):

@@ -45,14 +45,6 @@ Top-level imports
 
       Alias for :class:`pdfreader.viewer.SimplePDFViewer`.
 
-   .. data:: GlyphInfo
-
-      Alias for :class:`pdfreader.codecs.glyphs.GlyphInfo`.
-
-   .. data:: GlyphDiagnostic
-
-      Alias for :class:`pdfreader.codecs.glyphs.GlyphDiagnostic`.
-
-   .. data:: GlyphDiagnostics
-
-      Alias for :class:`pdfreader.codecs.glyphs.GlyphDiagnostics`.
+``GlyphInfo``, ``GlyphDiagnostic``, and ``GlyphDiagnostics`` are top-level
+aliases for the structured unknown-glyph records documented in
+:doc:`viewer`.
