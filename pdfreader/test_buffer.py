@@ -1,3 +1,4 @@
+import mmap
 import unittest
 from io import BytesIO
 
@@ -26,6 +27,26 @@ class BufferTest(unittest.TestCase):
         self.assertEqual(buffer.read(8), b'01234567')
         self.assertEqual(buffer.current, b'8')
         self.assertLessEqual(len(buffer.data), buffer.block_size)
+
+    def test_current_reuses_immutable_one_byte_values(self):
+        buffer = Buffer(b'00', 0, 2)
+
+        first = buffer.current
+        buffer.next()
+
+        self.assertIs(first, buffer.current)
+
+    def test_mapped_input_preserves_boundary_reads(self):
+        mapped = mmap.mmap(-1, 10)
+        try:
+            mapped.write(b'0123456789')
+            mapped.seek(0)
+            buffer = Buffer(mapped, 0, 3)
+
+            self.assertEqual(buffer.read(8), b'01234567')
+            self.assertEqual(buffer.current, b'8')
+        finally:
+            mapped.close()
 
     def test_read_tolerates_short_file_reads(self):
         buffer = Buffer(ShortReadBytesIO(b'0123456789', 1), 0, 4)
