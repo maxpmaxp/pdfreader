@@ -6,6 +6,11 @@ from hashlib import sha256
 from ..types.native import IndirectReference, Stream
 
 
+UNKNOWN_GLYPH_POLICIES = (
+    "legacy", "diagnose", "replace", "escape", "raise",
+)
+
+
 _GlyphInfo = namedtuple(
     "_GlyphInfo",
     (
@@ -115,6 +120,49 @@ class GlyphDiagnostic(_GlyphDiagnostic):
         return (
             "GlyphDiagnostic(font_key={!r}, code_hex={!r}, count={!r})"
         ).format(self.font_key, self.code_hex, self.count)
+
+
+class UnknownGlyphError(UnicodeError):
+    """Raised when the ``raise`` unknown-glyph policy encounters a code.
+
+    The structured :attr:`glyph` record identifies the font and preserves the
+    original source bytes without guessing a Unicode value.
+    """
+
+    def __init__(self, glyph):
+        self.glyph = glyph
+        super(UnknownGlyphError, self).__init__(
+            "Unresolved glyph {} in font {}".format(
+                glyph.code_hex,
+                glyph.font_key,
+            )
+        )
+
+
+def normalize_unknown_glyph_policy(policy):
+    """Validate and normalize an unknown-glyph output policy."""
+    if policy is None:
+        policy = "legacy"
+    if policy not in UNKNOWN_GLYPH_POLICIES:
+        raise ValueError(
+            "unknown_glyph_policy must be one of: {}".format(
+                ", ".join(UNKNOWN_GLYPH_POLICIES)
+            )
+        )
+    return policy
+
+
+def escaped_glyph_code(raw_code):
+    """Return an ASCII escape for unresolved source-code bytes.
+
+    >>> escaped_glyph_code(b"\\x02")
+    '\\\\x02'
+    >>> escaped_glyph_code(b"\\x80\\x05")
+    '\\\\x80\\\\x05'
+    """
+    return "".join(
+        "\\x{:02X}".format(value) for value in bytearray(raw_code)
+    )
 
 
 class _DiagnosticEntry(object):

@@ -70,6 +70,77 @@ Unicode code point are interchangeable.
 
    .. automethod:: clear
 
+Custom glyph resolution
+-----------------------
+
+When a PDF does not provide a reliable Unicode mapping, pass a document-local
+resolver to map the structured source code yourself::
+
+  def resolve_glyph(info):
+      font_mappings = {
+          "FontOne": {"02": "\u03b1"},
+          "FontTwo": {"02": "\u03b2"},
+      }
+      return font_mappings.get(info.font_name, {}).get(info.code_hex)
+
+  viewer = SimplePDFViewer(source, glyph_resolver=resolve_glyph)
+  viewer.render()
+
+The callback receives a :class:`~pdfreader.GlyphInfo` and returns a Unicode
+string, including an empty string when the code should be omitted. Return
+``None`` to leave the code to ``unknown_glyph_policy``. The callback runs only
+when ``ActualText``, ``ToUnicode``, a standard encoding, or an encoding
+``Differences`` entry cannot provide a reliable value. The same resolver and
+policy state is shared by nested Form XObjects and decoder-cache entries, but
+never by a different viewer or document.
+
+``font_key`` distinguishes fonts within the current document. ``font_name`` is
+useful display metadata, but it is not guaranteed to be unique. A single
+numeric offset or global replacement table is unsafe: character codes are
+font-specific, may contain one or more bytes, and are not interchangeable with
+CIDs, GIDs, or Unicode code points. Key custom mappings by ``font_key`` plus
+``raw_code`` (or ``code_hex``), and use ``cid`` or ``gid`` only when the record
+provides one.
+
+Unknown-glyph policies
+~~~~~~~~~~~~~~~~~~~~~~
+
+Select the fallback applied when the resolver returns ``None``:
+
+``legacy``
+  Preserve pdfreader's historical fallback. This is the default.
+
+``diagnose``
+  Preserve the legacy fallback while automatically collecting
+  :attr:`~pdfreader.viewer.SimplePDFViewer.glyph_diagnostics`.
+
+``replace``
+  Emit ``unknown_glyph_replacement``, which defaults to the Unicode replacement
+  character ``\ufffd``.
+
+``escape``
+  Emit every source byte as an ASCII escape. For example, the two-byte code
+  ``8005`` becomes ``\\x80\\x05``.
+
+``raise``
+  Raise :class:`~pdfreader.UnknownGlyphError` with the unresolved
+  :class:`~pdfreader.GlyphInfo` available as ``error.glyph``.
+
+For example::
+
+  viewer = SimplePDFViewer(
+      source,
+      unknown_glyph_policy="replace",
+      unknown_glyph_replacement="[unknown]",
+  )
+
+All resolver and policy behavior is opt-in. With neither option, existing
+extraction output remains unchanged. ``collect_glyph_diagnostics=True`` also
+retains the exact legacy output; use the ``diagnose`` policy when custom glyph
+handling should additionally honor reliable ``ActualText`` spans.
+
+.. autoclass:: pdfreader.UnknownGlyphError
+
 Canvas output
 -------------
 

@@ -2,7 +2,7 @@ from collections import OrderedDict
 from io import BytesIO
 import unittest
 
-from pdfreader import CacheLimits
+from pdfreader import CacheLimits, UnknownGlyphError
 
 from .simple import SimplePDFViewer
 
@@ -103,12 +103,47 @@ end end
     return _pdf(objects)
 
 
+def actual_text_pdf():
+    cmap = b"""/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CMapName /Incomplete def
+1 begincodespacerange
+<00> <FF>
+endcodespacerange
+1 beginbfchar
+<01> <0041>
+endbfchar
+endcmap
+end end
+"""
+    page_content = (
+        b"BT /F1 12 Tf /Span << /ActualText <FEFF03A9> >> "
+        b"BDC /Point << /Contents <01> >> DP <02> Tj EMC ET"
+    )
+    objects = OrderedDict()
+    objects[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objects[2] = b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+    objects[3] = (
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] "
+        b"/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+    )
+    objects[4] = _stream(page_content)
+    objects[5] = (
+        b"<< /Type /Font /Subtype /Type0 /BaseFont /FontOne "
+        b"/Encoding /Identity-H /ToUnicode 6 0 R >>"
+    )
+    objects[6] = _stream(cmap)
+    return _pdf(objects)
+
+
 class ViewerGlyphDiagnosticsTests(unittest.TestCase):
 
-    def viewer(self, collect=False):
+    def viewer(self, collect=False, **kwargs):
         return SimplePDFViewer(
             BytesIO(glyph_diagnostic_pdf()),
             collect_glyph_diagnostics=collect,
+            **kwargs
         )
 
     def test_collection_is_opt_in_and_legacy_output_is_exact(self):
@@ -177,6 +212,118 @@ class ViewerGlyphDiagnosticsTests(unittest.TestCase):
         self.assertGreater(
             viewer.cache_statistics["decoder"]["cmaps"]["evictions"], 0
         )
+
+    def test_resolver_can_map_same_code_differently_per_font(self):
+        calls = []
+
+        def resolve(info):
+            calls.append(info)
+            return {"FontOne": "\u03b1", "FontTwo": "\u03b2"}[info.font_name]
+
+        viewer = self.viewer(glyph_resolver=resolve)
+
+        viewer.render()
+
+        self.assertEqual(viewer.canvas.strings, ["\u03b1", "\u03b2"])
+        self.assertEqual(viewer.canvas.forms["Fm"].strings, ["\u03b1"])
+        self.assertEqual([info.code_hex for info in calls], ["02", "02", "02"])
+        self.assertEqual(
+            [info.font_name for info in calls],
+            ["FontOne", "FontTwo", "FontOne"],
+        )
+
+    def test_resolver_and_mapping_are_document_local(self):
+        first = self.viewer(glyph_resolver=lambda info: "first")
+        second = self.viewer(glyph_resolver=lambda info: "second")
+
+        first.render()
+        second.render()
+
+        self.assertEqual(first.canvas.strings, ["first", "first"])
+        self.assertEqual(second.canvas.strings, ["second", "second"])
+
+    def test_diagnose_policy_preserves_legacy_output(self):
+        legacy = self.viewer()
+        diagnosed = self.viewer(unknown_glyph_policy="diagnose")
+
+        legacy.render()
+        diagnosed.render()
+
+        self.assertEqual(diagnosed.canvas.strings, legacy.canvas.strings)
+        self.assertEqual(len(diagnosed.glyph_diagnostics), 2)
+
+    def test_replace_and_escape_policies_are_opt_in(self):
+        replaced = self.viewer(
+            unknown_glyph_policy="replace",
+            unknown_glyph_replacement="?",
+        )
+        escaped = self.viewer(unknown_glyph_policy="escape")
+
+        replaced.render()
+        escaped.render()
+
+        self.assertEqual(replaced.canvas.strings, ["?", "?"])
+        self.assertEqual(escaped.canvas.strings, ["\\x02", "\\x02"])
+        self.assertEqual(replaced.canvas.forms["Fm"].strings, ["?"])
+        self.assertEqual(escaped.canvas.forms["Fm"].strings, ["\\x02"])
+
+    def test_raise_policy_reports_page_and_resource(self):
+        viewer = self.viewer(unknown_glyph_policy="raise")
+
+        with self.assertRaises(UnknownGlyphError) as raised:
+            viewer.render()
+
+        self.assertEqual(raised.exception.glyph.font_name, "FontOne")
+        self.assertEqual(raised.exception.glyph.resource_name, "F1")
+        self.assertEqual(raised.exception.glyph.page_number, 1)
+
+    def test_resolver_survives_bounded_decoder_cache_eviction(self):
+        viewer = SimplePDFViewer(
+            BytesIO(glyph_diagnostic_pdf()),
+            glyph_resolver=lambda info: info.font_name[-3:],
+            cache_limits=CacheLimits(
+                resolved_objects=4,
+                registry_objects=8,
+                decoders=1,
+                cmaps=1,
+                pages=1,
+                canvases=1,
+            ),
+        )
+
+        viewer.render()
+
+        self.assertEqual(viewer.canvas.strings, ["One", "Two"])
+        self.assertEqual(viewer.canvas.forms["Fm"].strings, ["One"])
+        self.assertGreater(
+            viewer.cache_statistics["decoder"]["decoders"]["evictions"], 0
+        )
+
+    def test_actual_text_precedes_custom_resolver_and_policy(self):
+        calls = []
+        viewer = SimplePDFViewer(
+            BytesIO(actual_text_pdf()),
+            glyph_resolver=lambda info: calls.append(info) or "wrong",
+            unknown_glyph_policy="replace",
+        )
+
+        viewer.render()
+
+        self.assertEqual(viewer.canvas.strings, ["\u03a9"])
+        self.assertEqual(calls, [])
+
+    def test_actual_text_support_is_opt_in_for_legacy_compatibility(self):
+        legacy = SimplePDFViewer(BytesIO(actual_text_pdf()))
+        observed = SimplePDFViewer(
+            BytesIO(actual_text_pdf()),
+            collect_glyph_diagnostics=True,
+        )
+
+        legacy.render()
+        observed.render()
+
+        self.assertEqual(observed.canvas.strings, legacy.canvas.strings)
+        self.assertEqual(len(observed.glyph_diagnostics), 1)
 
 
 if __name__ == "__main__":

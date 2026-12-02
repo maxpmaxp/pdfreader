@@ -109,6 +109,10 @@ class Codec(object):
 
     @classmethod
     def search(cls, encoding_name):
+        normalized = encoding_name.replace("_", "-").lower()
+        expected = cls.name.replace("_", "-").lower()
+        if normalized != expected:
+            return None
         return codecs.CodecInfo(cls.encode, cls.decode, name=cls.name)
 
 
