@@ -1,13 +1,13 @@
 .. meta::
-   :description: Quickstart for opening PDFs with Python, browsing PDF objects, and extracting decoded text, images, forms, annotations, and metadata.
+   :description: Python PDF extraction tutorial: open a file, inspect objects, extract text and images, handle custom fonts, or tune large-document caches.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
    :og:title: pdfreader quickstart and tutorial
    :og:description: Learn the PDFDocument, SimplePDFViewer, and SimpleCanvas workflow with executable examples.
    :og:site_name: pdfreader documentation
    :og:type: article
 
-Quickstart and tutorial
-=======================
+Extract PDF content: quickstart and tutorial
+============================================
 
 .. testsetup::
 
@@ -45,7 +45,9 @@ mode, render a page, and read decoded string fragments from the canvas:
 
 The viewer does not reconstruct visual paragraphs, columns, or tables. The
 strings appear in PDF content-stream order. For lower-level object access or
-layout-aware extraction, read :doc:`examples/document_vs_viewer`.
+layout-aware extraction, read :doc:`examples/document_vs_viewer`. If characters
+are missing or incorrect because the PDF lacks a reliable Unicode mapping,
+continue with :doc:`text-extraction`.
 
 Core concepts
 -------------
@@ -366,6 +368,8 @@ Write that content to a text file for inspection:
 
 pdfreader decodes the streams, character encodings, CMaps, and fonts needed for
 these text representations. It does not infer higher-level visual layout.
+Use :doc:`text-extraction` to collect structured unknown-glyph diagnostics or
+add a document-local custom font mapping without changing global behavior.
 
 
 Extract hyperlinks and annotations
@@ -470,6 +474,15 @@ SimplePDFViewer reports the same error:
    ...
    ValueError: Incorrect password
 
-*Note:* Do you know, that PDF format supports encrypted files protected by the default empty password?
-Despite the password is empty, such files are encrypted still. Fortunately, *pdfreader* detects end decrypts such files
-automatically, there is nothig special to do!
+The PDF format also permits encrypted files protected by the default empty
+password. pdfreader detects and decrypts supported files of this kind
+automatically; no additional option is required.
+
+Process large documents
+-----------------------
+
+Object lookup and page discovery are lazy, so requesting one page does not
+materialize the complete document. The default caches remain unlimited for
+backward compatibility and fast repeat access. For sequential extraction or a
+long-running service, :doc:`large-files` explains opt-in cache limits,
+statistics, explicit cache clearing, and reproducible performance measurement.

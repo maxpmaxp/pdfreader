@@ -74,6 +74,11 @@ The text-related :class:`~pdfreader.viewer.SimpleCanvas` attributes are:
   each ``Tj`` or ``TJ`` text-showing operator. Numeric positioning adjustments
   do not insert spaces, and numeric-only arrays produce no entry.
 
+If these representations contain missing or unexpected characters because the
+PDF does not provide a reliable Unicode mapping, use
+:doc:`../text-extraction` to inspect the raw font codes and add a
+document-local resolver. The resolver does not reconstruct visual layout.
+
 
 Parse decoded content-stream text
 ---------------------------------
@@ -117,3 +122,4 @@ Useful links
 
 * `PDF 1.7 text (section 9) <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=237>`_
 * `PDF 1.7 graphics state (section 8.4) <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=121>`_
+* :doc:`../text-extraction`

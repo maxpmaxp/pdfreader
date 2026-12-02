@@ -1,12 +1,18 @@
 .. meta::
    :description: API reference for pdfreader catalog, page, stream, image, form, inline-image, and content-operator types.
+   :og:title: Reference pdfreader PDF object types
+   :og:description: Look up the Python types returned while navigating PDF structure or rendering page content with pdfreader.
+   :og:site_name: pdfreader documentation
+   :og:type: article
 
-PDF object types
-================
+Reference pdfreader PDF object types
+====================================
 
 These classes represent dictionaries, arrays, streams, pages, resources, and
 content-stream objects resolved by :class:`~pdfreader.document.PDFDocument` or
-produced while :class:`~pdfreader.viewer.SimplePDFViewer` renders a page.
+produced while :class:`~pdfreader.viewer.SimplePDFViewer` renders a page. Start
+with :doc:`index` to choose an API layer, or use
+:doc:`../examples/document_vs_viewer` for a task-based comparison.
 
  .. autoclass:: pdfreader.types.objects.DictBasedObject
 

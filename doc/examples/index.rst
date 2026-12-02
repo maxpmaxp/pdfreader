@@ -1,5 +1,5 @@
 .. meta::
-   :description: Task-based pdfreader examples for extracting text, images, forms, fonts, and CMaps or inspecting raw PDF objects.
+   :description: Python pdfreader examples for extracting PDF text, images, forms, fonts, and CMaps or inspecting raw PDF objects.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
    :og:title: pdfreader examples by task
    :og:description: Working Python examples for common PDF extraction and object-inspection tasks.
@@ -16,7 +16,8 @@ Extract page content
 --------------------
 
 :doc:`extract_page_text`
-  Decode strings, preserve text-showing groups, or inspect text operators.
+  Decode strings, preserve text-showing groups, or inspect text operators. For
+  missing font mappings, continue with :doc:`../text-extraction`.
 
 :doc:`extract_image`
   Extract image XObjects, inline images, and image masks.

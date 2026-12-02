@@ -1,8 +1,12 @@
 .. meta::
    :description: Understand pdfreader support for PDF 1.7 and PDF 2.0 files, including tested header recognition and feature-level compatibility limits.
+   :og:title: Check PDF version compatibility with pdfreader
+   :og:description: See which PDF 1.7 and PDF 2.0 boundaries pdfreader recognizes and how to report a feature-specific failure.
+   :og:site_name: pdfreader documentation
+   :og:type: article
 
-PDF version compatibility
-=========================
+Check PDF version compatibility with pdfreader
+==============================================
 
 pdfreader targets the PDF 1.7 data model. It also recognizes the standard
 ``%PDF-2.0`` file header and exposes ``2.0`` through

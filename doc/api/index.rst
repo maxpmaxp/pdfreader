@@ -1,8 +1,12 @@
 .. meta::
-   :description: pdfreader API reference for PDFDocument, SimplePDFViewer, SimpleCanvas, graphics state, resources, and PDF object types.
+   :description: pdfreader Python API reference for PDFDocument, SimplePDFViewer, SimpleCanvas, cache limits, glyph diagnostics, and PDF object types.
+   :og:title: Use the pdfreader Python API
+   :og:description: Choose PDFDocument, SimplePDFViewer, or the PDF object types reference for the task at hand.
+   :og:site_name: pdfreader documentation
+   :og:type: article
 
-API reference
-=============
+Use the pdfreader Python API
+============================
 
 The public API has three layers. Start with the layer that matches your task:
 
@@ -20,7 +24,8 @@ The public API has three layers. Start with the layer that matches your task:
   forms, inline images, and content operators.
 
 See :doc:`../examples/document_vs_viewer` for a task-based comparison before
-working directly with these classes.
+working directly with these classes. Use :doc:`../large-files` for cache
+tuning or :doc:`../text-extraction` for unresolved font codes.
 
 .. toctree::
    :maxdepth: 1

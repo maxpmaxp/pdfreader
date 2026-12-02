@@ -104,15 +104,25 @@ class test(Command):
 
 setup(name="pdfreader",
       version=version,
-      description="Read and extract text, images, and metadata from PDF files",
+      description=("Read PDF structure and extract text, images, forms, "
+                   "annotations, metadata, and other PDF objects"),
       long_description=readme_content,
       long_description_content_type='text/x-rst',
       author="Maksym Polshcha",
       author_email="maxp@sterch.net",
       maintainer="Maksym Polshcha",
       maintainer_email="maxp@sterch.net",
-      url="http://github.com/maxpmaxp/pdfreader",
-      keywords=["pdf", "pdfreader", "pdfparser", "adobe", "parser", "cmap"],
+      url="https://github.com/maxpmaxp/pdfreader",
+      project_urls={
+          "Documentation": "https://pdfreader.readthedocs.io/en/latest/",
+          "Source": "https://github.com/maxpmaxp/pdfreader",
+          "Issues": "https://github.com/maxpmaxp/pdfreader/issues",
+      },
+      keywords=[
+          "pdf", "pdf reader", "pdf parser", "pdf extraction",
+          "text extraction", "pdf forms", "pdf images", "fonts", "cmap",
+          "unicode", "glyphs",
+      ],
       license="MIT Licence",
       python_requires=">=3.6",
       classifiers=[

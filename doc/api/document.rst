@@ -1,8 +1,12 @@
 .. meta::
-   :description: PDFDocument API reference for opening PDFs, iterating pages, reading metadata, and locating raw PDF objects.
+   :description: PDFDocument API for lazy PDF object lookup, indexed page navigation, metadata, raw streams, cache limits, and cache statistics.
+   :og:title: Inspect PDF structure with PDFDocument
+   :og:description: Use PDFDocument to navigate PDF objects and pages, read metadata, and tune document caches.
+   :og:site_name: pdfreader documentation
+   :og:type: article
 
-PDF document structure API
-==========================
+Inspect PDF structure with PDFDocument
+======================================
 
 :class:`~pdfreader.document.PDFDocument` reads the file structure and resolves
 PDF objects lazily. Use it for catalogs, page trees, metadata, object numbers,
@@ -10,7 +14,8 @@ generations, and streams. It does not interpret page content operators; use
 the :doc:`viewer` for decoded page content.
 
 Use :class:`pdfreader.CacheLimits` to opt into bounded caches for large-file
-or long-running workloads. See :doc:`../large-files`.
+or long-running workloads. See :doc:`../large-files`. To interpret page content,
+continue with :doc:`viewer` or the task guide :doc:`../examples/document_vs_viewer`.
 
 .. autoclass:: pdfreader.CacheLimits
 
