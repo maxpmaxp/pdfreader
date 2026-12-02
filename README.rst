@@ -4,23 +4,43 @@ pdfreader
 :Info: See the `pdfreader documentation <https://pdfreader.readthedocs.io/en/latest/>`_.
 :Author & Maintainer: Maksym Polshcha <maxp@sterch.net>
 
-**pdfreader** is a read-only Python PDF parser that reads PDF structure directly
-and extracts text, images, forms, fonts, CMaps, annotations, metadata, and other
-document objects. It does not require an external PDF engine or rasterize pages
-to expose their contents.
+**pdfreader** is a read-only Python PDF parser for applications that need the
+contents encoded in a PDF, rather than a visual PDF-to-text or document-editing
+tool. It parses PDF structure directly and can decode page content into text
+fragments, expose images, forms, and annotations, and inspect metadata, fonts,
+CMaps, and other PDF objects without an external PDF engine.
 
-Use pdfreader when a Python application needs read-only access to PDF content,
-low-level PDF objects, or predictable memory controls for large documents.
-Text extraction preserves the source content-stream order and offers opt-in
-diagnostics and custom mappings for font codes that a PDF does not map reliably
-to Unicode.
+Choose pdfreader when you need inspectable, low-level access to PDF content or
+predictable memory controls for large documents. Text extraction preserves PDF
+content-stream order; it does not automatically reconstruct visual paragraphs,
+columns, or tables.
 
-The library provides two complementary interfaces:
+Install
+========
 
-* ``PDFDocument`` exposes the document catalog, page tree, indirect objects,
-  streams, and metadata.
-* ``SimplePDFViewer`` interprets page content and writes decoded data to a
-  ``SimpleCanvas``.
+Install pdfreader from PyPI::
+
+  pip install pdfreader
+
+Quick start: extract text
+=========================
+
+Use ``SimplePDFViewer`` to decode text fragments from every page::
+
+  from pdfreader import SimplePDFViewer
+
+  with open("document.pdf", "rb") as stream:
+      viewer = SimplePDFViewer(stream)
+      for page_number, canvas in enumerate(viewer, start=1):
+          text = "".join(canvas.strings)
+          print("Page {}:".format(page_number))
+          print(text)
+          print()
+
+For lower-level access, ``PDFDocument`` exposes the document catalog, page
+tree, indirect objects, streams, and metadata. For PDFs with missing Unicode
+mappings, use the `unknown-glyph diagnostics and custom mapping guide
+<https://pdfreader.readthedocs.io/en/latest/text-extraction.html>`_.
 
 What pdfreader provides
 =======================
@@ -52,33 +72,11 @@ for every feature introduced by ISO 32000-2. See the
 `PDF compatibility guide <https://pdfreader.readthedocs.io/en/latest/pdf-compatibility.html>`_
 for the tested boundary and reporting guidance.
 
-Installation
-============
+Python compatibility and large files
+====================================
 
-pdfreader is tested on Python 3.6 through Python 3.14. Install it from PyPI with
-pip::
-
-  python -m pip install pdfreader
-
-Extract text from a PDF in Python
-=================================
-
-Extract decoded string fragments from the first page::
-
-  from pdfreader import SimplePDFViewer
-
-  with open("document.pdf", "rb") as stream:
-      viewer = SimplePDFViewer(stream)
-      viewer.navigate(1)
-      viewer.render()
-      text = "".join(viewer.canvas.strings)
-
-PDF text is stored as font-specific character codes and drawing operators, not
-as ready-made paragraphs. For PDFs with missing Unicode mappings, use the
-`unknown-glyph diagnostics and custom mapping guide
-<https://pdfreader.readthedocs.io/en/latest/text-extraction.html>`_. For
-sequential scans or long-running services, see the `large-PDF performance and
-bounded-cache guide
+pdfreader is tested on Python 3.6 through Python 3.14. For sequential scans or
+long-running services, see the `large-PDF performance and bounded-cache guide
 <https://pdfreader.readthedocs.io/en/latest/large-files.html>`_.
 
 Documentation
