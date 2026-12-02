@@ -1,6 +1,8 @@
 import unittest
 
 from .base import BasicTypesParser
+from .document import RegistryPDFParser
+from ..buffer import Buffer
 from ..exceptions import ParserException
 
 
@@ -24,6 +26,27 @@ class TestBasicTypesParser(unittest.TestCase):
             self.assertFalse(parser.is_eol)
             with self.assertRaises(ParserException):
                 parser.eol()
+
+
+class TestRegistryPDFParserBufferSearch(unittest.TestCase):
+
+    def parser(self, source):
+        parser = RegistryPDFParser.__new__(RegistryPDFParser)
+        parser.buffer = Buffer(source, 0, 3)
+        return parser
+
+    def test_skip_until_next_indirect_object_crosses_blocks(self):
+        parser = self.parser(b'payload endobj\n% comment\n42 0 obj')
+
+        parser.skip_until_next_indirect_object()
+
+        self.assertEqual(parser.current, b'4')
+
+    def test_skip_until_next_indirect_object_rejects_missing_marker(self):
+        parser = self.parser(b'payload without a marker')
+
+        with self.assertRaises(ParserException):
+            parser.skip_until_next_indirect_object()
 
 
 if __name__ == '__main__':

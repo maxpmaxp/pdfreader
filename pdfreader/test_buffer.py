@@ -1,0 +1,147 @@
+import unittest
+from io import BytesIO
+
+from .buffer import Buffer
+
+
+class ShortReadBytesIO(BytesIO):
+
+    def __init__(self, data, read_size):
+        super(ShortReadBytesIO, self).__init__(data)
+        self.read_size = read_size
+        self.max_requested_size = 0
+
+    def read(self, size=-1):
+        if size < 0:
+            size = self.read_size
+        self.max_requested_size = max(self.max_requested_size, size)
+        return super(ShortReadBytesIO, self).read(min(size, self.read_size))
+
+
+class BufferTest(unittest.TestCase):
+
+    def test_read_crosses_block_boundaries(self):
+        buffer = Buffer(b'0123456789', 0, 3)
+
+        self.assertEqual(buffer.read(8), b'01234567')
+        self.assertEqual(buffer.current, b'8')
+        self.assertLessEqual(len(buffer.data), buffer.block_size)
+
+    def test_read_tolerates_short_file_reads(self):
+        buffer = Buffer(ShortReadBytesIO(b'0123456789', 1), 0, 4)
+
+        self.assertEqual(buffer.read(10), b'0123456789')
+        self.assertIsNone(buffer.current)
+
+    def test_read_backward_crosses_block_boundaries(self):
+        buffer = Buffer(b'0123456789', -1, 3)
+
+        self.assertEqual(buffer.read_backward(8), b'23456789')
+        self.assertEqual(buffer.current, b'1')
+        self.assertLessEqual(len(buffer.data), buffer.block_size)
+
+    def test_forward_and_backward_reads_share_boundary_byte(self):
+        buffer = Buffer(b'0123456789', 0, 3)
+
+        self.assertEqual(buffer.read(4), b'0123')
+        self.assertEqual(buffer.read_backward(4), b'1234')
+        self.assertEqual(buffer.current, b'0')
+
+    def test_read_forward_after_prev_crosses_a_block_boundary(self):
+        buffer = Buffer(b'012345', 0, 3)
+        self.assertEqual(buffer.read(3), b'012')
+        self.assertEqual(buffer.prev(), b'3')
+
+        self.assertEqual(buffer.read(2), b'23')
+
+    def test_read_backward_from_the_end_of_a_block(self):
+        buffer = Buffer(b'012345', 0, 3)
+        self.assertEqual(buffer.read(3), b'012')
+
+        self.assertEqual(buffer.read_backward(2), b'23')
+        self.assertEqual(buffer.current, b'1')
+
+    def test_state_restores_across_window_changes(self):
+        buffer = Buffer(b'0123456789', 0, 3)
+        self.assertEqual(buffer.read(2), b'01')
+        state = buffer.get_state()
+
+        self.assertEqual(buffer.read(6), b'234567')
+        buffer.set_state(state)
+
+        self.assertEqual(buffer.current, b'2')
+        self.assertEqual(buffer.read(6), b'234567')
+
+    def test_reset_to_tail_keeps_window_bounded(self):
+        buffer = Buffer(b'0123456789', -8, 3)
+
+        self.assertEqual(buffer.current, b'9')
+        self.assertEqual(buffer.data, b'789')
+        self.assertEqual(buffer.read_backward(8), b'23456789')
+
+    def test_large_sequential_reads_keep_the_window_bounded(self):
+        stream = ShortReadBytesIO(b'x' * (1024 * 1024), 4096)
+        buffer = Buffer(stream, 0, 1024)
+
+        for _ in range(16):
+            self.assertEqual(len(buffer.read(64 * 1024)), 64 * 1024)
+
+        self.assertLessEqual(len(buffer.data), buffer.block_size)
+        self.assertLessEqual(stream.max_requested_size, buffer.block_size)
+
+    def test_find_handles_a_token_across_block_boundaries(self):
+        buffer = Buffer(b'abc--token--tail', 0, 4)
+
+        self.assertEqual(buffer.find(b'--token'), 3)
+        self.assertEqual(buffer.current, b'a')
+        self.assertLessEqual(len(buffer.data), buffer.block_size)
+
+    def test_skip_until_moves_after_the_token(self):
+        buffer = Buffer(b'abc--token--tail', 0, 4)
+
+        self.assertTrue(buffer.skip_until(b'--token'))
+        self.assertEqual(buffer.current, b'-')
+
+    def test_skip_until_normalizes_a_position_before_the_start(self):
+        buffer = Buffer(b'endobj42', 0, 3)
+        buffer.prev()
+
+        self.assertTrue(buffer.skip_until(b'endobj'))
+        self.assertEqual(buffer.current, b'4')
+
+    def test_failed_find_does_not_move_the_buffer(self):
+        buffer = Buffer(b'0123456789', 0, 3)
+        self.assertEqual(buffer.read(2), b'01')
+        state = buffer.get_state()
+
+        self.assertEqual(buffer.find(b'missing'), -1)
+        self.assertEqual(buffer.get_state(), state)
+        self.assertFalse(buffer.skip_until(b'missing'))
+        self.assertEqual(buffer.get_state(), state)
+
+    def test_find_rejects_an_empty_token(self):
+        buffer = Buffer(b'012', 0, 2)
+
+        with self.assertRaises(ValueError):
+            buffer.find(b'')
+
+    def test_read_past_eof_preserves_exception_type(self):
+        buffer = Buffer(b'012', 0, 2)
+
+        with self.assertRaises(TypeError):
+            buffer.read(4)
+        self.assertIsNone(buffer.prev())
+        self.assertIsNone(buffer.prev())
+        self.assertEqual(buffer.prev(), b'2')
+
+    def test_read_before_start_preserves_exception_type(self):
+        buffer = Buffer(b'012', 0, 2)
+
+        with self.assertRaises(TypeError):
+            buffer.read_backward(10)
+        self.assertEqual(buffer.position, -2)
+        self.assertIsNone(buffer.next())
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -589,9 +589,8 @@ class RegistryPDFParser(PDFParser):
         """ This method is just an attempt to locate end of the current object, and may get broken by some
             specific example. Makes sense for brute-force objects lookup only
         """
-        token = self.read(6)
-        while token != b"endobj":
-            token = token[1:] + self.read(1)
+        if not self.buffer.skip_until(b"endobj"):
+            self.on_parser_error("endobj expected")
         self.maybe_spaces_or_comments()
 
     def skip_backwards_until(self, s):
