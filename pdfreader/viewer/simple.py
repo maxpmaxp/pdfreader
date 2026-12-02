@@ -6,6 +6,7 @@ from pdfreader.constants import DEFAULT_ENCODING
 
 from ..cache import create_cache, normalize_cache_limits
 from ..codecs.decoder import Decoder, DecoderCache, default_decoder
+from ..exceptions import ExtractionException, PDFException, ResourceException
 from ..filters import asciihex, ascii85
 from ..parsers.content import ContentParser
 from ..types.content import Operator, InlineImage
@@ -17,6 +18,12 @@ from .resources import Resources
 from .pdfviewer import PDFViewer, ContextualViewer
 
 ascii_filters = asciihex.filter_names + ascii85.filter_names
+
+
+class _UnmappedGlyphError(Exception):
+    def __init__(self, error):
+        self.error = error
+
 
 def object_to_string(obj):
     if obj is None:
@@ -59,7 +66,10 @@ def object_to_string(obj):
         log.debug("Binary data. Using default encoding. Possibly arg of unsupported operator: {}".format(repr(bytes)))
         val = obj.decode(DEFAULT_ENCODING, 'replace')
     else:
-        raise ValueError("Unexpected object: {}. Possibly a bug.".format(obj))
+        raise ExtractionException(
+            "Cannot serialize an unsupported page-content object.",
+            recovery_action="inspect the page content stream or use raw PDF objects",
+        )
     return val
 
 
@@ -124,7 +134,7 @@ class TextOperatorsMixin(object):
         """
         return self._decoder_cache.glyph_diagnostics
 
-    def decode_string(self, s, honor_actual_text=True):
+    def decode_string(self, s, honor_actual_text=True, operator=None):
         actual_text = self._active_actual_text() if honor_actual_text else None
         if actual_text is not None:
             if actual_text["consumed"]:
@@ -133,39 +143,74 @@ class TextOperatorsMixin(object):
             return actual_text["value"]
 
         name = self.gss.state.font_name
-        font = self.resources.Font.get(name)
-        if font is None:
-            decoder = default_decoder
-            on_unmapped = None
-        else:
-            decoder = Decoder(font, cache=self._decoder_cache)
-            reference = self.resources.font_reference(name)
-            page_number = self._diagnostic_page_number
-            if page_number is None:
-                page_number = getattr(self, 'current_page_number', None)
-            if self._decoder_cache.handles_unmapped:
-                def on_unmapped(raw_code, cid=None, gid=None):
-                    return self._decoder_cache.resolve_unmapped(
-                        font,
-                        raw_code,
-                        resource_name=name,
-                        page_number=page_number,
-                        reference=reference,
-                        cid=cid,
-                        gid=gid,
-                    )
-            else:
-                on_unmapped = None
+        page_number = self._diagnostic_page_number
+        if page_number is None:
+            page_number = getattr(self, 'current_page_number', None)
 
-        if isinstance(s, HexString):
-            s = decoder.decode_hexstring(s, on_unmapped=on_unmapped)
-        else:
-            s = decoder.decode_string(s, on_unmapped=on_unmapped)
-        return s
+        try:
+            font = self.resources.Font.get(name)
+            if font is None:
+                decoder = default_decoder
+                on_unmapped = None
+            else:
+                decoder = Decoder(font, cache=self._decoder_cache)
+                reference = self.resources.font_reference(name)
+                if self._decoder_cache.handles_unmapped:
+                    def on_unmapped(raw_code, cid=None, gid=None):
+                        try:
+                            return self._decoder_cache.resolve_unmapped(
+                                font,
+                                raw_code,
+                                resource_name=name,
+                                page_number=page_number,
+                                reference=reference,
+                                cid=cid,
+                                gid=gid,
+                            )
+                        except Exception as error:
+                            raise _UnmappedGlyphError(error)
+                else:
+                    on_unmapped = None
+
+            if isinstance(s, HexString):
+                s = decoder.decode_hexstring(s, on_unmapped=on_unmapped)
+            else:
+                s = decoder.decode_string(s, on_unmapped=on_unmapped)
+            return s
+        except _UnmappedGlyphError as error:
+            if isinstance(error.error, PDFException):
+                error.error.add_context(
+                    page=page_number,
+                    operator=operator,
+                    resource=name,
+                )
+            raise error.error
+        except PDFException as error:
+            error.add_context(
+                page=page_number,
+                operator=operator,
+                resource=name,
+            )
+            raise
+        except (AttributeError, KeyError, TypeError, ValueError, UnicodeError) as error:
+            raise ResourceException(
+                "Unable to decode text using the page font resource.",
+                page=page_number,
+                operator=operator,
+                resource=name,
+                recovery_action="check the page font and ToUnicode resources",
+            ) from error
 
     def after_handler(self, obj):
         """ Put object on canvas """
         self.canvas.text_content += object_to_string(obj)
+
+    def _decode_operator_string(self, value, operator):
+        try:
+            return self.decode_string(value)
+        except PDFException as error:
+            error.add_context(operator=operator)
+            raise
 
     def on_inline_image(self, obj):
         self.canvas.inline_images.append(obj)
@@ -191,7 +236,7 @@ class TextOperatorsMixin(object):
         """ Show text string
             Decode it, add on canvas strings and replace operator's argument
         """
-        s = self.decode_string(op.args[0])
+        s = self._decode_operator_string(op.args[0], op.name)
         self.canvas.strings.append(s)
         self.canvas.grouped_strings.append(s)
         op.args = ["({})".format(pdf_escape_string(s))]
@@ -210,7 +255,7 @@ class TextOperatorsMixin(object):
         strings = []
         for i in range(len(arr)):
             if isinstance(arr[i], (HexString, String)):
-                s = self.decode_string(arr[i])
+                s = self._decode_operator_string(arr[i], op.name)
                 self.canvas.strings.append(s)
                 strings.append(s)
                 arr[i] = "({})".format(pdf_escape_string(s))
@@ -234,10 +279,14 @@ class TextOperatorsMixin(object):
         if isinstance(props, dict):
             contents = props.get('Contents')
             if isinstance(contents, bytes):
-                props['Contents'] = self.decode_string(
-                    contents,
-                    honor_actual_text=False,
-                )
+                try:
+                    props['Contents'] = self.decode_string(
+                        contents,
+                        honor_actual_text=False,
+                    )
+                except PDFException as error:
+                    error.add_context(operator=op.name)
+                    raise
 
     on_DP = _decode_prop_contents
 
@@ -249,7 +298,18 @@ class TextOperatorsMixin(object):
         actual_text = props.get("ActualText") if isinstance(props, dict) else None
         if self._decoder_cache.custom_glyph_handling \
                 and isinstance(actual_text, (bytes, HexString)):
-            actual_text = self._decode_actual_text(actual_text)
+            try:
+                actual_text = self._decode_actual_text(actual_text)
+            except (UnicodeError, ValueError) as error:
+                page_number = self._diagnostic_page_number
+                if page_number is None:
+                    page_number = getattr(self, 'current_page_number', None)
+                raise ExtractionException(
+                    "Unable to decode ActualText for page content.",
+                    page=page_number,
+                    operator=op.name,
+                    recovery_action="repair the ActualText value or disable custom glyph handling",
+                ) from error
         else:
             actual_text = None
         self._marked_content_stack.append(

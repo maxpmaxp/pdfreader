@@ -3,6 +3,11 @@ log = logging.getLogger(__name__)
 
 from .registry import Registry
 from .cache import create_cache, mapping_cache_statistics, normalize_cache_limits
+from .exceptions import (
+    InvalidEncryptionObjectError,
+    ParseException,
+    UnsupportedEncryptionError,
+)
 from .parsers import RegistryPDFParser
 from .page_tree import PageTreeIndex
 from .securityhandler import security_handler_factory
@@ -48,14 +53,44 @@ class PDFDocument(object):
         self.header = self.parser.header
         self.trailer = self.parser.trailer
 
-        if self.encrypt and self.encrypt.Filter != "Standard":
-            raise ValueError("Unsupported encryption handler {}".format(self.encrypt.Filter))
+        encryption = self.encrypt
+        if encryption is not None and not isinstance(encryption, Dictionary):
+            raise InvalidEncryptionObjectError(
+                "The PDF encryption dictionary is malformed.",
+                recovery_action="repair the encryption dictionary or use another PDF",
+            )
 
-        if self.encrypt:
-            sec_handler = security_handler_factory(self.trailer.id, self.encrypt, password)
+        encryption_filter = (
+            encryption.get("Filter") if encryption is not None else None
+        )
+        if encryption is not None and encryption_filter != "Standard":
+            raise UnsupportedEncryptionError(
+                "PDF encryption handler {!r} is not supported.".format(
+                    encryption_filter
+                ),
+                filter=str(encryption_filter),
+                recovery_action="open the PDF with the Standard encryption handler",
+            )
+
+        if encryption is not None:
+            sec_handler = security_handler_factory(
+                self.trailer.id, encryption, password
+            )
             self.parser.set_security_handler(sec_handler)
 
-        self.root = self.obj_by_ref(self.trailer.root)
+        try:
+            root_reference = self.trailer.root
+        except (AttributeError, KeyError) as error:
+            raise ParseException(
+                "The PDF trailer does not contain a valid root reference.",
+                recovery_action="repair the trailer or use another PDF",
+            ) from error
+        if not isinstance(root_reference, IndirectReference):
+            raise ParseException(
+                "The PDF trailer does not contain a valid root reference.",
+                recovery_action="repair the trailer or use another PDF",
+            )
+        self.root = self.obj_by_ref(root_reference)
         self._page_tree_index = PageTreeIndex(self)
 
     def __enter__(self):

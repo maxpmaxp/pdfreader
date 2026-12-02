@@ -363,15 +363,17 @@ An incorrect password fails during construction:
   ...     SimplePDFViewer(stream, password="wrong password")
   Traceback (most recent call last):
   ...
-  ValueError: Incorrect password
+  pdfreader.exceptions.InvalidPasswordError: The PDF password is incorrect or access is not permitted.
 
 Output is decrypted PDF content exposed through the same object and canvas
 APIs; it is not a new unencrypted PDF. The current implementation supports the
-PDF ``Standard`` security handler and raises ``ValueError`` for an incorrect
-password or unsupported encryption handler. Do not log passwords or treat a
-successful construction as authorization for content outside the application's
-scope. See :doc:`../tutorial` for the supported encrypted fixture and empty
-password behavior.
+PDF ``Standard`` security handler and raises
+``InvalidPasswordError`` for an incorrect password or
+``UnsupportedEncryptionError`` for an unsupported encryption handler. Both
+remain ``ValueError`` subclasses for compatibility. Do not log passwords or
+treat a successful construction as authorization for content outside the
+application's scope. See :doc:`../tutorial` for the supported encrypted
+fixture and empty password behavior.
 
 
 Troubleshoot malformed or scanned PDFs
@@ -380,15 +382,14 @@ Troubleshoot malformed or scanned PDFs
 Separate structure failures from page-content failures. First construct a
 ``PDFDocument`` and inspect its header or page tree; then navigate and
 interpret one page at a time. Catch
-:class:`~pdfreader.exceptions.ParserException` and
-:class:`~pdfreader.exceptions.EOFException` for structural failures, with
-``TypeError`` and ``ValueError`` for additional short-read, password, or
-unsupported-input cases:
+:class:`~pdfreader.exceptions.PDFException` for failures caused by PDF input,
+and retain the built-in compatibility catches for older parser paths or
+application-level input validation:
 
 .. code-block:: python
 
   from pdfreader import PDFDocument, SimplePDFViewer
-  from pdfreader.exceptions import EOFException, ParserException
+  from pdfreader.exceptions import PDFException
 
   try:
       with open("suspect.pdf", "rb") as stream:
@@ -399,7 +400,7 @@ unsupported-input cases:
           viewer.navigate(1)
           viewer.render()
           print(viewer.canvas.strings)
-  except (KeyError, ParserException, EOFException, TypeError, ValueError) as error:
+  except (PDFException, KeyError, TypeError, ValueError) as error:
       print("Could not read PDF: {}".format(error))
 
 Best-effort object lookup is not repair, validation, sanitization, or a

@@ -17,26 +17,33 @@ valid.
 Capture parser failures
 -----------------------
 
-The parser reports structural failures with
-:class:`~pdfreader.exceptions.ParserException`. End-of-file conditions can
-also raise :class:`~pdfreader.exceptions.EOFException`. A short read at the
-buffer boundary can surface as ``TypeError``; ``ValueError`` is used for some
-unsupported encryption or password failures:
+The parser reports structural failures through the broad
+:class:`~pdfreader.exceptions.PDFException` boundary. Structural failures
+continue to use :class:`~pdfreader.exceptions.ParserException` or
+:class:`~pdfreader.exceptions.EOFException` as focused compatibility types;
+both are covered by :class:`~pdfreader.exceptions.ParseException`. Filter, encryption,
+resource, navigation, and extraction failures have their own focused bases.
+For an application-wide boundary, catch ``PDFException``:
 
 .. code-block:: python
 
   from pdfreader import PDFDocument
-  from pdfreader.exceptions import EOFException, ParserException
+  from pdfreader.exceptions import PDFException
 
   try:
       with open("suspect.pdf", "rb") as stream:
           document = PDFDocument(stream)
           print(document.header.version)
           print(document.page_tree_statistics)
-  except (KeyError, ParserException, EOFException, TypeError, ValueError) as error:
+  except PDFException as error:
       print("Could not read PDF: {}".format(error))
 
-The exception message is useful evidence, but it is not a repair diagnosis.
+Inspect ``error.context`` for safe fields such as ``page``, ``object_ref``,
+``operator``, ``filter``, ``resource``, and ``recovery_action``. The exception
+message is useful evidence, but it is not a repair diagnosis. It does not
+include file paths, passwords, process state, or raw stream bytes. Some
+programming and configuration errors remain ordinary ``TypeError``,
+``ValueError``, or ``KeyError`` exceptions.
 Keep the input file and the operation that failed when reporting a
 reproducible problem.
 

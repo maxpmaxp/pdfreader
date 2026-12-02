@@ -2,10 +2,12 @@ from typing import Any, BinaryIO, Dict, Optional
 
 from ..cache import CacheLimits
 from ..document import PDFDocument
+from ..exceptions import NavigationException
 from .canvas import SimpleCanvas
 
 
-class PageDoesNotExist(ValueError): ...
+class PageDoesNotExist(NavigationException, ValueError):
+    def __init__(self, page: Optional[int] = ...) -> None: ...
 
 
 class CanvasIterator:

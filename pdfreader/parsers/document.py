@@ -373,7 +373,11 @@ class PDFParser(BasicTypesParser):
             if offset < 0 or gen < 0 or flag not in ('n', 'f'):
                 raise ValueError()
         except (UnicodeDecodeError, ValueError):
-            raise ParserException("Wrong xref entry: {}".format(data))
+            # Do not echo malformed PDF bytes into a public exception.
+            raise ParserException(
+                "Wrong xref entry",
+                recovery_action="repair or replace the malformed PDF",
+            ) from None
         return offset, gen, flag
 
     def seek_eof(self):

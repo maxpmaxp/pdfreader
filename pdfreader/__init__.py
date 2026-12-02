@@ -4,6 +4,13 @@ from .codecs import (
 )
 from .cache import CacheLimits
 from .document import PDFDocument
+from .exceptions import (
+    EncryptionException, ExtractionException, FilterException,
+    InvalidEncryptionObjectError, InvalidFilterError, InvalidPasswordError,
+    NavigationException,
+    ParseException, ParserException, PDFException, ResourceException,
+    EOFException, UnsupportedEncryptionError, UnsupportedFilterError,
+)
 from .viewer import SimplePDFViewer, PageDoesNotExist
 
 register_pdf_encodings()

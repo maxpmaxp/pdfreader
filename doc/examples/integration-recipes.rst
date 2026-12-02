@@ -41,7 +41,7 @@ boundary as well.
 
    from fastapi import FastAPI, File, HTTPException, UploadFile
    from pdfreader import SimplePDFViewer
-   from pdfreader.exceptions import EOFException, ParserException
+   from pdfreader.exceptions import PDFException
    from starlette.concurrency import run_in_threadpool
 
    app = FastAPI()
@@ -72,7 +72,7 @@ boundary as well.
        try:
            await file.seek(0)
            text = await run_in_threadpool(_extract_first_page, file.file)
-       except (EOFException, ParserException, IndexError, TypeError, ValueError) as exc:
+       except (PDFException, IndexError, TypeError, ValueError) as exc:
            raise HTTPException(
                status_code=422, detail="Invalid or unsupported PDF"
            ) from exc
@@ -108,7 +108,7 @@ application-level input and output limits are still useful.
    from pathlib import Path
 
    from pdfreader import CacheLimits, SimplePDFViewer
-   from pdfreader.exceptions import EOFException, ParserException
+   from pdfreader.exceptions import PDFException
 
 
    def text_from_canvas(canvas):
@@ -138,7 +138,7 @@ application-level input and output limits are still useful.
    for pdf_path in sorted(input_dir.glob("*.pdf")):
        try:
            text = extract_text(pdf_path)
-       except (EOFException, ParserException, IndexError, TypeError, ValueError) as exc:
+       except (PDFException, IndexError, TypeError, ValueError) as exc:
            # Keep the batch moving, but make the failed input visible.
            print("Skipping {}: {}".format(pdf_path, exc))
            continue
@@ -185,13 +185,12 @@ output and checkpoint files.
    from pathlib import Path
 
    from pdfreader import CacheLimits, SimplePDFViewer
-   from pdfreader.exceptions import EOFException, ParserException
+   from pdfreader.exceptions import PDFException
 
 
    PDF_ERRORS = (
        KeyError,
-       ParserException,
-       EOFException,
+       PDFException,
        IndexError,
        TypeError,
        ValueError,
@@ -569,13 +568,12 @@ document identifier.
    from pathlib import Path
 
    from pdfreader import CacheLimits, SimplePDFViewer
-   from pdfreader.exceptions import EOFException, ParserException
+   from pdfreader.exceptions import PDFException
 
 
    PDF_ERRORS = (
        KeyError,
-       ParserException,
-       EOFException,
+       PDFException,
        IndexError,
        TypeError,
        ValueError,
@@ -655,9 +653,10 @@ Integration contracts and current API boundary
 ``pdfreader`` requires a seekable binary stream and keeps the document or
 viewer usable only while that stream remains open. Close streams created by the
 application, and do not close framework-owned streams such as FastAPI's
-``UploadFile.file``. Structural failures commonly surface as
-:class:`~pdfreader.exceptions.ParserException` or
-:class:`~pdfreader.exceptions.EOFException`; page lookup and unsupported input
+``UploadFile.file``. Failures caused by PDF input commonly surface as
+:class:`~pdfreader.exceptions.PDFException`; its focused parser subclasses
+include :class:`~pdfreader.exceptions.ParserException` and
+:class:`~pdfreader.exceptions.EOFException`. Page lookup and unsupported input
 can also surface as ``IndexError``, ``TypeError``, or ``ValueError``. Preserve
 the exception type and input identifier in diagnostics instead of treating a
 successful object lookup as proof that every page is valid.

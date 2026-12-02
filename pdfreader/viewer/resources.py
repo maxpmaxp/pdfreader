@@ -4,6 +4,7 @@ log = logging.getLogger(__name__)
 from ..types.native import Dictionary, Array, IndirectReference, Name
 from ..types.objects import DictBasedObject
 from ..types.objects import Page
+from ..exceptions import ResourceException
 
 
 class Resources(object):
@@ -47,7 +48,15 @@ class Resources(object):
         font_references = {}
         while resources_stack:
             res = resources_stack.pop()
-            for entry, dict_or_array in res.items():
+            try:
+                entries = res.items()
+            except AttributeError as error:
+                raise ResourceException(
+                    "Page resources must be a dictionary.",
+                    resource="dictionary",
+                    recovery_action="repair the page resource dictionary or use another PDF",
+                ) from error
+            for entry, dict_or_array in entries:
                 if not dict_or_array:
                     continue
 
@@ -65,14 +74,29 @@ class Resources(object):
                 elif isinstance(dict_or_array, Array):
                     if entry not in kwargs:
                         kwargs[entry] = set()
-                    for pname in dict_or_array:
-                        if isinstance(pname, Name):
-                            kwargs[entry].add(pname)
-                        else:
-                            kwargs[entry].update(pname)
+                    try:
+                        for pname in dict_or_array:
+                            if isinstance(pname, Name):
+                                kwargs[entry].add(pname)
+                            else:
+                                kwargs[entry].update(pname)
+                    except (AttributeError, TypeError, ValueError) as error:
+                        raise ResourceException(
+                            "PDF resource {!r} has invalid array values.".format(entry),
+                            resource=str(entry),
+                            recovery_action="repair the page resource dictionary or use another PDF",
+                        ) from error
                 else:
-                    log.debug("Skipping unexpected resources entry type: {} -> {}"
-                              .format(entry, type(dict_or_array)))
+                    if entry not in cls._fields:
+                        # Ignore unknown extension entries for compatibility
+                        # with resource dictionaries that contain keys
+                        # pdfreader does not interpret.
+                        continue
+                    raise ResourceException(
+                        "PDF resource {!r} has an unsupported value.".format(entry),
+                        resource=str(entry),
+                        recovery_action="repair the page resource dictionary or use another PDF",
+                    )
 
         kwargs['_font_references'] = font_references
         return Resources(**kwargs)

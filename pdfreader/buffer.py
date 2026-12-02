@@ -129,18 +129,27 @@ class Buffer(object):
         offset = self.last_block_offset + self.index
         data = self._read_chunk(offset, self.block_size)
         if not data:
-            raise EOFException()
+            raise EOFException(
+                "Unexpected end of PDF input.",
+                recovery_action="check that the PDF is complete and seekable",
+            )
         self._set_window(offset, data)
 
     def _read_backward(self):
         end = self.last_block_offset + self.index + 1
         if end <= 0:
-            raise EOFException()
+            raise EOFException(
+                "Unexpected beginning of PDF input.",
+                recovery_action="check that the PDF stream starts at offset zero",
+            )
         size = min(end, self.block_size)
         offset = end - size
         data = self._read_chunk(offset, size)
         if not data:
-            raise EOFException()
+            raise EOFException(
+                "Unexpected end of PDF input.",
+                recovery_action="check that the PDF is complete and seekable",
+            )
         self._set_window(offset, data, len(data) - 1)
 
     def _read_head(self, offset):

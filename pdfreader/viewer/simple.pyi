@@ -19,7 +19,12 @@ class TextOperatorsMixin:
     @property
     def glyph_diagnostics(self) -> GlyphDiagnostics: ...
 
-    def decode_string(self, s: Any, honor_actual_text: bool = ...) -> str: ...
+    def decode_string(
+        self,
+        s: Any,
+        honor_actual_text: bool = ...,
+        operator: Optional[str] = ...,
+    ) -> str: ...
 
 
 GlyphResolver = Callable[[GlyphInfo], Optional[str]]

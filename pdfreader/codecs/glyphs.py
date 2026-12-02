@@ -3,6 +3,7 @@
 from collections import namedtuple, OrderedDict
 from hashlib import sha256
 
+from ..exceptions import ExtractionException
 from ..types.native import IndirectReference, Stream
 
 
@@ -122,20 +123,24 @@ class GlyphDiagnostic(_GlyphDiagnostic):
         ).format(self.font_key, self.code_hex, self.count)
 
 
-class UnknownGlyphError(UnicodeError):
+class UnknownGlyphError(ExtractionException, UnicodeError):
     """Raised when the ``raise`` unknown-glyph policy encounters a code.
 
     The structured :attr:`glyph` record identifies the font and preserves the
     original source bytes without guessing a Unicode value.
     """
 
-    def __init__(self, glyph):
+    def __init__(self, glyph, operator=None):
         self.glyph = glyph
         super(UnknownGlyphError, self).__init__(
             "Unresolved glyph {} in font {}".format(
                 glyph.code_hex,
                 glyph.font_key,
-            )
+            ),
+            page=glyph.page_number,
+            operator=operator,
+            resource=glyph.resource_name,
+            recovery_action="provide a glyph resolver or choose a replacement policy",
         )
 
 
