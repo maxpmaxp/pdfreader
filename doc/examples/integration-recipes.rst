@@ -47,10 +47,17 @@ boundary as well.
    app = FastAPI()
 
 
+   def _text_from_canvas(canvas):
+       fragments = list(canvas.strings)
+       for form_canvas in canvas.forms.values():
+           fragments.extend(_text_from_canvas(form_canvas))
+       return "".join(fragments)
+
+
    def _extract_first_page(stream):
        viewer = SimplePDFViewer(stream)
        viewer.render()
-       return "".join(viewer.canvas.strings).strip()
+       return _text_from_canvas(viewer.canvas).strip()
 
 
    @app.post("/extract-first-page")
@@ -96,13 +103,20 @@ application-level input and output limits are still useful.
    from pdfreader.exceptions import EOFException, ParserException
 
 
+   def text_from_canvas(canvas):
+       fragments = list(canvas.strings)
+       for form_canvas in canvas.forms.values():
+           fragments.extend(text_from_canvas(form_canvas))
+       return "".join(fragments)
+
+
    def extract_text(path):
        limits = CacheLimits(pages=1, canvases=1)
        with path.open("rb") as stream:
            viewer = SimplePDFViewer(stream, cache_limits=limits)
            page_text = []
            for canvas in viewer:
-               text = "".join(canvas.strings).strip()
+               text = text_from_canvas(canvas).strip()
                if text:
                    page_text.append(text)
            return "\n".join(page_text)
@@ -144,11 +158,18 @@ chunks to a seekable temporary file when the payload may be large:
    from pdfreader import SimplePDFViewer
 
 
+   def text_from_canvas(canvas):
+       fragments = list(canvas.strings)
+       for form_canvas in canvas.forms.values():
+           fragments.extend(text_from_canvas(form_canvas))
+       return "".join(fragments)
+
+
    def text_from_stream(stream):
        viewer = SimplePDFViewer(stream)
        page_text = []
        for canvas in viewer:
-           text = "".join(canvas.strings).strip()
+           text = text_from_canvas(canvas).strip()
            if text:
                page_text.append(text)
        return "\n".join(page_text)
@@ -205,6 +226,7 @@ image conversion and OCR respectively.
    import pytesseract
    from PIL import Image as PillowImage
    from pdfreader import SimplePDFViewer
+   from pdfreader.filters import apply_filter
 
 
    def iter_images(canvas):
@@ -217,11 +239,35 @@ image conversion and OCR respectively.
                yield image
 
 
+   def text_from_canvas(canvas):
+       fragments = list(canvas.strings)
+       for form_canvas in canvas.forms.values():
+           fragments.extend(text_from_canvas(form_canvas))
+       return "".join(fragments)
+
+
    def to_pillow(image):
        # Inline JPEG/JPX images expose their encoded bytes as ``data`` rather
        # than the stream attribute used by PDF image XObjects.
-       if not hasattr(image, "stream") and image.Filter in ("DCTDecode", "JPXDecode"):
-           return PillowImage.open(BytesIO(image.data))
+       if hasattr(image, "stream"):
+           return image.to_Pillow()
+       filters = image.Filter
+       if not isinstance(filters, (list, tuple)):
+           filters = [filters] if filters else []
+       data = image.data
+       params = image.DecodeParms
+       for index, filter_name in enumerate(filters):
+           if filter_name in ("DCTDecode", "JPXDecode"):
+               if index != len(filters) - 1:
+                   raise ValueError("JPEG filter must be last")
+               pil_image = PillowImage.open(BytesIO(data))
+               pil_image.load()
+               return pil_image
+           if isinstance(params, (list, tuple)):
+               filter_params = params[index] if index < len(params) else None
+           else:
+               filter_params = params
+           data = apply_filter(filter_name, data, filter_params)
        return image.to_Pillow()
 
 
@@ -247,7 +293,7 @@ image conversion and OCR respectively.
        with Path(path).open("rb") as stream:
            viewer = SimplePDFViewer(stream)
            for page_number, canvas in enumerate(viewer, 1):
-               text = "".join(canvas.strings).strip()
+               text = text_from_canvas(canvas).strip()
                if not text:
                    text = ocr_canvas(canvas)
                yield page_number, text

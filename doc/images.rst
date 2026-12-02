@@ -30,7 +30,34 @@ XObjects are in the canvas ``images`` dictionary and inline images are in the
 
 .. code-block:: python
 
+  from io import BytesIO
+
+  from PIL import Image as PillowImage
   from pdfreader import SimplePDFViewer
+  from pdfreader.filters import apply_filter
+
+
+  def to_pillow(image):
+      if hasattr(image, "stream"):
+          return image.to_Pillow()
+      filters = image.Filter
+      if not isinstance(filters, (list, tuple)):
+          filters = [filters] if filters else []
+      data = image.data
+      params = image.DecodeParms
+      for index, filter_name in enumerate(filters):
+          if filter_name in ("DCTDecode", "JPXDecode"):
+              if index != len(filters) - 1:
+                  raise ValueError("JPEG filter must be last")
+              pil_image = PillowImage.open(BytesIO(data))
+              pil_image.load()
+              return pil_image
+          if isinstance(params, (list, tuple)):
+              filter_params = params[index] if index < len(params) else None
+          else:
+              filter_params = params
+          data = apply_filter(filter_name, data, filter_params)
+      return image.to_Pillow()
 
   with open("document.pdf", "rb") as stream:
       viewer = SimplePDFViewer(stream)
@@ -38,10 +65,10 @@ XObjects are in the canvas ``images`` dictionary and inline images are in the
       viewer.render()
 
       for name, image in viewer.canvas.images.items():
-          image.to_Pillow().save("xobject-{}.png".format(name))
+          to_pillow(image).save("xobject-{}.png".format(name))
 
       for number, image in enumerate(viewer.canvas.inline_images):
-          image.to_Pillow().save("inline-{}.png".format(number))
+          to_pillow(image).save("inline-{}.png".format(number))
 
 ``images`` is keyed by the resource name used by the page. A form XObject is
 rendered into a nested :class:`~pdfreader.viewer.SimpleCanvas`; images used by

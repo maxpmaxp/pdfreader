@@ -12,7 +12,8 @@ Read PDF metadata with pdfreader
 Info dictionary. It returns a dictionary or ``None`` when the file has no Info
 entry. Values stored as PDF byte strings are decoded when possible, and
 ``CreationDate`` and ``ModDate`` are converted to
-:class:`datetime.datetime` values when their PDF date format is valid.
+:class:`datetime.datetime` values when they match the parser's full PDF date
+format. Shortened or otherwise unrecognized date strings remain strings.
 
 Read the Info dictionary
 ------------------------
