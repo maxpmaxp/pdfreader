@@ -36,7 +36,7 @@ Ask pip to install the newest available release::
 
 To reproduce an environment, pin the version required by your application::
 
-  python -m pip install "pdfreader==0.1.16"
+  python -m pip install "pdfreader==0.2.0"
 
 Install from source
 -------------------

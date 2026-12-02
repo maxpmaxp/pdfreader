@@ -74,9 +74,8 @@ with shared quality gates for compatibility, tests, and releases.
 
 ## Lane B: performance
 
-The measured implementation sequence, acceptance criteria, large-document
-corpus, and release gates for 0.1.17 are tracked in
-[`PERFORMANCE_PLAN_0.1.17.md`](PERFORMANCE_PLAN_0.1.17.md).
+The measured performance work delivered in 0.2.0 covered decoder and CMap
+reuse, parser buffering, page navigation, memory controls, and object lookup.
 
 1. **Decoder and CMap reuse**
    - Avoid parsing the same font CMap more than once per document.
@@ -108,6 +107,6 @@ Using the repository's bundled fixtures on one pinned benchmark environment:
 - **0.1.16:** test and packaging foundation, parser and decoder correctness
   fixes, CCITT Group 3 support, and backward-compatible annotations and grouped
   text APIs, plus documented and tested PDF 2.0 header recognition.
-- **0.1.17:** decoder and parser performance improvements.
-- **0.2.0:** signatures, documented PDF 2.0 capabilities, and broader API
-  evolution that requires a minor release.
+- **0.2.0:** decoder and parser performance improvements, bounded caches,
+  structured glyph diagnostics, custom glyph resolution policies, correctness
+  fixes, and the documented PDF 2.0 compatibility boundary.

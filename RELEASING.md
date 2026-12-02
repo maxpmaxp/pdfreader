@@ -25,7 +25,7 @@ or chat.
 1. Merge the release pull request after all required checks and reviews pass.
 2. Open <https://github.com/maxpmaxp/pdfreader/releases> and select
    **Draft a new release**.
-3. Choose **Create new tag**, enter the exact package version such as `0.1.16`,
+3. Choose **Create new tag**, enter the exact package version such as `0.2.0`,
    and target the current `master` branch.
 4. Use the same version as the release title, review the generated notes, and
    leave **Set as a pre-release** cleared for a production release.
