@@ -2,6 +2,40 @@ from ..pillow import PILImageMixin
 from .native import IndirectObject, IndirectReference, Stream, Dictionary, Array
 
 
+def _retain_resolved_children(doc, source=None, resolved=None):
+    if getattr(doc, '_cache_resolved_children', True):
+        limits = getattr(doc, 'cache_limits', None)
+        return limits is None or limits.pages is None \
+            or not isinstance(resolved, Page)
+    limits = getattr(doc, 'cache_limits', None)
+    return limits is not None and limits.pages is not None \
+        and isinstance(resolved, PageTreeNode) \
+        and not isinstance(source, IndirectReference)
+
+
+def clear_resolved_object_caches(obj, visited=None):
+    """Clear wrapper-local resolved children without resolving new values."""
+    if visited is None:
+        visited = set()
+    identity = id(obj)
+    if identity in visited:
+        return
+    visited.add(identity)
+
+    if isinstance(obj, (StreamBasedObject, DictBasedObject)):
+        cached = list(obj._cache.values())
+        obj._cache.clear()
+        for child in cached:
+            clear_resolved_object_caches(child, visited)
+    elif isinstance(obj, ArrayBasedObject):
+        for index in range(len(obj)):
+            child = super(ArrayBasedObject, obj).__getitem__(index)
+            clear_resolved_object_caches(child, visited)
+            source = getattr(child, '_array_source_reference', None)
+            if source is not None:
+                super(ArrayBasedObject, obj).__setitem__(index, source)
+
+
 class StartXRef(object):
     """ startxref
         123
@@ -52,10 +86,11 @@ class StreamBasedObject(Stream):
     def __getattr__(self, item):
         if item in self._cache:
             return self._cache[item]
-        obj = super(StreamBasedObject, self).__getattr__(item)
-        obj = self.doc.build(obj, lazy=True)
-        self._cache[item] = obj
-        return self._cache[item]
+        source = super(StreamBasedObject, self).__getattr__(item)
+        obj = self.doc.build(source, lazy=True)
+        if _retain_resolved_children(self.doc, source, obj):
+            self._cache[item] = obj
+        return obj
 
 
 class ArrayBasedObject(Array):
@@ -78,8 +113,13 @@ class ArrayBasedObject(Array):
     def _item(self, index):
         obj = super(ArrayBasedObject, self).__getitem__(index)
         if self._needs_build(obj):
+            source = obj
             obj = self.doc.build(obj, lazy=True)
-            super(ArrayBasedObject, self).__setitem__(index, obj)
+            if _retain_resolved_children(self.doc, source, obj):
+                if isinstance(source, IndirectReference) \
+                        and hasattr(obj, 'doc'):
+                    obj._array_source_reference = source
+                super(ArrayBasedObject, self).__setitem__(index, obj)
         return obj
 
     def __getitem__(self, item):
@@ -209,10 +249,11 @@ class DictBasedObject(Dictionary):
     def __getitem__(self, item):
         if item in self._cache:
             return self._cache[item]
-        obj = super(DictBasedObject, self).__getitem__(item)
-        obj = self.doc.build(obj, lazy=True)
-        self._cache[item] = obj
-        return self._cache[item]
+        source = super(DictBasedObject, self).__getitem__(item)
+        obj = self.doc.build(source, lazy=True)
+        if _retain_resolved_children(self.doc, source, obj):
+            self._cache[item] = obj
+        return obj
 
     def __setitem__(self, item, value):
         self._cache.pop(item, None)

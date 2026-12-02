@@ -143,6 +143,26 @@ class DecoderCacheTests(unittest.TestCase):
         self.assertEqual(diagnostic.count, 2)
         self.assertEqual(len(cache.glyph_diagnostics), 1)
 
+    def test_bounded_decoder_and_cmap_caches_evict_independently(self):
+        first_stream = Mock()
+        first_stream.filtered = b'first'
+        second_stream = Mock()
+        second_stream.filtered = b'second'
+        cache = decoder.DecoderCache(decoder_limit=1, cmap_limit=1)
+
+        with patch.object(decoder, 'CMapParser') as parser_class:
+            parser_class.return_value.cmap.side_effect = [Mock(), Mock(), Mock()]
+            first = cache.get_decoder(dict(ToUnicode=first_stream))
+            cache.get_decoder(dict(ToUnicode=second_stream))
+            reloaded = cache.get_decoder(dict(ToUnicode=first_stream))
+
+        self.assertIsNot(first, reloaded)
+        self.assertEqual(3, parser_class.call_count)
+        self.assertEqual(1, len(cache.decoders))
+        self.assertEqual(1, len(cache.cmaps))
+        self.assertEqual(2, cache.statistics['decoders']['evictions'])
+        self.assertEqual(2, cache.statistics['cmaps']['evictions'])
+
 
 if __name__ == '__main__':
     unittest.main()

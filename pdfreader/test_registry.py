@@ -1,3 +1,5 @@
+import gc
+import weakref
 import zlib
 import unittest
 from unittest import mock
@@ -7,7 +9,7 @@ from .registry import Registry
 from .types import IndirectObject, Name, Stream
 
 
-def compressed_object_stream():
+def compressed_object_stream(numbers=(10, 11, 12)):
     bodies = [
         b"<< /Value (first) >>",
         b"[1 2 3]",
@@ -20,7 +22,7 @@ def compressed_object_stream():
         body.extend(item + b" ")
     header = b" ".join(
         str(number).encode("ascii") + b" " + str(offset).encode("ascii")
-        for number, offset in zip((10, 11, 12), offsets)
+        for number, offset in zip(numbers, offsets)
     ) + b" "
     payload = header + bytes(body)
     encoded = zlib.compress(payload)
@@ -131,6 +133,70 @@ class RegistryObjectStreamTests(unittest.TestCase):
         self.registry.register_object_stream(self.stream)
 
         self.assertEqual(b"first", self.registry.get(10, 0)["Value"])
+
+    def test_bounded_registry_reloads_evicted_compressed_objects(self):
+        registry = Registry(cache_size=2)
+        registry.register(IndirectObject(5, 0, self.stream))
+
+        first = registry.get(10, 0)
+        second = registry.get(11, 0)
+        last = registry.get(12, 0)
+        reloaded = registry.get(10, 0)
+
+        self.assertEqual(b"first", first["Value"])
+        self.assertEqual([1, 2, 3], second)
+        self.assertEqual(b"last", last["Value"])
+        self.assertEqual(b"first", reloaded["Value"])
+        self.assertLessEqual(len(registry.known_indirect_objects), 2)
+        self.assertEqual(4, registry.object_stream_stats["parsed"])
+        self.assertGreaterEqual(registry.cache_statistics["evictions"], 3)
+
+    def test_clear_cache_preserves_offsets_and_compressed_index(self):
+        self.registry.register(
+            IndirectObject(5, 0, self.stream), b_offset=20, e_offset=40
+        )
+        self.registry.get(10, 0)
+
+        self.registry.clear_cache()
+
+        self.assertEqual({}, self.registry.known_indirect_objects)
+        self.assertEqual((20, 40), self.registry.indirect_object_offsets[5, 0])
+        self.assertEqual(3, self.registry.object_stream_stats["indexed"])
+        self.assertEqual(b"first", self.registry.get(10, 0)["Value"])
+
+    def test_bounded_registry_reloads_without_retaining_stream_wrappers(self):
+        registry = Registry(cache_size=1)
+        first_stream = compressed_object_stream()
+        second_stream = compressed_object_stream((20, 21, 22))
+        first_ref = weakref.ref(first_stream)
+        second_ref = weakref.ref(second_stream)
+        registry.register(IndirectObject(5, 0, first_stream))
+        registry.register(IndirectObject(6, 0, second_stream))
+        registry.register(IndirectObject(7, 0, 123))
+
+        def loader(number, generation):
+            self.assertEqual(0, generation)
+            stream = compressed_object_stream(
+                (10, 11, 12) if number == 5 else (20, 21, 22)
+            )
+            registry.register(IndirectObject(number, generation, stream))
+            return stream
+
+        registry.set_object_loader(loader)
+        del first_stream
+        del second_stream
+        gc.collect()
+
+        self.assertIsNone(first_ref())
+        self.assertIsNone(second_ref())
+        self.assertEqual(b"first", registry.get(10, 0)["Value"])
+        self.assertEqual(b"first", registry.get(20, 0)["Value"])
+        self.assertLessEqual(len(registry.known_indirect_objects), 1)
+        self.assertEqual(6, len(registry._compressed_objects))
+        self.assertTrue(all(
+            source._stream is None
+            for source in registry._object_streams.values()
+        ))
 
 
 if __name__ == "__main__":

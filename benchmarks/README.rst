@@ -54,6 +54,10 @@ not exercise:
     Resolves all 256 objects from the same stream to catch repeated decoding
     or other full-traversal regressions.
 
+``resolve_bounded_object_stream``
+    Resolves the same 256 objects while retaining at most 8 resolved wrappers
+    and 16 registry values. Its semantic digest must match the unlimited case.
+
 The generator source is committed, but the resulting PDFs are not. Fixture
 lengths and SHA-256 hashes are checked so accidental generator changes fail
 before measurements are accepted.
@@ -66,6 +70,8 @@ entry counts, registry and resolved-object counts, viewer page, canvas, and
 decoder cache sizes, and page-tree discovery counters when those structures
 exist. Object-stream measurements include indexed, parsed, cached, and
 decoded-payload eviction counts.
+The bounded-object case also reports cache limits and eviction counters so a
+regression that retains the whole scan is visible in benchmark artifacts.
 
 The benchmark workflow also pins the Python container image. The requirements
 file is a benchmark-environment lock for the project's existing runtime

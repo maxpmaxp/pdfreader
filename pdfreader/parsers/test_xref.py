@@ -301,6 +301,29 @@ class XRefObjectLookupTest(unittest.TestCase):
 
         self.assertEqual(parser.locate_object(8, 0), 789)
 
+    def test_evicted_brute_force_object_reloads_from_recorded_offset(self):
+        parser = self.parser_for(None)
+        parser.registry = Registry(cache_size=1)
+        parser.registry.register(
+            IndirectObject(8, 0, 123), b_offset=42, e_offset=55
+        )
+        parser.registry.register(IndirectObject(9, 0, 456))
+        parser.brute_force_lookup_stack = []
+        parser.next_brute_force_object = lambda: self.fail(
+            'unexpected brute-force lookup'
+        )
+        states = []
+        parser.get_state = lambda: 'saved-state'
+        parser.set_state = states.append
+        offsets = []
+        parser.reset = offsets.append
+        parser.indirect_object = lambda: parser.registry.register(
+            IndirectObject(8, 0, 123), b_offset=42, e_offset=55
+        )
+
+        self.assertEqual(123, parser.locate_object(8, 0))
+        self.assertEqual([42], offsets)
+        self.assertEqual(['saved-state'], states)
 
 if __name__ == '__main__':
     unittest.main()

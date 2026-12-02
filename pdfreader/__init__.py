@@ -1,6 +1,7 @@
 from .codecs import (
     GlyphDiagnostic, GlyphDiagnostics, GlyphInfo, register_pdf_encodings,
 )
+from .cache import CacheLimits
 from .document import PDFDocument
 from .viewer import SimplePDFViewer, PageDoesNotExist
 

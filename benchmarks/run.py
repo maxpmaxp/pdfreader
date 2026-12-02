@@ -49,6 +49,11 @@ CASES = (
         "generated-object-stream.pdf",
         "object_stream_all",
     ),
+    Case(
+        "resolve_bounded_object_stream",
+        "generated-object-stream.pdf",
+        "object_stream_all_bounded",
+    ),
 )
 CASES_BY_NAME = dict((case.name, case) for case in CASES)
 EXTERNAL_CASES = (
@@ -202,7 +207,7 @@ def _facts(case, result, summary):
             "selected_ordinals": summary["selected_ordinals"],
         }
 
-    if case.operation == "object_stream_all":
+    if case.operation in ("object_stream_all", "object_stream_all_bounded"):
         return {
             "first_ordinal": summary["selected_ordinals"][0],
             "last_ordinal": summary["selected_ordinals"][-1],
@@ -267,10 +272,20 @@ def _document_statistics(owner):
             registry, "object_stream_stats", {}
         ).items()
     ))
+    cache_statistics = getattr(document, "cache_statistics", {})
+    for name in ("resolved_objects", "registry_objects"):
+        values = cache_statistics.get(name, {})
+        for metric in ("max_size", "hits", "misses", "evictions"):
+            statistics_result["{}_cache_{}".format(name, metric)] = \
+                values.get(metric)
     if hasattr(owner, "_pages"):
         statistics_result["cached_pages"] = len(owner._pages)
+        for metric, value in owner.cache_statistics["pages"].items():
+            statistics_result["page_cache_{}".format(metric)] = value
     if hasattr(owner, "_canvas_cache"):
         statistics_result["cached_canvases"] = len(owner._canvas_cache)
+        for metric, value in owner.cache_statistics["canvases"].items():
+            statistics_result["canvas_cache_{}".format(metric)] = value
     if hasattr(owner, "_decoders"):
         statistics_result["cached_decoders"] = len(owner._decoders)
     if hasattr(document, "page_tree_statistics"):
@@ -371,6 +386,39 @@ def _object_stream_case(source, resolve_all=False):
     return document, generated, summary, elapsed
 
 
+def _bounded_object_stream_case(source):
+    from pdfreader import CacheLimits, PDFDocument
+    from pdfreader.types import IndirectReference
+
+    document = PDFDocument(
+        source,
+        cache_limits=CacheLimits(
+            resolved_objects=8,
+            registry_objects=16,
+        ),
+    )
+    numbers = sorted(
+        entry.number
+        for entry in document.parser.xref_index.values()
+        if entry.is_compressed
+    )
+    selected = []
+    selected_ordinals = []
+    started = time.perf_counter()
+    object_stream = document.root.ObjectStream
+    for number in numbers:
+        item = document.build(IndirectReference(number, 0), lazy=True)
+        selected.append(_canonical(dict(item)))
+        selected_ordinals.append(int(item.Ordinal))
+    elapsed = time.perf_counter() - started
+    summary = {
+        "object_stream_objects": int(object_stream.N),
+        "selected": selected,
+        "selected_ordinals": selected_ordinals,
+    }
+    return document, selected_ordinals, summary, elapsed
+
+
 def _random_navigation_case(source, random_count):
     from pdfreader import SimplePDFViewer
 
@@ -435,6 +483,8 @@ def _execute_case(case, source, selected_pages, random_count):
         return _object_stream_case(source, resolve_all=True)
     if case.operation == "navigation":
         return _navigation_case(source)
+    if case.operation == "object_stream_all_bounded":
+        return _bounded_object_stream_case(source)
     if case.operation == "random_navigation":
         return _random_navigation_case(source, random_count)
     raise ValueError("Unknown benchmark operation {}".format(case.operation))

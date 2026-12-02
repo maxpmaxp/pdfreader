@@ -4,6 +4,7 @@ from base64 import b85encode
 
 from pdfreader.constants import DEFAULT_ENCODING
 
+from ..cache import create_cache, normalize_cache_limits
 from ..codecs.decoder import Decoder, DecoderCache, default_decoder
 from ..filters import asciihex, ascii85
 from ..parsers.content import ContentParser
@@ -76,8 +77,12 @@ class TextOperatorsMixin(object):
         self._diagnostic_page_number = kwargs.pop(
             '_diagnostic_page_number', None
         )
+        cache_limits = kwargs.pop('_cache_limits', None)
+        cache_limits = normalize_cache_limits(cache_limits)
         self._decoder_cache = decoder_cache if decoder_cache is not None else DecoderCache(
-            collect_glyph_diagnostics=collect_diagnostics
+            decoder_limit=cache_limits.decoders,
+            cmap_limit=cache_limits.cmaps,
+            collect_glyph_diagnostics=collect_diagnostics,
         )
         if collect_diagnostics:
             self._decoder_cache.glyph_diagnostics.enabled = True
@@ -230,6 +235,8 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
         :param collect_glyph_diagnostics: Collect unresolved font-code records
                                           without changing extracted text.
                                           Defaults to ``False``.
+        :param cache_limits: Optional :class:`pdfreader.CacheLimits`. Defaults
+                            to unlimited caches for backward compatibility.
 
     """
 
@@ -246,7 +253,12 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
     current_page_number = None
 
     def __init__(self, *args, **kwargs):
-        self._canvas_cache = {} # canvas cache
+        cache_limits = kwargs.get(
+            'cache_limits', args[2] if len(args) > 2 else None
+        )
+        cache_limits = normalize_cache_limits(cache_limits)
+        self._canvas_cache = create_cache(cache_limits.canvases)
+        kwargs['_cache_limits'] = cache_limits
         super(SimplePDFViewer, self).__init__(*args, **kwargs)
 
     def __enter__(self):

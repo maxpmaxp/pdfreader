@@ -67,6 +67,7 @@ Documentation
 * `Install or upgrade pdfreader <https://pdfreader.readthedocs.io/en/latest/installation.html>`_
 * `Follow the tutorial <https://pdfreader.readthedocs.io/en/latest/tutorial.html>`_
 * `Check PDF version compatibility <https://pdfreader.readthedocs.io/en/latest/pdf-compatibility.html>`_
+* `Configure bounded caches for large files <https://pdfreader.readthedocs.io/en/latest/large-files.html>`_
 * `Choose PDFDocument or SimplePDFViewer <https://pdfreader.readthedocs.io/en/latest/examples/document_vs_viewer.html>`_
 * `Browse task-based examples <https://pdfreader.readthedocs.io/en/latest/examples/index.html>`_
 * `Read the API reference <https://pdfreader.readthedocs.io/en/latest/api/index.html>`_
