@@ -1,10 +1,9 @@
 .. meta::
-   :description: pdfreader - How to extract Font
-   :keywords: pdfreader,python,pdf,font,parse,extract,PDFDocument
+   :description: Locate and save an embedded font stream from a PDF with PDFDocument.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
-   :og:title: pdfreader - How to extract Font
-   :og:description: Example: how to extract Font data from PDF file.
-   :og:site_name: pdfreader docs
+   :og:title: Extract an embedded font from a PDF
+   :og:description: Use PDFDocument to locate an embedded font stream and save its decoded data.
+   :og:site_name: pdfreader documentation
    :og:type: article
 
 .. testsetup::
@@ -13,12 +12,12 @@
   import os.path
   file_name = os.path.join(samples_dir, 'example-font.pdf')
 
-How to extract Font data from PDF
-=================================
+Extract an embedded font from a PDF
+===================================
 
-In this example we extract font data from a PDF file.
+This example locates an embedded font stream and saves its decoded bytes.
 
-Let's open a :download:`sample document <pdfs/example-font.pdf>`.
+Open the :download:`sample document <pdfs/example-font.pdf>`:
 
 .. doctest::
 
@@ -26,7 +25,7 @@ Let's open a :download:`sample document <pdfs/example-font.pdf>`.
   >>> fd = open(file_name, "rb")
   >>> doc = PDFDocument(fd)
 
-Now let's see what fonts the very first page uses:
+Inspect the first page's font resources:
 
 .. doctest::
 
@@ -34,11 +33,10 @@ Now let's see what fonts the very first page uses:
   >>> sorted(page.Resources.Font.keys())
   ['T1_0', 'T1_1', 'T1_2', 'TT0', 'TT1']
 
-We see 5 fonts named `T1_0`, `T1_1`, `T1_2`, `TT0` and `TT1`.
-As *pdfreader* is a lazy reader the font data has not been read yet.
-We just have the names and the references to the objects.
+The page has five fonts. Because pdfreader resolves objects lazily, these
+values begin as names and indirect references.
 
-Let's have a look at font `T1_0`.
+Resolve ``T1_0`` and inspect its PDF font properties:
 
 .. doctest::
 
@@ -46,16 +44,16 @@ Let's have a look at font `T1_0`.
   >>> font.Subtype, font.BaseFont, font.Encoding
   ('Type1', 'SCMYNU+TimesNewRomanPSMT', 'WinAnsiEncoding')
 
-It is PostScript Type1 font, based on TimesNewRomanPSMT. Texts use `WinAnsiEncoding`, which is almost like
-python's `cp1252`.
+This is a PostScript Type 1 font based on Times New Roman. Its
+``WinAnsiEncoding`` is closely related to Python's ``cp1252`` codec.
 
-Font's `FontDescriptor` contains a reference to the font file data stream:
+The font's ``FontDescriptor`` references the embedded font stream:
 
 .. doctest::
 
   >>> font_file = font.FontDescriptor.FontFile
 
-The font file is a flate encoded binary stream :class:`~pdfreader.types.objects.StreamBasedObject`
+The file is a Flate-encoded :class:`~pdfreader.types.objects.StreamBasedObject`:
 
 .. doctest::
 
@@ -64,7 +62,8 @@ The font file is a flate encoded binary stream :class:`~pdfreader.types.objects.
   >>> font_file.Filter
   ['FlateDecode']
 
-which can be decoded by accessing :attr:`~pdfreader.types.objects.StreamBasedObject.filtered`
+Decode it with :attr:`~pdfreader.types.objects.StreamBasedObject.filtered` and
+write the bytes to a file:
 
 .. doctest::
 
@@ -73,4 +72,4 @@ which can be decoded by accessing :attr:`~pdfreader.types.objects.StreamBasedObj
   ...     f.write(data)
   16831
 
-Voila! `16831` bytes written :-)
+The example writes 16,831 bytes to ``sample-font.type1``.

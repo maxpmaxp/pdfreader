@@ -1,11 +1,9 @@
 .. meta::
-   :description: pdfreader - How to browse PDF objects
-   :keywords: pdfreader,python,pdf,objects,browse,parse,extract,raw,data,generation,history,PDFDocument
+   :description: Browse raw PDF objects and locate objects by number and generation with PDFDocument.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
-   :og:title: pdfreader -  How to browse PDF objects
-   :og:description: Extracting raw data from PDF documents - direct objects access, accessing attributes,
-       getting object by number and generation, browsing object history.
-   :og:site_name: pdfreader docs
+   :og:title: Browse and locate raw PDF objects
+   :og:description: Use PDFDocument for direct object access and lookup by object number and generation.
+   :og:site_name: pdfreader documentation
    :og:type: article
 
 
@@ -16,18 +14,16 @@
   file_name = os.path.join(samples_dir, 'tutorial-example.pdf')
 
 
-How to browse PDF objects
-=========================
+Browse raw PDF objects
+======================
 
-There could be a reason when you need to access raw PDF objects as they are in the document.
-Or even get an object by its number and generation, which is also possible.
-Let's see several examples with :class:`~pdfreader.document.PDFDocument`.
+Use :class:`~pdfreader.document.PDFDocument` when you need raw PDF objects or
+must locate an object by its number and generation.
 
-Accessing document objects
---------------------------
+Access document objects
+-----------------------
 
-Let's take a sample file from :ref:`tutorial-document-catalog` tutorial.
-We already discussed there how to locate document catalog.
+Open the sample from :ref:`tutorial-document-catalog` and read its catalog:
 
 .. doctest::
 
@@ -36,10 +32,9 @@ We already discussed there how to locate document catalog.
   >>> doc = PDFDocument(fd)
   >>> catalog = doc.root
 
-To walk through the document you need to know object attributes and possible values.
-It can be found on
-`PDF-1.7 specification <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf>`_.
-Then simply use attribute names in your python code.
+PDF dictionary keys are exposed as Python attributes. Their definitions and
+allowed values are documented in the `PDF 1.7 specification
+<https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf>`_.
 
 .. doctest::
 
@@ -54,7 +49,7 @@ Then simply use attribute names in your python code.
   'Pages'
 
 
-Attribute names are cases sensitive. Missing or non-existing attributes have value of *None*
+Attribute names are case-sensitive. Missing attributes return ``None``:
 
 .. doctest::
 
@@ -65,7 +60,7 @@ Attribute names are cases sensitive. Missing or non-existing attributes have val
   >>> catalog.Metadata.UnkNown_AttriBute is None
   True
 
-If object is an array, access its items by index:
+Access array objects by index:
 
 .. doctest::
 
@@ -75,7 +70,7 @@ If object is an array, access its items by index:
   >>> first_page.Contents.Length
   3890
 
-If object is a stream, you can get either raw data (deflated in this example):
+For a stream object, ``stream`` contains the encoded bytes:
 
 .. doctest::
 
@@ -85,7 +80,7 @@ If object is a stream, you can get either raw data (deflated in this example):
   >>> first_page.Contents.Filter
   'FlateDecode'
 
-or decoded content:
+The ``filtered`` property contains the decoded bytes:
 
 .. doctest::
 
@@ -95,14 +90,13 @@ or decoded content:
   >>> decoded_content.startswith(b'BT\n0 0 0 rg\n/GS0 gs')
   True
 
-All object reads are lazy. *pdfreader* reads an object when you access it for the first time.
+Object resolution is lazy: pdfreader reads an object when it is first accessed.
 
 Locate objects by number and generation
 ---------------------------------------
 
-On the file structure level all objects have unique number an generation to identify them.
-To get an object by number and generation
-(for example to track object changes if incremental updates took place on file), just run:
+Indirect objects are identified by an object number and generation. Use these
+values to locate an object:
 
 .. doctest::
 

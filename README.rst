@@ -1,93 +1,61 @@
 =========
 pdfreader
 =========
-:Info: See `the tutorials & documentation <https://pdfreader.readthedocs.io>`_ for more information.
+:Info: See the `pdfreader documentation <https://pdfreader.readthedocs.io/en/latest/>`_.
 :Author & Maintainer: Maksym Polshcha <maxp@sterch.net>
 
-See `GitHub <https://github.com/maxpmaxp/pdfreader>`_ for the latest source.
+**pdfreader** is a read-only Python library for inspecting PDF files and
+extracting decoded text, images, forms, fonts, CMaps, metadata, and other PDF
+objects. It provides two complementary interfaces:
 
-About
-=====
+* ``PDFDocument`` exposes the document catalog, page tree, indirect objects,
+  streams, and metadata.
+* ``SimplePDFViewer`` interprets page content and writes decoded data to a
+  ``SimpleCanvas``.
 
-*pdfreader* is a Pythonic API for:
-    * extracting texts, images and other data from PDF documents (plain or protected)
-    * accessing different objects within PDF documents
-
-
-*pdfreader* is **NOT** a tool (maybe one day it become!):
-    * to create or update PDF files
-    * to split PDF files into pages or other pieces
-    * convert PDFs to any other format
-
-Nevertheless it can be used as a part of such tools.
-
-See `Tutorials & Documentation <https://pdfreader.readthedocs.io>`_.
-
-Features
-========
-
-* Extracts texts (plain text and formatted text objects)
-* Extract PDF forms data (pure strings and formatted text objects)
-* Supports all PDF encodings, CMap, predefined cmaps.
-* Extracts images and image masks as `Pillow/PIL Images <https://pillow.readthedocs.io/en/stable/reference/Image.html>`_
-* Supports encrypted and password-protected PDF documents
-* Allows browse any document objects, resources and extract any data you need (fonts, annotations, metadata, multimedia, etc.)
-* Follows `PDF-1.7 specification <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf>`_
-* Lazy objects access allows to process huge PDF documents quite fast
+pdfreader does not create, edit, split, merge, or convert PDF files. Extracted
+text follows content-stream order and does not automatically reconstruct visual
+lines, columns, or tables.
 
 Installation
 ============
 
-*pdfreader* can be installed with `pip <http://pypi.python.org/pypi/pip>`_::
+pdfreader supports Python 3.6 and later. Install it from PyPI with pip::
 
-  $ python -m pip install pdfreader
+  python -m pip install pdfreader
 
-Or ``easy_install`` from
-`setuptools <http://pypi.python.org/pypi/setuptools>`_::
+Quick example
+=============
 
-  $ python -m easy_install pdfreader
+Extract decoded string fragments from the first page::
 
-You can also download the project source and do::
+  from pdfreader import SimplePDFViewer
 
-  $ python setup.py install
+  with open("document.pdf", "rb") as stream:
+      viewer = SimplePDFViewer(stream)
+      viewer.navigate(1)
+      viewer.render()
+      text = "".join(viewer.canvas.strings)
 
+Documentation
+=============
 
-Tutorial and Documentation
-===========================
+* `Install or upgrade pdfreader <https://pdfreader.readthedocs.io/en/latest/installation.html>`_
+* `Follow the tutorial <https://pdfreader.readthedocs.io/en/latest/tutorial.html>`_
+* `Choose PDFDocument or SimplePDFViewer <https://pdfreader.readthedocs.io/en/latest/examples/document_vs_viewer.html>`_
+* `Browse task-based examples <https://pdfreader.readthedocs.io/en/latest/examples/index.html>`_
+* `Read the API reference <https://pdfreader.readthedocs.io/en/latest/api/index.html>`_
 
-`Tutorial, real-life examples and documentation <https://pdfreader.readthedocs.io>`_
+Support and source
+==================
 
-
-Support, Bugs & Feature Requests
-============================================
-
-*pdfreader* uses `GitHub issues <https://github.com/maxpmaxp/pdfreader/issues>`_ to keep track of bugs,
-feature requests, etc.
-
-
-Related Projects
-================
-
-* `pdfminer <https://github.com/euske/pdfminer>`_ 
-* `pyPdf2 <https://github.com/py-pdf/PyPDF2>`_
-* `xpdf <http://www.foolabs.com/xpdf/>`_
-* `pdfbox <http://pdfbox.apache.org/>`_
-* `mupdf <http://mupdf.com/>`_
-
+Use `GitHub issues <https://github.com/maxpmaxp/pdfreader/issues>`_ for bug
+reports, questions, and feature requests. The latest source is available in the
+`GitHub repository <https://github.com/maxpmaxp/pdfreader>`_.
 
 References
 ==========
 
-* `Document management - Potable document format - PDF 1.7 <https://www.adobe.com/content/dam/acom/en/devnet/pdf/pdfs/PDF32000_2008.pdf>`_
-* `Adobe CMap and CIDFont Files Specification <https://www.adobe.com/content/dam/acom/en/devnet/font/pdfs/5014.CIDFont_Spec.pdf>`_
-* `PostScript Language Reference Manual <https://www-cdf.fnal.gov/offline/PostScript/PLRM2.pdf>`_
+* `PDF 1.7 specification <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf>`_
+* `Adobe CMap and CIDFont specification <https://www.adobe.com/content/dam/acom/en/devnet/font/pdfs/5014.CIDFont_Spec.pdf>`_
 * `Adobe CMap resources <https://github.com/adobe-type-tools/cmap-resources>`_
-* `Adobe glyph list specification (AGL) <https://github.com/adobe-type-tools/agl-specification>`_
-
-
-Donation
-========
-If this project is helpful, you can treat me to coffee :-)
-
-.. image:: https://www.paypalobjects.com/en_US/i/btn/btn_donateCC_LG.gif
-   :target: https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=VMVFZSDHDFVK6&item_name=PDFReader+support&currency_code=USD&source=url

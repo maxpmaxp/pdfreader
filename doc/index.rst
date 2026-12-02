@@ -1,96 +1,76 @@
 .. meta::
-   :description: pdfreader - Python API to parse PDF documents, extract texts, images, other objects.
-   :keywords: pdf,python,pdfreader,parse,parser,acrobat,extract,text,image,xobject,cmap.
+   :description: Read and inspect PDF files in Python with pdfreader. Start with installation, a quickstart, task-based examples, or the API reference.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
-   :og:title: pdfreader - Python API for PDF
-   :og:url: http://pdfreader.readthedocs.io/
-   :og:description: Pythonic API to parse PDF documents, extract texts (plain and formatted), images, other objects.
-   :og:site_name: pdfreader docs
+   :og:title: pdfreader: read and extract data from PDFs in Python
+   :og:url: https://pdfreader.readthedocs.io/en/latest/
+   :og:description: Parse PDF objects or extract decoded text, images, forms, fonts, and metadata with a read-only Python API.
+   :og:site_name: pdfreader documentation
    :og:type: website
 
-pdfreader |release| Documentation
+pdfreader |release| documentation
 =================================
 
-Overview
---------
-**pdfreader** is a Pythonic API to PDF documents which follows
-`PDF-1.7 specification <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf>`_.
+**pdfreader** is a read-only Python library for inspecting PDF files and
+extracting their content. It targets the PDF 1.7 data model and exposes two
+complementary interfaces:
 
-It allows to parse documents, extract texts, images, fonts,
-`CMaps <https://www.adobe.com/content/dam/acom/en/devnet/font/pdfs/5014.CIDFont_Spec.pdf>`_, and other data;
-access different objects within PDF documents.
+* :class:`~pdfreader.document.PDFDocument` gives low-level access to the
+  document catalog, page tree, indirect objects, streams, and metadata.
+* :class:`~pdfreader.viewer.SimplePDFViewer` interprets page content and writes
+  decoded text, images, forms, and inline images to a
+  :class:`~pdfreader.viewer.SimpleCanvas`.
 
-Features:
-
-* Extracts texts (plain and formatted)
-* Extracts forms data (plain and formatted)
-* Extracts images and image masks as `Pillow/PIL Images <https://pillow.readthedocs.io/en/stable/reference/Image.html>`_
-* Supports all PDF encodings, CMap, predefined cmaps.
-* Browse any document objects, resources and extract any data you need (fonts, annotations, metadata, multimedia, etc.)
-* Document history access and access to previous document versions if incremental updates are in place.
-* Follows `PDF-1.7 specification <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf>`_
-* Fast document processing due to lazy objects access
-
+Choose a starting point
+-----------------------
 
 :doc:`installation`
-  Instructions on how to get and install the distribution.
+  Install or upgrade pdfreader and check supported Python versions.
 
 :doc:`tutorial`
-  A quick overview on how to start.
+  Open a PDF, choose the right interface, and extract content in a few lines.
 
 :doc:`examples/index`
-  Examples of how to perform specific tasks.
+  Follow task-oriented guides for text, images, forms, fonts, CMaps, and raw
+  objects.
 
 :doc:`api/index`
-  API documentation, organized by module.
+  Look up public classes, methods, attributes, and PDF object types.
 
+Capabilities and limits
+-----------------------
 
-Issues, Support and Feature Requests
-------------------------------------
-If you're having trouble, have questions about *pdfreader*, or need some features the best place to ask
-is the `Github issue tracker <https://github.com/maxpmaxp/pdfreader/issues>`_.
-Once you get an answer, it'd be great if you could work it back into this documentation and contribute!
+pdfreader can:
 
+* decode text strings and preserve content-stream text operators;
+* extract image XObjects, inline images, image masks, and form XObjects;
+* inspect fonts, CMaps, annotations, metadata, and other PDF objects;
+* open encrypted or password-protected documents when given the password; and
+* read objects lazily instead of loading the complete file up front.
 
-Contributing
-------------
-*pdfreader* is an open source project. You're welcome to contribute:
+pdfreader does not create, edit, split, merge, or convert PDF files. Extracted
+strings follow PDF content-stream order; they are not automatically arranged
+into visual lines, columns, or tables. See :doc:`examples/document_vs_viewer`
+before choosing an interface.
 
-* Code patches
-* Bug reports
-* Patch reviews
-* Introduce new features
-* Documentation improvements
+Get help and contribute
+-----------------------
 
-*pdfreader* uses GitHub `issues <https://github.com/maxpmaxp/pdfreader/issues>`_ to keep track of bugs,
-feature requests, etc.
+Use the `GitHub issue tracker <https://github.com/maxpmaxp/pdfreader/issues>`_
+for bug reports, questions, and feature requests. Contributions may include
+code, tests, reviews, bug reports, or documentation improvements. The
+`project source <https://github.com/maxpmaxp/pdfreader>`_ is available on
+GitHub.
 
-See `project sources <https://github.com/maxpmaxp/pdfreader>`_
-
-Donation
---------
-If this project is helpful, you can treat me to coffee :-)
-
-.. image:: https://www.paypalobjects.com/en_US/i/btn/btn_donateCC_LG.gif
-   :target: https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=VMVFZSDHDFVK6&item_name=PDFReader+support&currency_code=USD&source=url
-
-
-About This Documentation
+Build this documentation
 ------------------------
-This documentation is generated using the `Sphinx
-<http://sphinx.pocoo.org/>`_ documentation generator. The source files
-for the documentation are located in the *doc/* directory of the
-*pdfreader* distribution. To generate the docs locally run the
-following command from the root directory of the *pdfreader* source:
 
-.. code-block:: bash
+The documentation source is in the ``doc/`` directory. From a source checkout
+with the documentation dependencies installed, build the HTML site with::
 
-  $ python setup.py doc
+  python -m sphinx -E -b html doc doc/_build/html
 
-
-Table of Contents
+Table of contents
 -----------------
-
 
 .. toctree::
    :maxdepth: 3

@@ -1,14 +1,13 @@
 .. meta::
-   :description: pdfreader tutorial - basic PDF parsing techniques: extract texts, images, accessing objects.
-   :keywords: pdfreader,tutorial,parse,text,pdf,image,extract
+   :description: Quickstart for opening PDFs with Python, browsing PDF objects, and extracting decoded text, images, forms, annotations, and metadata.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
-   :og:title: pdfreader tutorial
-   :og:description: pdfreader tutorial - basic PDF parsing techniques: extract texts, images, accessing objects.
-   :og:site_name: pdfreader docs
+   :og:title: pdfreader quickstart and tutorial
+   :og:description: Learn the PDFDocument, SimplePDFViewer, and SimpleCanvas workflow with executable examples.
+   :og:site_name: pdfreader documentation
    :og:type: article
 
-Tutorial
-========
+Quickstart and tutorial
+=======================
 
 .. testsetup::
 
@@ -19,18 +18,54 @@ Tutorial
   annotations_file_name = os.path.join(samples_dir, 'annot-sample.pdf')
 
 
-Have a look at the :download:`sample file <examples/pdfs/tutorial-example.pdf>`.
-In this tutorial we will learn simple methods on
-- how to open it
-- navigate pages
-- exract images and texts.
+This guide uses a :download:`sample PDF <examples/pdfs/tutorial-example.pdf>`
+to show two workflows: inspect PDF structure with
+:class:`~pdfreader.document.PDFDocument`, or interpret page content with
+:class:`~pdfreader.viewer.SimplePDFViewer` and read the resulting
+:class:`~pdfreader.viewer.SimpleCanvas`.
 
+Quickstart: extract text from one page
+--------------------------------------
 
-Prerequisites
+Install pdfreader as described in :doc:`installation`, open the file in binary
+mode, render a page, and read decoded string fragments from the canvas:
+
+.. code-block:: python
+
+  from pdfreader import SimplePDFViewer
+
+  file_name = "tutorial-example.pdf"
+  with open(file_name, "rb") as stream:
+      viewer = SimplePDFViewer(stream)
+      viewer.navigate(1)
+      viewer.render()
+      text = "".join(viewer.canvas.strings)
+
+  assert text
+
+The viewer does not reconstruct visual paragraphs, columns, or tables. The
+strings appear in PDF content-stream order. For lower-level object access or
+layout-aware extraction, read :doc:`examples/document_vs_viewer`.
+
+Core concepts
 -------------
-Before we start, let's make sure that you have the *pdfreader* distribution
-:doc:`installed <installation>`. In the Python shell, the following
-should run without raising an exception:
+
+``PDFDocument``
+  Parses file and document structure lazily. It exposes the catalog, page tree,
+  indirect objects, metadata, and streams.
+
+``SimplePDFViewer``
+  Uses PDFDocument to navigate and interprets the drawing and text operators
+  for the selected page.
+
+``SimpleCanvas``
+  Receives one rendered page's decoded strings, grouped strings, text content,
+  images, inline images, and forms. Moving to another page resets the canvas.
+
+Check the imports
+-----------------
+
+The main classes are available from the top-level package:
 
 .. doctest::
 
@@ -38,25 +73,22 @@ should run without raising an exception:
   >>> from pdfreader import PDFDocument, SimplePDFViewer
 
 
-How to start
-------------
+Open a PDFDocument
+------------------
 
-*Note:* If you need to extract texts/images or other content from PDF you can skip
-these chapters and go directly to :ref:`tutorial-content`.
+If you only need decoded page content, skip to :ref:`tutorial-content`.
 
-The first step when working with *pdfreader* is to create a
-:class:`~pdfreader.document.PDFDocument` instance from a binary file. Doing so is easy:
+Create a :class:`~pdfreader.document.PDFDocument` from a binary file:
 
 .. doctest::
 
   >>> fd = open(file_name, "rb")
   >>> doc = PDFDocument(fd)
 
-As *pdfreader* implements lazy PDF reading (it never reads more then you ask from the file),
-so it's important to keep the file opened while you are working with the document.
-Make sure you don't close it until you're done.
+pdfreader resolves PDF objects lazily, so keep the file open while using the
+document.
 
-It is also possible to use a binary file-like object to create an instance, for example:
+A binary file-like object also works. This example copies the file into memory:
 
 .. doctest::
 
@@ -65,7 +97,7 @@ It is also possible to use a binary file-like object to create an instance, for 
   ...     stream = BytesIO(f.read())
   >>> doc2 = PDFDocument(stream)
 
-Let's check the PDF version of the document and it's metadata
+Read the PDF version and document metadata:
 
 .. doctest::
 
@@ -75,15 +107,16 @@ Let's check the PDF version of the document and it's metadata
   {'CreationDate': datetime.datetime(2019, 10, 29, ... 'Producer': 'SAMBox 1.1.19 (www.sejda.org)'}
 
 
-Now we can go ahead to the document catalog and walking through pages.
+Next, inspect the document catalog and page tree.
 
 .. _tutorial-document-catalog:
 
-How to access Document Catalog
-------------------------------
+Access the document catalog
+---------------------------
 
-:class:`~pdfreader.types.objects.Catalog` (aka Document Root) contains all you need to know to start working with
-the document: metadata, reference to pages tree, layout, outlines etc.
+The :class:`~pdfreader.types.objects.Catalog`, also called the document root,
+links to the page tree, outlines, layout information, metadata, and other
+document-level objects.
 
 .. doctest::
 
@@ -95,21 +128,21 @@ the document: metadata, reference to pages tree, layout, outlines etc.
   b'Start of Document'
 
 
-For the full list of document root attributes see PDF-1.7 specification
+For the complete list of catalog entries, see PDF 1.7
 `section 7.7.2 <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=73>`_
 
 
-How to browse document pages
-----------------------------
+Iterate through document pages
+------------------------------
 
-There is a generator :meth:`~pdfreader.document.PDFDocument.pages` to browse the pages one by one.
-It yields :class:`~pdfreader.types.objects.Page` instances.
+:meth:`~pdfreader.document.PDFDocument.pages` yields
+:class:`~pdfreader.types.objects.Page` instances one at a time.
 
 .. doctest::
 
   >>> page_one = next(doc.pages())
 
-You may read all the pages at once
+Materialize the generator when the complete page list is useful:
 
 .. doctest::
 
@@ -117,11 +150,9 @@ You may read all the pages at once
   >>> len(all_pages)
   15
 
-Now we know how many pages are there!
-
-You may wish to get some specific page if your document contains hundreds and thousands.
-Doing this is just a little bit trickier.
-To get the 6th page you need to walk through the previous five.
+To read a specific page without keeping every page, use
+:func:`itertools.islice`. This selects the sixth page after walking past the
+first five:
 
 .. doctest::
 
@@ -129,14 +160,14 @@ To get the 6th page you need to walk through the previous five.
   >>> page_six = next(islice(doc.pages(), 5, 6))
   >>> page_five = next(islice(doc.pages(), 4, 5))
 
-Don't forget, that all PDF viewers start page numbering from 1,
-however Python lists start their indexes from 0.
+PDF page numbers are conventionally one-based, while Python list indexes are
+zero-based. The eighth page is therefore at index 7:
 
 .. doctest::
 
   >>> page_eight = all_pages[7]
 
-Now we can access all page attributes:
+Page objects expose their PDF dictionary entries as attributes:
 
 .. doctest::
 
@@ -145,8 +176,8 @@ Now we can access all page attributes:
   >>> page_six.Annots[0].Subj
   b'Text Box'
 
-It's possible to access parent Pages Tree Node for the page, which is :class:`~pdfreader.types.objects.PageTreeNode`
-instance, and all it's kids:
+The page's ``Parent`` is a :class:`~pdfreader.types.objects.PageTreeNode`.
+Its ``Kids`` contain the child page or page-tree objects:
 
 .. doctest::
 
@@ -157,29 +188,28 @@ instance, and all it's kids:
   >>> len(page_six.Parent.Kids)
   15
 
-Our example contains the only one Pages Tree Node. That is not always true.
+This sample has one page-tree node. Other PDFs may contain multiple nested
+nodes.
 
-For the complete list Page and Pages attributes see PDF-1.7 specification
+For the complete Page and Pages dictionaries, see PDF 1.7
 `sections 7.7.3.2-7.7.3.3 <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=76>`_
 
 .. _tutorial-content:
 
-How to start extracting PDF content
------------------------------------
+Render and extract page content
+-------------------------------
 
-It's possible to extract raw data with :class:`~pdfreader.document.PDFDocument` instance but it just represents raw
-document structure. It can't interpret PDF content operators, that's why it might be hard.
-
-Fortunately there is :class:`~pdfreader.viewer.SimplePDFViewer`, which understands a lot.
-It is a simple PDF interpreter which can "display" (whatever this means)
-a page on :class:`~pdfreader.viewer.SimpleCanvas`.
+:class:`~pdfreader.document.PDFDocument` exposes raw structure but does not
+interpret page content operators. :class:`~pdfreader.viewer.SimplePDFViewer`
+adds that interpretation and writes each rendered page to a
+:class:`~pdfreader.viewer.SimpleCanvas`.
 
 .. doctest::
 
   >>> fd = open(file_name, "rb")
   >>> viewer = SimplePDFViewer(fd)
 
-Document metadata is also accessible through :class:`~pdfreader.viewer.SimplePDFViewer` instance:
+Document metadata is also available from the viewer:
 
 .. doctest::
 
@@ -187,11 +217,9 @@ Document metadata is also accessible through :class:`~pdfreader.viewer.SimplePDF
   {'CreationDate': datetime.datetime(2019, 10, 29, ... 'Producer': 'SAMBox 1.1.19 (www.sejda.org)'}
 
 
-The viewer instance gets content you see in your Adobe Acrobat Reader.
-:class:`~pdfreader.viewer.SimplePDFViewer` provides you with :class:`~pdfreader.viewer.SimpleCanvas` objects
-for every page. This object contains page content: images, forms, texts.
-
-The code below walks through all document's pages and extracts data:
+Iterating over the viewer renders from its current page through the final page
+and yields a canvas copy for each one. A newly constructed viewer starts on
+page one, so this loop processes the complete document:
 
 .. doctest::
 
@@ -203,8 +231,9 @@ The code below walks through all document's pages and extracts data:
   ...     page_strings = canvas.strings
   >>>
 
-Also you can navigate to some specific page with
-:meth:`~pdfreader.viewer.SimplePDFViewer.navigate` and call :meth:`~pdfreader.viewer.SimplePDFViewer.render`
+To process one page, select its one-based page number with
+:meth:`~pdfreader.viewer.SimplePDFViewer.navigate`, then call
+:meth:`~pdfreader.viewer.SimplePDFViewer.render`:
 
 .. doctest::
 
@@ -212,29 +241,31 @@ Also you can navigate to some specific page with
   >>> viewer.render()
   >>> page_8_canvas = viewer.canvas
 
-The viewer extracts:
-  - page images (XObject)
-  - page inline images (BI/ID/EI operators)
-  - page forms (XObject)
-  - decoded page strings (PDF encodings & CMap support)
-  - human (and robot) readable page markdown - original PDF commands containing decoded strings.
+The canvas exposes:
+
+* image XObjects in ``images``;
+* inline images from ``BI``/``ID``/``EI`` operators in ``inline_images``;
+* form XObjects in ``forms``;
+* decoded string fragments in ``strings`` and text-operation groups in
+  ``grouped_strings``; and
+* decoded strings alongside PDF operators in ``text_content``.
 
 .. _tutorial-images:
 
-Extracting Page Images
-----------------------
+Extract page images
+-------------------
 
-There are 2 kinds of images in PDF documents:
-    - XObject images
-    - inline images
+PDF pages can contain two image representations:
 
-Every one is represented by its own class
-(:class:`~pdfreader.types.objects.Image` and :class:`~pdfreader.types.content.InlineImage`)
+* image XObjects; and
+* inline images embedded between ``BI`` and ``EI`` operators.
 
-Let's extract some pictures now! They are accessible through :attr:`~pdfreader.viewer.SimplePDFViewer.canvas`
-attribute. Have a look at :download:`page 8 <examples/pdfs/tutorial-example.pdf>`
-of the sample document. It contains a fax message, and is is available
-on :attr:`~pdfreader.viewer.SimpleCanvas.inline_images` list.
+They are represented by :class:`~pdfreader.types.objects.Image` and
+:class:`~pdfreader.types.content.InlineImage`, respectively.
+
+The eighth page of the :download:`sample PDF
+<examples/pdfs/tutorial-example.pdf>` contains a fax as an inline image. It is
+available from :attr:`~pdfreader.viewer.SimpleCanvas.inline_images`:
 
 .. doctest::
 
@@ -246,30 +277,28 @@ on :attr:`~pdfreader.viewer.SimpleCanvas.inline_images` list.
   >>> fax_image.Width, fax_image.Height
   (1800, 3113)
 
-This would be nothing if you can't see the image itself :-)
-Now let's convert it to a `Pillow/PIL Image <https://pillow.readthedocs.io/en/stable/reference/Image.html>`_
-object and save!
+Convert the extracted object to a `Pillow image
+<https://pillow.readthedocs.io/en/stable/reference/Image.html>`_ and save it:
 
 .. doctest::
 
   >>> pil_image = fax_image.to_Pillow()
   >>> pil_image.save('fax-from-p8.png')
 
-Voila! Enjoy opening it in your favorite editor!
-
-Check the complete list of `Image (sec. 8.9.5) <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=206>`_
-and `InlineImage (sec. 8.9.7) <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=214>`_
-attributes.
+See the PDF 1.7 definitions for `Image objects (section 8.9.5)
+<https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=206>`_
+and `inline images (section 8.9.7)
+<https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=214>`_.
 
 
 .. _tutorial-texts:
 
-Extracting texts
-----------------
+Extract text representations
+----------------------------
 
-Getting texts from a page is super easy. They are available on :attr:`~pdfreader.viewer.SimpleCanvas.strings` and
+Text is available through :attr:`~pdfreader.viewer.SimpleCanvas.strings`,
 :attr:`~pdfreader.viewer.SimpleCanvas.grouped_strings`, and
-:attr:`~pdfreader.viewer.SimpleCanvas.text_content` attributes.
+:attr:`~pdfreader.viewer.SimpleCanvas.text_content`.
 
 Let's go to the previous page (:download:`#7 <examples/pdfs/tutorial-example.pdf>`) and extract some data.
 
@@ -278,21 +307,23 @@ Let's go to the previous page (:download:`#7 <examples/pdfs/tutorial-example.pdf
   >>> viewer.prev()
 
 
-Remember, when you navigate another page the viewer resets the canvas.
+Navigating to another page resets the canvas:
 
 .. doctest::
 
   >>> viewer.canvas.inline_images == []
   True
 
-Let's render the page and see the texts.
-  - Decoded plain text strings are on :attr:`~pdfreader.viewer.SimpleCanvas.strings`
-    (by pieces and in order they come on the page)
-  - Decoded text grouped by each ``Tj`` or ``TJ`` text-showing operator is on
-    :attr:`~pdfreader.viewer.SimpleCanvas.grouped_strings`. Numeric positioning
-    adjustments within ``TJ`` arrays do not insert spaces; use coordinates and
-    font metrics when layout-aware spacing is required.
-  - Decoded strings with PDF markdown are on :attr:`~pdfreader.viewer.SimpleCanvas.text_content`
+Render the page before reading its text:
+
+* :attr:`~pdfreader.viewer.SimpleCanvas.strings` contains decoded fragments in
+  content-stream order.
+* :attr:`~pdfreader.viewer.SimpleCanvas.grouped_strings` groups decoded text by
+  each ``Tj`` or ``TJ`` text-showing operator. Numeric positioning adjustments
+  in ``TJ`` arrays do not insert spaces; use coordinates and font metrics when
+  layout-aware spacing is required.
+* :attr:`~pdfreader.viewer.SimpleCanvas.text_content` preserves decoded strings
+  alongside the original PDF content operators.
 
 .. doctest::
 
@@ -300,9 +331,9 @@ Let's render the page and see the texts.
   >>> viewer.canvas.strings
   ['P', 'E', 'R', 'S', 'O', 'N', 'A', 'L', ... '2', '0', '1', '7']
 
-As you see every character comes as an individual string in the page content stream here. Which is not usual.
+In this page's content stream, most characters are separate string fragments.
 
-Let's go to the very :download:`first page <examples/pdfs/tutorial-example.pdf>`
+Now render the :download:`first page <examples/pdfs/tutorial-example.pdf>`:
 
 .. doctest::
 
@@ -311,7 +342,7 @@ Let's go to the very :download:`first page <examples/pdfs/tutorial-example.pdf>`
   >>> viewer.canvas.strings
   [' ', 'P', 'l', 'a', 'i', 'nt', 'i', 'f', 'f', ... '10/28/2019 1:49 PM', '19CV47031']
 
-PDF markdown is also available.
+The decoded content stream is also available:
 
 .. doctest::
 
@@ -319,8 +350,7 @@ PDF markdown is also available.
   "\n BT\n0 0 0 rg\n/GS0 gs... ET"
 
 
-And the strings are decoded properly. Have a look at
-:download:`the file <examples/downloads/tutorial-sample-content-stream-p1.txt>`:
+Write that content to a text file for inspection:
 
 .. doctest::
 
@@ -329,14 +359,14 @@ And the strings are decoded properly. Have a look at
   19339
 
 
-*pdfreader* takes care of decoding binary streams, character encodings, CMap, fonts etc.
-So finally you have human-readable content sources and markdown.
+pdfreader decodes the streams, character encodings, CMaps, and fonts needed for
+these text representations. It does not infer higher-level visual layout.
 
 
-Hyperlinks and annotations
---------------------------
+Extract hyperlinks and annotations
+----------------------------------
 
-Let's Have a look at the :download:`sample file <examples/pdfs/annot-sample.pdf>`.
+Open the :download:`annotation sample <examples/pdfs/annot-sample.pdf>`:
 
 .. doctest::
 
@@ -345,10 +375,8 @@ Let's Have a look at the :download:`sample file <examples/pdfs/annot-sample.pdf>
   >>> viewer.navigate(1)
   >>> viewer.render()
 
-It contains several hyperlinks. Let's extract them!
-
-Unlike HTML, PDF links are rectangle parts of viewing area, they are neither text properties nor attributes.
-That's why you can't find linked URLs in text content:
+Unlike HTML links, PDF links are annotations associated with rectangular page
+regions. Their URLs are not part of the decoded page text:
 
 .. doctest::
 
@@ -356,19 +384,19 @@ That's why you can't find linked URLs in text content:
   >>> "http" in plain_text
   False
 
-Links can be found in `:class:`~pdfreader.types.objects.Page` annotations
+Links are available in :class:`~pdfreader.types.objects.Page` annotations
 (see `12.5 Annotations <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=389>`_),
-which help user to interact with document.
+which describe interactive page regions.
 
 Annotations for a current page are accessible through :meth:`~pdfreader.viewer.SimplePDFViewer.annotations`.
-The sample document has 3 annotations:
+The sample document has three annotations:
 
 .. doctest::
 
   >>> len(viewer.annotations)
   3
 
-There are different types of annotations. Hyperlinks have `Subtype` of `Link`. We're ready to extract URLs:
+Hyperlink annotations have a ``Subtype`` of ``Link``. Extract their URIs:
 
 .. doctest::
 
@@ -378,16 +406,14 @@ There are different types of annotations. Hyperlinks have `Subtype` of `Link`. W
   [b'http://www.apple.com', b'http://example.com', b'mailto:example@example.com']
 
 
-Encrypted and password-protected PDF files
-------------------------------------------
+Open an encrypted PDF
+---------------------
 
-What if your file is protected by a password? Not a big deal! *pdfreader* supports encrypted and password-protected files!
-Just specify the password when create :class:`~pdfreader.document.PDFDocument` or
+Pass the password when creating :class:`~pdfreader.document.PDFDocument` or
 :class:`~pdfreader.viewer.SimplePDFViewer`.
 
-Let's see how this works with an encrypted password-protected file
-:download:`sample file <examples/pdfs/encrypted-with-qwerty.pdf>`.
-The password is *qwerty*.
+This :download:`encrypted sample <examples/pdfs/encrypted-with-qwerty.pdf>`
+uses the password ``qwerty``:
 
 .. doctest::
 
@@ -398,7 +424,7 @@ The password is *qwerty*.
    >>> text
    'Sed ut perspiciatis unde omnis iste ... vel illum qui dolorem eum fugiat quo voluptas nulla pariatur?'
 
-The same about :class:`~pdfreader.document.PDFDocument`:
+The same password works with :class:`~pdfreader.document.PDFDocument`:
 
 .. doctest::
 
@@ -409,7 +435,7 @@ The same about :class:`~pdfreader.document.PDFDocument`:
    <Stream:len=1488,data=b'...'>
 
 
-What if the password is wrong? It throws an exception.
+An incorrect password raises :class:`ValueError`:
 
 .. doctest::
 
@@ -419,7 +445,7 @@ What if the password is wrong? It throws an exception.
    ...
    ValueError: Incorrect password
 
-The same for :class:`~pdfreader.viewer.SimplePDFViewer`:
+SimplePDFViewer reports the same error:
 
 .. doctest::
 

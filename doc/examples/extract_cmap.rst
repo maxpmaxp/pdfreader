@@ -1,10 +1,9 @@
 .. meta::
-   :description: pdfreader - How to extract CMap
-   :keywords: pdfreader,python,pdf,cmap,parse,extract,PDFDocument
+   :description: Extract a font CMap from a PDF with PDFDocument and inspect or save its decoded mapping data.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
-   :og:title: pdfreader - How to extract CMap
-   :og:description: Example: how to extract CMap data for a font from PDF file.
-   :og:site_name: pdfreader docs
+   :og:title: Extract a font CMap from a PDF
+   :og:description: Use PDFDocument to locate, decode, inspect, and save a PDF font CMap.
+   :og:site_name: pdfreader documentation
    :og:type: article
 
 .. testsetup::
@@ -14,15 +13,15 @@
   file_name = os.path.join(samples_dir, 'tutorial-example.pdf')
 
 
-How to extract CMap for a font from PDF
-=======================================
+Extract a font CMap from a PDF
+==============================
 
-In this example we extract CMap data for a font from PDF file.
+This example extracts the ``ToUnicode`` CMap associated with a PDF font.
 
-CMaps (Character Maps) are text files used in PDF to map character codes to character glyphs in CID fonts.
-They come to PDF from PostScript.
+CMaps (character maps) map character codes to character identifiers or Unicode
+values. PDF shares this format with PostScript.
 
-Let's open a :download:`sample document <pdfs/tutorial-example.pdf>`.
+Open the :download:`sample document <pdfs/tutorial-example.pdf>`:
 
 .. doctest::
 
@@ -30,25 +29,24 @@ Let's open a :download:`sample document <pdfs/tutorial-example.pdf>`.
   >>> fd = open(file_name, "rb")
   >>> doc = PDFDocument(fd)
 
-Now let's navigate to the 3rd page:
+Select the third page:
 
 .. doctest::
 
   >>> from itertools import islice
   >>> page = next(islice(doc.pages(), 2, 3))
 
-and check page's fonts.
+Inspect the page's font resources:
 
   >>> page.Resources.Font
   {'R11': <IndirectReference:n=153,g=0>, ... 'R9': <IndirectReference:n=152,g=0>}
   >>> len(page.Resources.Font)
   9
 
-We see 9 different font resources.
-As *pdfreader* is a lazy reader the font data has not been read yet. We just see the names and
-the references to the objects.
+The page has nine font resources. Because pdfreader resolves objects lazily,
+these values begin as names and indirect references.
 
-Let's have a look at font named `R26`.
+Resolve the font named ``R26``:
 
 .. doctest::
 
@@ -56,14 +54,15 @@ Let's have a look at font named `R26`.
   >>> font.Subtype, bool(font.ToUnicode)
   ('Type1', True)
 
-It is PostScript Type1 font, and texts use CMap provided by `ToUnicode` attribute.
-Font's `ToUnicode` attribute contains a reference to the CMap file data stream:
+This is a PostScript Type 1 font whose ``ToUnicode`` entry references a CMap
+stream:
 
 .. doctest::
 
   >>> cmap = font.ToUnicode
 
-Cmap file is a :class:`~pdfreader.types.objects.StreamBasedObject` instance containing flate encoded binary stream.
+The CMap is a :class:`~pdfreader.types.objects.StreamBasedObject` containing a
+Flate-encoded stream:
 
 .. doctest::
 
@@ -72,7 +71,8 @@ Cmap file is a :class:`~pdfreader.types.objects.StreamBasedObject` instance cont
   >>> cmap.Filter
   'FlateDecode'
 
-that can be decoded by accessing :attr:`~pdfreader.types.objects.StreamBasedObject.filtered`:
+Decode it with :attr:`~pdfreader.types.objects.StreamBasedObject.filtered` and
+write the resulting bytes:
 
 .. doctest::
 
@@ -83,6 +83,4 @@ that can be decoded by accessing :attr:`~pdfreader.types.objects.StreamBasedObje
   ...     f.write(data)
   229
 
-Voila! `229` bytes written :-)
-
-As it is a text file you can :download:`open it <downloads/sample-cmap.txt>` with your favorite text editor.
+The example writes 229 bytes to ``sample-cmap.txt`` in the current directory.
