@@ -254,16 +254,216 @@ class ComparisonTests(unittest.TestCase):
         self.assertIsNone(case["metrics"]["max_rss_bytes"]["relative_change"])
         self.assertTrue(case["semantics_match"])
 
+    def test_accepts_retained_v1_results_with_new_v2_results(self):
+        base = self._result(
+            {"case": {"facts": {}, "semantic_sha256": "same"}}
+        )
+        candidate = self._result(
+            {
+                "case": {
+                    "facts": {},
+                    "fixture_sha256": "fixture",
+                    "semantic_sha256": "same",
+                }
+            }
+        )
+        candidate["schema_version"] = 2
+        candidate["cases"]["case"]["median_seconds"] = 1.0
+        candidate["configuration"] = {
+            "check_only": True,
+            "memory_sample": False,
+            "repeat": 1,
+        }
+        candidate["revision"] = {"sha": "candidate"}
+        candidate["workload"] = {
+            "cases": [
+                {"fixture": "fixture.pdf", "name": "case", "operation": "parse"}
+            ],
+            "external_pages": None,
+            "external_random_count": None,
+            "measurement": "semantic-only",
+            "python_hash_seed": "0",
+            "repeat": 1,
+        }
+
+        result = compare_results(base, candidate)
+
+        self.assertEqual(2, result["schema_version"])
+        self.assertIn("case", result["cases"])
+
+    def test_rejects_different_v2_workload_operation(self):
+        def result(operation):
+            value = self._result(
+                {
+                    "case": {
+                        "facts": {},
+                        "fixture_sha256": "fixture",
+                        "median_seconds": 1.0,
+                        "max_rss_bytes": None,
+                        "python_peak_bytes": 100,
+                        "semantic_sha256": "same",
+                    }
+                }
+            )
+            value["schema_version"] = 2
+            value["configuration"] = {
+                "check_only": False,
+                "memory_sample": True,
+                "repeat": 3,
+            }
+            value["revision"] = {"sha": "sha"}
+            value["workload"] = {
+                "cases": [
+                    {
+                        "fixture": "fixture.pdf",
+                        "name": "case",
+                        "operation": operation,
+                    }
+                ],
+                "external_pages": None,
+                "external_random_count": None,
+                "measurement": "runtime-and-memory",
+                "python_hash_seed": "0",
+                "repeat": 3,
+            }
+            return value
+
+        with self.assertRaisesRegex(ValueError, "environments do not match"):
+            compare_results(result("parse"), result("render"))
+
+    def test_rejects_unexpected_v2_baseline_revision(self):
+        value = self._result(
+            {
+                "case": {
+                    "facts": {},
+                    "fixture_sha256": "fixture",
+                    "median_seconds": 1.0,
+                    "max_rss_bytes": None,
+                    "python_peak_bytes": 100,
+                    "semantic_sha256": "same",
+                }
+            }
+        )
+        value["schema_version"] = 2
+        value["configuration"] = {
+            "check_only": False,
+            "memory_sample": True,
+            "repeat": 3,
+        }
+        value["revision"] = {"sha": "actual"}
+        value["workload"] = {
+            "cases": [
+                {"fixture": "fixture.pdf", "name": "case", "operation": "parse"}
+            ],
+            "external_pages": None,
+            "external_random_count": None,
+            "measurement": "runtime-and-memory",
+            "python_hash_seed": "0",
+            "repeat": 3,
+        }
+
+        with self.assertRaisesRegex(ValueError, "does not match expected SHA"):
+            compare_results(value, value, "expected")
+
+    def test_rejects_v1_for_exact_sha_baseline_comparison(self):
+        value = self._result(
+            {"case": {"facts": {}, "semantic_sha256": "same"}}
+        )
+        with self.assertRaisesRegex(ValueError, "schema version 2"):
+            compare_results(value, value, "expected")
+
+    def test_rejects_null_required_v2_metrics(self):
+        value = self._result(
+            {
+                "case": {
+                    "facts": {},
+                    "fixture_sha256": "fixture",
+                    "median_seconds": None,
+                    "semantic_sha256": "same",
+                }
+            }
+        )
+        value["schema_version"] = 2
+        value["configuration"] = {
+            "check_only": True,
+            "memory_sample": False,
+            "repeat": 1,
+        }
+        value["revision"] = {"sha": "sha"}
+        value["workload"] = {
+            "cases": [
+                {"fixture": "fixture.pdf", "name": "case", "operation": "parse"}
+            ],
+            "external_pages": None,
+            "external_random_count": None,
+            "measurement": "semantic-only",
+            "python_hash_seed": "0",
+            "repeat": 1,
+        }
+        with self.assertRaisesRegex(ValueError, "lacks median_seconds"):
+            compare_results(value, value)
+
+    def test_allows_v2_added_case_workload_definition(self):
+        def result(cases):
+            value = self._result(
+                dict(
+                    (
+                        name,
+                        {
+                            "facts": {},
+                            "fixture_sha256": "fixture",
+                            "median_seconds": 1.0,
+                            "max_rss_bytes": None,
+                            "python_peak_bytes": 100,
+                            "semantic_sha256": "same",
+                        },
+                    )
+                    for name in cases
+                )
+            )
+            value["schema_version"] = 2
+            value["configuration"] = {
+                "check_only": False,
+                "memory_sample": True,
+                "repeat": 3,
+            }
+            value["revision"] = {"sha": "sha"}
+            value["workload"] = {
+                "cases": [
+                    {"fixture": "fixture.pdf", "name": name, "operation": "parse"}
+                    for name in cases
+                ],
+                "external_pages": None,
+                "external_random_count": None,
+                "measurement": "runtime-and-memory",
+                "python_hash_seed": "0",
+                "repeat": 3,
+            }
+            return value
+
+        result_value = compare_results(result(["case"]), result(["case", "new"]))
+        self.assertEqual(["new"], result_value["missing_from_base"])
+
+    def test_rejects_structurally_incomplete_results(self):
+        base = self._result({"case": {"facts": {}, "semantic_sha256": "same"}})
+        candidate = self._result({})
+        with self.assertRaisesRegex(ValueError, "non-empty object"):
+            compare_results(base, candidate)
+
+        candidate = self._result({"case": {"facts": {}}})
+        with self.assertRaisesRegex(ValueError, "lacks semantic data"):
+            compare_results(base, candidate)
+
     def test_reports_case_and_semantic_mismatches(self):
         base = self._result(
             {
-                "removed": {},
+                "removed": {"facts": {}, "semantic_sha256": "removed"},
                 "shared": {"facts": {}, "semantic_sha256": "old"},
             }
         )
         candidate = self._result(
             {
-                "added": {},
+                "added": {"facts": {}, "semantic_sha256": "added"},
                 "shared": {"facts": {}, "semantic_sha256": "new"},
             }
         )
@@ -273,9 +473,15 @@ class ComparisonTests(unittest.TestCase):
         self.assertFalse(result["cases"]["shared"]["semantics_match"])
 
     def test_allows_fixtures_for_new_cases(self):
-        base = self._result({"shared": {}}, {"shared.pdf": "same"})
+        base = self._result(
+            {"shared": {"facts": {}, "semantic_sha256": "same"}},
+            {"shared.pdf": "same"},
+        )
         candidate = self._result(
-            {"added": {}, "shared": {}},
+            {
+                "added": {"facts": {}, "semantic_sha256": "added"},
+                "shared": {"facts": {}, "semantic_sha256": "same"},
+            },
             {"added.pdf": "new", "shared.pdf": "same"},
         )
         result = compare_results(base, candidate)
@@ -287,11 +493,23 @@ class ComparisonTests(unittest.TestCase):
 
     def test_rejects_different_inputs_for_a_shared_case(self):
         base = self._result(
-            {"shared": {"fixture_sha256": "base"}},
+            {
+                "shared": {
+                    "facts": {},
+                    "fixture_sha256": "base",
+                    "semantic_sha256": "same",
+                }
+            },
             {"base.pdf": "base"},
         )
         candidate = self._result(
-            {"shared": {"fixture_sha256": "candidate"}},
+            {
+                "shared": {
+                    "facts": {},
+                    "fixture_sha256": "candidate",
+                    "semantic_sha256": "same",
+                }
+            },
             {"candidate.pdf": "candidate"},
         )
         with self.assertRaisesRegex(ValueError, "input does not match"):
@@ -302,9 +520,19 @@ class ComparisonTests(unittest.TestCase):
             "example-form.pdf": "form",
             "tutorial-example.pdf": "tutorial",
         }
-        base = self._result({"parse_tutorial": {}}, fixtures)
+        base = self._result(
+            {"parse_tutorial": {"facts": {}, "semantic_sha256": "same"}},
+            fixtures,
+        )
         candidate = self._result(
-            {"parse_tutorial": {"fixture_sha256": "form"}}, fixtures
+            {
+                "parse_tutorial": {
+                    "facts": {},
+                    "fixture_sha256": "form",
+                    "semantic_sha256": "same",
+                }
+            },
+            fixtures,
         )
         with self.assertRaisesRegex(ValueError, "input does not match"):
             compare_results(base, candidate)
@@ -314,26 +542,201 @@ class ComparisonTests(unittest.TestCase):
         self.assertIn("parse_tutorial", result["cases"])
 
     def test_rejects_different_inputs_or_interpreters(self):
-        base = self._result({}, fixture="base")
-        candidate = self._result({}, fixture="candidate")
+        valid_case = {"facts": {}, "semantic_sha256": "same"}
+        base = self._result({"case": valid_case}, fixture="base")
+        candidate = self._result({"case": valid_case}, fixture="candidate")
         with self.assertRaisesRegex(ValueError, "environments do not match"):
             compare_results(base, candidate)
 
-        base = self._result({})
-        candidate = self._result({})
+        base = self._result({"case": valid_case})
+        candidate = self._result({"case": valid_case})
         candidate["environment"]["python_version"] = "3.13.9"
         with self.assertRaisesRegex(ValueError, "environments do not match"):
             compare_results(base, candidate)
 
     def test_rejects_non_finite_metrics(self):
-        base = self._result({"case": {"median_seconds": float("nan")}})
-        candidate = self._result({"case": {"median_seconds": 1.0}})
+        base = self._result(
+            {
+                "case": {
+                    "facts": {},
+                    "median_seconds": float("nan"),
+                    "semantic_sha256": "same",
+                }
+            }
+        )
+        candidate = self._result(
+            {
+                "case": {
+                    "facts": {},
+                    "fixture_sha256": "fixture",
+                    "median_seconds": 1.0,
+                    "semantic_sha256": "same",
+                }
+            }
+        )
         with self.assertRaisesRegex(ValueError, "must be finite"):
             compare_results(base, candidate)
 
+    def test_rejects_non_numeric_or_negative_metrics(self):
+        for value, message in (
+            ("1.0", "must be numeric"),
+            (True, "must be numeric"),
+            (-1.0, "must be non-negative"),
+        ):
+            with self.subTest(value=value):
+                base = self._result(
+                    {
+                        "case": {
+                            "facts": {},
+                            "median_seconds": value,
+                            "semantic_sha256": "same",
+                        }
+                    }
+                )
+                candidate = self._result(
+                    {"case": {"median_seconds": 1.0}}
+                )
+                with self.assertRaisesRegex(ValueError, message):
+                    compare_results(base, candidate)
+
+    def test_rejects_inconsistent_v2_workload_metadata(self):
+        value = self._result(
+            {
+                "case": {
+                    "facts": {},
+                    "fixture_sha256": "fixture",
+                    "median_seconds": 1.0,
+                    "max_rss_bytes": None,
+                    "python_peak_bytes": 100,
+                    "semantic_sha256": "same",
+                }
+            }
+        )
+        value["schema_version"] = 2
+        value["configuration"] = {
+            "check_only": False,
+            "memory_sample": True,
+            "repeat": 3,
+        }
+        value["revision"] = {"sha": "sha"}
+        value["workload"] = {
+            "cases": [
+                {"fixture": "fixture.pdf", "name": "case", "operation": "parse"}
+            ],
+            "external_pages": [1, 2],
+            "external_random_count": 4,
+            "measurement": "runtime-and-memory",
+            "python_hash_seed": "1",
+            "repeat": 3,
+        }
+        with self.assertRaisesRegex(ValueError, "do not match environment"):
+            compare_results(value, value)
+
+        value["environment"]["external_pages"] = [1, 2]
+        value["environment"]["external_random_count"] = 4
+        other = dict(value)
+        other["workload"] = dict(value["workload"])
+        other["workload"]["python_hash_seed"] = "2"
+        with self.assertRaisesRegex(ValueError, "environments do not match"):
+            compare_results(value, other)
+
+    def test_rejects_inconsistent_v2_measurement_metadata(self):
+        def result(check_only=False, repeat=3):
+            value = self._result(
+                {
+                    "case": {
+                        "facts": {},
+                        "fixture_sha256": "fixture",
+                        "median_seconds": 1.0,
+                        "max_rss_bytes": None,
+                        "python_peak_bytes": 100,
+                        "semantic_sha256": "same",
+                    }
+                }
+            )
+            value["schema_version"] = 2
+            value["configuration"] = {
+                "check_only": check_only,
+                "memory_sample": not check_only,
+                "repeat": repeat,
+            }
+            value["revision"] = {"sha": "sha"}
+            value["workload"] = {
+                "cases": [
+                    {"fixture": "fixture.pdf", "name": "case", "operation": "parse"}
+                ],
+                "external_pages": None,
+                "external_random_count": None,
+                "measurement": (
+                    "semantic-only" if check_only else "runtime-and-memory"
+                ),
+                "python_hash_seed": "0",
+                "repeat": repeat,
+            }
+            return value
+
+        value = result()
+        value["configuration"]["memory_sample"] = False
+        with self.assertRaisesRegex(ValueError, "memory sampling"):
+            compare_results(value, value)
+
+        value = result()
+        value["workload"]["measurement"] = "semantic-only"
+        with self.assertRaisesRegex(ValueError, "measurement does not match"):
+            compare_results(value, value)
+
+        value = result()
+        value["workload"]["repeat"] = 2
+        with self.assertRaisesRegex(ValueError, "repeat does not match"):
+            compare_results(value, value)
+
+        base = result(repeat=3)
+        candidate = result(repeat=1)
+        with self.assertRaisesRegex(ValueError, "environments do not match"):
+            compare_results(base, candidate)
+
+    def test_rejects_missing_or_unlinked_v2_fixture_digest(self):
+        value = self._result(
+            {
+                "case": {
+                    "facts": {},
+                    "median_seconds": 1.0,
+                    "max_rss_bytes": None,
+                    "python_peak_bytes": 100,
+                    "semantic_sha256": "same",
+                }
+            }
+        )
+        value["schema_version"] = 2
+        value["configuration"] = {
+            "check_only": False,
+            "memory_sample": True,
+            "repeat": 3,
+        }
+        value["revision"] = {"sha": "sha"}
+        value["workload"] = {
+            "cases": [
+                {"fixture": "fixture.pdf", "name": "case", "operation": "parse"}
+            ],
+            "external_pages": None,
+            "external_random_count": None,
+            "measurement": "runtime-and-memory",
+            "python_hash_seed": "0",
+            "repeat": 3,
+        }
+        with self.assertRaisesRegex(ValueError, "lacks fixture digest"):
+            compare_results(value, value)
+
+        value["cases"]["case"]["fixture_sha256"] = "unlinked"
+        with self.assertRaisesRegex(ValueError, "not linked"):
+            compare_results(value, value)
+
     def test_rejects_different_external_workloads(self):
-        base = self._result({"shared": {"fixture_sha256": "same"}})
-        candidate = self._result({"shared": {"fixture_sha256": "same"}})
+        valid_case = {
+            "facts": {}, "fixture_sha256": "same", "semantic_sha256": "same"
+        }
+        base = self._result({"shared": valid_case})
+        candidate = self._result({"shared": valid_case})
         base["environment"]["external_pages"] = [1]
         candidate["environment"]["external_pages"] = [1, 2]
         with self.assertRaisesRegex(ValueError, "environments do not match"):

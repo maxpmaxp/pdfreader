@@ -76,6 +76,10 @@ regression that retains the whole scan is visible in benchmark artifacts.
 The benchmark workflow also pins the Python container image. The requirements
 file is a benchmark-environment lock for the project's existing runtime
 dependencies; it is not an installed package extra.
+The machine-readable result uses schema version 2 and records the tested
+revision, pull-request head when available, workload cases, repeat count, and
+measurement configuration. ``compare.py`` continues to accept retained schema
+version 1 results.
 
 Semantic checks
 ---------------
@@ -113,6 +117,26 @@ deltas.
 The GitHub Actions workflow retains the candidate JSON as a development
 artifact for inspection. Compare individual samples and medians only when both
 revisions ran on the same machine and interpreter.
+
+CI history and pull requests
+----------------------------
+
+Successful ``master`` benchmark runs copy their raw JSON result to the
+repository-owned ``benchmark-history`` branch under
+``results/<commit-sha>.json``. This keeps historical results available without
+an external performance service. The workflow also retains the raw result as a
+90-day Actions artifact for convenient download and investigation.
+
+For a pull request, CI looks up the result for the exact ``master`` base SHA
+from that history branch and writes a concise comparison to the job summary
+and a report artifact. If that exact result is not available, the report says
+so explicitly and remains advisory; CI does not rerun the baseline or fail on
+noisy timing and memory measurements. Semantic changes remain visible in the
+comparison.
+
+The history publisher runs only after a trusted push to ``master``. Pull
+requests use read-only access and do not modify the repository, including
+pull requests from forks.
 
 ``tracemalloc`` measures Python allocations and adds overhead, so the harness
 uses a separate process for peak-memory measurement. Maximum resident set size

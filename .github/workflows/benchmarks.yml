@@ -21,20 +21,146 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: pdfreader-benchmarks-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: false
+
 jobs:
   benchmark:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container: python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
     - name: Install pinned benchmark dependencies
       run: python -m pip install --requirement benchmarks/requirements.txt
     - name: Run benchmarks
+      env:
+        BENCHMARK_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
       run: python benchmarks/run.py --repeat 3 --output benchmark-results.json
     - name: Upload benchmark results
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: pdfreader-benchmarks-${{ github.sha }}
         path: benchmark-results.json
         if-no-files-found: error
+        retention-days: 90
+    - name: Locate exact master baseline
+      id: baseline
+      if: github.event_name == 'pull_request'
+      uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+      with:
+        script: |
+          const baseSha = context.payload.pull_request.base.sha;
+          const path = `results/${baseSha}.json`;
+          try {
+            const response = await github.rest.repos.getContent({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              path,
+              ref: 'benchmark-history',
+            });
+            if (Array.isArray(response.data) || response.data.type !== 'file') {
+              throw new Error(`Unexpected benchmark history entry at ${path}`);
+            }
+            const content = Buffer.from(response.data.content, 'base64').toString('utf8');
+            require('fs').writeFileSync('benchmark-baseline.json', content);
+            core.setOutput('available', 'true');
+            core.setOutput('sha', baseSha);
+          } catch (error) {
+            if (error.status === 404) {
+              core.notice(`No exact master benchmark history is available for ${baseSha}`);
+              core.setOutput('available', 'false');
+            } else {
+              throw error;
+            }
+          }
+    - name: Compare with exact master baseline
+      if: github.event_name == 'pull_request'
+      run: |
+        if [ "${{ steps.baseline.outputs.available }}" = "true" ]; then
+          python benchmarks/report.py benchmark-results.json \
+            --baseline benchmark-baseline.json \
+            --baseline-label "master ${{ steps.baseline.outputs.sha }}" \
+            --baseline-sha "${{ steps.baseline.outputs.sha }}" \
+            --output benchmark-report.md
+        else
+          python benchmarks/report.py benchmark-results.json \
+            --output benchmark-report.md
+        fi
+        cat benchmark-report.md >> "$GITHUB_STEP_SUMMARY"
+    - name: Upload benchmark comparison
+      if: github.event_name == 'pull_request'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: pdfreader-benchmark-report-${{ github.sha }}
+        path: benchmark-report.md
+        if-no-files-found: error
+
+  publish-history:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: benchmark
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+    - name: Download benchmark result
+      uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      with:
+        name: pdfreader-benchmarks-${{ github.sha }}
+        path: benchmark-artifact
+    - name: Publish benchmark history
+      env:
+        BENCHMARK_SHA: ${{ github.sha }}
+      run: |
+        cp benchmark-artifact/benchmark-results.json "$RUNNER_TEMP/benchmark-results.json"
+        python - "$RUNNER_TEMP/benchmark-results.json" "$BENCHMARK_SHA" <<'PY'
+        import json
+        import sys
+
+        with open(sys.argv[1]) as source:
+            result = json.load(source)
+        revision = result.get("revision")
+        if not isinstance(revision, dict) or revision.get("sha") != sys.argv[2]:
+            raise SystemExit("Benchmark artifact revision does not match pushed SHA")
+        PY
+        git fetch origin benchmark-history:refs/remotes/origin/benchmark-history || true
+        if git show-ref --verify --quiet refs/remotes/origin/benchmark-history; then
+          git checkout -B benchmark-history origin/benchmark-history
+        else
+          git checkout --orphan benchmark-history
+          git rm -rf .
+        fi
+        git clean -fdx
+        mkdir -p results
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        history_path="results/${BENCHMARK_SHA}.json"
+        if [ -e "$history_path" ]; then
+          if cmp -s "$RUNNER_TEMP/benchmark-results.json" "$history_path"; then
+            echo "Benchmark history already contains ${BENCHMARK_SHA}"
+          else
+            echo "Benchmark history conflict for ${BENCHMARK_SHA}" >&2
+            exit 1
+          fi
+        else
+          cp "$RUNNER_TEMP/benchmark-results.json" "$history_path"
+          git add "$history_path"
+          git commit -m "chore: record benchmark history ${BENCHMARK_SHA}"
+          push_attempt=1
+          while ! git push origin HEAD:benchmark-history; do
+            if [ "$push_attempt" -ge 5 ]; then
+              echo "Unable to publish benchmark history after ${push_attempt} attempts" >&2
+              exit 1
+            fi
+            git fetch origin benchmark-history:refs/remotes/origin/benchmark-history || true
+            if git show-ref --verify --quiet refs/remotes/origin/benchmark-history; then
+              git rebase origin/benchmark-history
+            fi
+            push_attempt=$((push_attempt + 1))
+          done
+        fi
