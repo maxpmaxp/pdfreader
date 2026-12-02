@@ -28,7 +28,13 @@ def decode(data, params):
     """
     try:
         data = decompress(data)
-        data = _remove_predictors(data, params.get("Predictor"), params.get("Columns"))
+        data = _remove_predictors(
+            data,
+            params.get("Predictor"),
+            params.get("Columns"),
+            params.get("Colors", 1),
+            params.get("BitsPerComponent", 8),
+        )
     except ValueError:
         logging.exception("Skipping broken stream")
         data = b''

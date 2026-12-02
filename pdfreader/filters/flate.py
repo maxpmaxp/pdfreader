@@ -20,8 +20,14 @@ def decode(data, params):
     """
     try:
         data = zlib.decompress(data)
-        data = _remove_predictors(data, params.get("Predictor"), params.get("Columns"))
-    except zlib.error:
+        data = _remove_predictors(
+            data,
+            params.get("Predictor"),
+            params.get("Columns"),
+            params.get("Colors", 1),
+            params.get("BitsPerComponent", 8),
+        )
+    except (ValueError, zlib.error):
         log.exception("Skipping broken stream")
         data = b''
     return data

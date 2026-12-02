@@ -4,6 +4,7 @@ import re
 from ..constants import WHITESPACE_CODES, EOL, SP
 from ..exceptions import ParserException
 from ..types import *
+from ..types.xref import TYPE_FREE, TYPE_IN_USE
 
 from .base import BasicTypesParser
 
@@ -13,6 +14,8 @@ class BruteForceRecursion(Exception):
 
 
 class PDFParser(BasicTypesParser):
+
+    xref_batch_size = 4096
     PDF_HEADER = re.compile(b"^%PDF-(\d\.\d)", re.MULTILINE)
     IPS_HEADER = re.compile(b"^%IPS-Adobe-\d\.\d PDF-(\d\.\d)", re.MULTILINE)
 
@@ -273,10 +276,51 @@ class PDFParser(BasicTypesParser):
         while self.current in b'0123456789':
             first_object, n_entries = self.xref_range()
             self.eol()
-            for i in range(n_entries):
-                offset, gen, flag = self.xref_entry()
-                xref.add_entry(XRefEntry(number=first_object + i, offset=offset, generation=gen, typ=flag))
+            for i, (offset, gen, typ) in enumerate(self.xref_entries(n_entries)):
+                xref.add_parsed_entry(first_object + i, offset, gen, typ)
         return xref
+
+    def xref_entries(self, n_entries):
+        file_position = self.buffer.fileobj.tell()
+        try:
+            file_size = self.buffer.fileobj.seek(0, 2)
+        finally:
+            self.buffer.fileobj.seek(file_position)
+        available = max(0, file_size - self.buffer.position)
+        if n_entries < 0 or n_entries > available // 5:
+            raise ParserException("Wrong xref range")
+
+        remaining = n_entries
+        while remaining:
+            state = self.get_state()
+            batch_entries = min(remaining, self.xref_batch_size)
+            batch_size = batch_entries * 20
+            available = max(0, file_size - self.buffer.position)
+            if batch_size > available:
+                for _ in range(remaining):
+                    yield self.xref_entry()
+                return
+            try:
+                data = self.read(batch_size)
+                for offset in range(0, len(data), 20):
+                    row = data[offset:offset + 20]
+                    if len(row) != 20 or row[10:11] != SP or row[16:17] != SP \
+                            or row[18:20].strip() \
+                            or not row[:10].isdigit() or not row[11:16].isdigit():
+                        raise ValueError
+                    if row[17:18] not in (b'n', b'f'):
+                        raise ValueError
+            except (TypeError, UnicodeDecodeError, ValueError):
+                self.set_state(state)
+                for _ in range(remaining):
+                    yield self.xref_entry()
+                return
+
+            for offset in range(0, len(data), 20):
+                row = data[offset:offset + 20]
+                typ = TYPE_IN_USE if row[17:18] == b'n' else TYPE_FREE
+                yield int(row[:10]), int(row[11:16]), typ
+            remaining -= batch_entries
 
     def body_element(self):
         """
@@ -314,14 +358,21 @@ class PDFParser(BasicTypesParser):
         return d1, d2
 
     def xref_entry(self):
-        data = b"".join([self.next() for _ in range(20)]).strip()
-        offset, gen, flag = data.split(b" ", 2)
+        parts = []
+        while len(parts) < 64 and not self.is_eol and not self.is_eof:
+            parts.append(self.next())
+        if len(parts) == 64 and not self.is_eol and not self.is_eof:
+            raise ParserException("Xref entry is too long")
+        data = b''.join(parts).strip()
+        if self.is_eol:
+            self.maybe_eol()
         try:
+            offset, gen, flag = data.split()
             offset, gen = int(offset), int(gen)
-            flag = flag.decode("utf-8")
-            if flag not in ('n', 'f'):
+            flag = flag.decode("ascii")
+            if offset < 0 or gen < 0 or flag not in ('n', 'f'):
                 raise ValueError()
-        except ValueError:
+        except (UnicodeDecodeError, ValueError):
             raise ParserException("Wrong xref entry: {}".format(data))
         return offset, gen, flag
 
@@ -424,9 +475,11 @@ class RegistryPDFParser(PDFParser):
         self.security_handler = security_handler
         self.header = self.pdf_header()
         self.trailer = self.pdf_trailer()
+        self.xref_index = XRef.build_lookup(self.trailer.xrefs)
         self.reset(self.header.offset)
         self.brute_force_state = self.get_state()
         self.brute_force_lookup_stack = []
+        self.xref_lookup_stack = set()
 
     def set_security_handler(self, handler):
         """
@@ -461,27 +514,33 @@ class RegistryPDFParser(PDFParser):
 
     def locate_object_by_xref(self, num, gen):
         """ Locate by xref """
-        for xref in self.trailer.xrefs:
-            # try to find in-use object
-            xre = xref.in_use.get(num)
-            if xre and xre.generation == gen:
+        key = (num, gen)
+        if key in self.xref_lookup_stack:
+            return self.registry.get(num, gen)
+
+        xre = self.xref_index.get(num)
+        if xre is None or xre.is_free or xre.is_unknown or xre.generation != gen:
+            return self.registry.get(num, gen)
+
+        self.xref_lookup_stack.add(key)
+        try:
+            if xre.is_in_use:
                 try:
                     self.reset(xre.offset)
                     self.indirect_object()
                 except ParserException:
                     pass
-                if self.registry.is_registered(num, gen):
-                    break
-            # Try to find a compressed object
-            xre = xref.compressed.get(num)
-            if xre and xre.generation == gen:
-                # Need to locate Object Stream in order to locate a compressed object
-                if xre.number != num:
-                    # Avoid infinite loops when compressed object is not listed on xref
-                    # See https://github.com/maxpmaxp/pdfreader/issues/16
-                    self.locate_object(xre.number, xre.generation)
-                    if self.registry.is_registered(num, gen):
-                        break
+            elif xre.is_compressed and xre.object_stream_number != num:
+                # Avoid infinite loops when compressed object is not listed on xref.
+                # See https://github.com/maxpmaxp/pdfreader/issues/16
+                object_stream_entry = self.xref_index.get(
+                    xre.object_stream_number)
+                object_stream_generation = object_stream_entry.generation \
+                    if object_stream_entry is not None else 0
+                self.locate_object(
+                    xre.object_stream_number, object_stream_generation)
+        finally:
+            self.xref_lookup_stack.remove(key)
 
         return self.registry.get(num, gen)
 
@@ -504,6 +563,18 @@ class RegistryPDFParser(PDFParser):
         :return: instance of one of supported PDF types (incl. null object) if found, null object otherwise.
                  Doesn't resolve indirect references.
         """
+        xre = self.xref_index.get(num)
+        if xre is not None and xre.is_unknown:
+            return null
+        shadows_older = xre is not None and getattr(
+            xre, '_shadows_older_revision', False
+        )
+        tombstone = xre is not None and (
+            xre.is_free or xre.is_unknown or xre.generation != gen
+        )
+        if shadows_older and tombstone:
+            return null
+
         # locate in registry
         obj = self.locate_object_in_registry(num, gen) or self.locate_object_by_xref(num, gen)
         if obj:
