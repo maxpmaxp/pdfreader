@@ -1,0 +1,114 @@
+import unittest
+from unittest.mock import Mock, patch
+
+from . import decoder
+from ..types.native import Name
+
+
+class DecoderConstructionTests(unittest.TestCase):
+
+    def test_decoder_discovers_encoding_once(self):
+        cmap = Mock()
+        with patch.object(decoder, '_get_cmap_encoding',
+                          return_value=(cmap, None)) as resolver:
+            result = decoder.Decoder({})
+
+        self.assertIsInstance(result, decoder.CMAPDecoder)
+        resolver.assert_called_once_with({}, cmap_resolver=None)
+
+    def test_uncached_decoder_parses_explicit_cmap(self):
+        stream = Mock()
+        stream.filtered = b'cmap'
+
+        with patch.object(decoder, 'CMapParser') as parser_class:
+            parser_class.return_value.cmap.return_value = Mock()
+            result = decoder.Decoder(dict(ToUnicode=stream))
+
+        self.assertIsInstance(result, decoder.CMAPDecoder)
+        parser_class.assert_called_once()
+
+    def test_unknown_named_encoding_uses_default_codec(self):
+        result = decoder.EncodingDecoder(
+            dict(Encoding='not-a-real-codec')
+        ).decode_string(b'abc')
+
+        self.assertEqual(result, 'abc')
+
+
+class DecoderCacheTests(unittest.TestCase):
+
+    def test_reuses_decoder_by_font_identity(self):
+        cache = decoder.DecoderCache()
+        font = dict(Encoding=Name('Identity-H'))
+
+        self.assertIs(cache.get_decoder(font), cache.get_decoder(font))
+        self.assertIsNot(cache.get_decoder(font),
+                         cache.get_decoder(dict(font)))
+
+    def test_parses_shared_to_unicode_stream_once(self):
+        stream = Mock()
+        stream.filtered = b'cmap'
+        first_font = dict(ToUnicode=stream)
+        second_font = dict(ToUnicode=stream)
+        cmap = Mock()
+
+        with patch.object(decoder, 'CMapParser') as parser_class:
+            parser_class.return_value.cmap.return_value = cmap
+            cache = decoder.DecoderCache()
+            first = cache.get_decoder(first_font)
+            second = cache.get_decoder(second_font)
+
+        self.assertIs(first.cmap, cmap)
+        self.assertIs(second.cmap, cmap)
+        self.assertIsNot(first, second)
+        parser_class.assert_called_once()
+        self.assertEqual(parser_class.call_args[0][0].getvalue(), b'cmap')
+
+    def test_cmap_cache_can_evict_and_reparse(self):
+        stream = Mock()
+        stream.filtered = b'cmap'
+        cmaps = {}
+        cache = decoder.DecoderCache(cmaps=cmaps)
+
+        with patch.object(decoder, 'CMapParser') as parser_class:
+            parser_class.return_value.cmap.return_value = Mock()
+            cache.get_decoder(dict(ToUnicode=stream))
+            cmaps.clear()
+            cache.get_decoder(dict(ToUnicode=stream))
+
+        self.assertEqual(parser_class.call_count, 2)
+
+    def test_separate_document_caches_do_not_share_maps(self):
+        stream = Mock()
+        stream.filtered = b'cmap'
+
+        with patch.object(decoder, 'CMapParser') as parser_class:
+            parser_class.return_value.cmap.return_value = Mock()
+            decoder.DecoderCache().get_decoder(dict(ToUnicode=stream))
+            decoder.DecoderCache().get_decoder(dict(ToUnicode=stream))
+
+        self.assertEqual(parser_class.call_count, 2)
+
+    def test_clear_discards_decoder_and_cmap_entries(self):
+        cache = decoder.DecoderCache()
+        cache.decoders[1] = object()
+        cache.cmaps[2] = object()
+
+        cache.clear()
+
+        self.assertEqual(cache.decoders, {})
+        self.assertEqual(cache.cmaps, {})
+
+    def test_caches_default_decoder_for_unknown_font(self):
+        cache = decoder.DecoderCache()
+        font = {}
+
+        first = cache.get_decoder(font)
+        second = cache.get_decoder(font)
+
+        self.assertIs(first, decoder.default_decoder)
+        self.assertIs(second, first)
+
+
+if __name__ == '__main__':
+    unittest.main()

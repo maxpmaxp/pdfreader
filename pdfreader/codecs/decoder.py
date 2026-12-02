@@ -59,13 +59,16 @@ def _guess_encoding_by_font_name(name):
     return encoding
 
 
-def _get_cmap_encoding(font):
+def _get_cmap_encoding(font, cmap_resolver=None):
     cmap = encoding = None
     explicit_cmap = font.get("ToUnicode")
     explicit_encoding = font.get('Encoding')
     is_predefined_cmap = isinstance(explicit_encoding, Name) and explicit_encoding in predefined_cmap_names
     if bool(explicit_cmap):
-        cmap = CMapParser(BytesIO(explicit_cmap.filtered)).cmap()
+        if cmap_resolver is None:
+            cmap = CMapParser(BytesIO(explicit_cmap.filtered)).cmap()
+        else:
+            cmap = cmap_resolver(explicit_cmap)
     elif is_predefined_cmap:
         # Get predefined cmap by name
         cmap = PredefinedCmaps.get(explicit_encoding)
@@ -80,8 +83,11 @@ def _get_cmap_encoding(font):
 
 
 class BaseDecoder(object):
-    def __init__(self, font):
-        self.cmap, self.encoding = _get_cmap_encoding(font)
+    def __init__(self, font, resolved=None):
+        self._font = font
+        if resolved is None:
+            resolved = _get_cmap_encoding(font)
+        self.cmap, self.encoding = resolved
 
     def decode_string(self, s):
         raise NotImplementedError()
@@ -119,13 +125,12 @@ class CMAPDecoder(BaseDecoder):
 
     """
 
-    @property
-    def _encoding_decoder(self):
+    def __init__(self, font, resolved=None):
+        super(CMAPDecoder, self).__init__(font, resolved=resolved)
         if self.encoding:
-            res = EncodingDecoder(dict(Encoding=self.encoding))
+            self._encoding_decoder = EncodingDecoder(dict(Encoding=self.encoding))
         else:
-            res = default_decoder
-        return res
+            self._encoding_decoder = default_decoder
 
     def decode_hexstring(self, s: HexString):
         res, code = "", ""
@@ -187,18 +192,70 @@ class EncodingDecoder(BaseDecoder):
 default_decoder = EncodingDecoder(dict(Encoding="latin1"))
 
 
-def Decoder(font):
-    cmap, encoding = _get_cmap_encoding(font)
+class DecoderCache(object):
+    """Document-local cache of font decoders and parsed ``ToUnicode`` maps.
+
+    Cache entries use object identity because resource names are page-local and
+    different names can refer to the same underlying font object. Optional
+    mutable mappings make cache policy replaceable without changing decoder
+    construction or the public viewer API.
+
+    >>> cache = DecoderCache()
+    >>> font = dict(Encoding=Name("Identity-H"))
+    >>> cache.get_decoder(font) is cache.get_decoder(font)
+    True
+    >>> cache.get_decoder(font) is cache.get_decoder(dict(font))
+    False
+    """
+
+    def __init__(self, decoders=None, cmaps=None):
+        self.decoders = {} if decoders is None else decoders
+        self.cmaps = {} if cmaps is None else cmaps
+
+    def get_cmap(self, stream):
+        key = id(stream)
+        entry = self.cmaps.get(key)
+        if entry is not None and entry[0] is stream:
+            return entry[1]
+
+        cmap = CMapParser(BytesIO(stream.filtered)).cmap()
+        self.cmaps[key] = (stream, cmap)
+        return cmap
+
+    def get_decoder(self, font):
+        key = id(font)
+        entry = self.decoders.get(key)
+        if entry is not None and entry[0] is font:
+            return entry[1]
+
+        decoder = _build_decoder(font, cmap_resolver=self.get_cmap)
+        self.decoders[key] = (font, decoder)
+        return decoder
+
+    def clear(self):
+        self.decoders.clear()
+        self.cmaps.clear()
+
+
+def _build_decoder(font, cmap_resolver=None):
+    cmap, encoding = _get_cmap_encoding(font, cmap_resolver=cmap_resolver)
+    resolved = cmap, encoding
     if cmap:
-        decoder = CMAPDecoder(font)
+        decoder = CMAPDecoder(font, resolved=resolved)
     elif encoding:
-        decoder = EncodingDecoder(font)
+        decoder = EncodingDecoder(font, resolved=resolved)
     else:
         # Encoding can be defined as a part of PostScript Font program, which is not supported.
         # Anyway, let's try do decode somehow.
         log.debug("Can't build Decoder for font {}. Trying to use default.".format(font))
         decoder = default_decoder
     return decoder
+
+
+def Decoder(font, cache=None):
+    if cache is not None:
+        return cache.get_decoder(font)
+    return _build_decoder(font)
 
 
 if __name__ == "__main__":
