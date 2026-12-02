@@ -19,7 +19,7 @@ from .viewer import PageDoesNotExist, SimplePDFViewer
 
 
 SCHEMA = "pdfreader.cli"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class CLIError(Exception):

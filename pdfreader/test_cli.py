@@ -47,7 +47,7 @@ class CLITests(unittest.TestCase):
         self.assertEqual("", error)
         report = json.loads(output)
         self.assertEqual("pdfreader.cli", report["schema"])
-        self.assertEqual(1, report["schema_version"])
+        self.assertEqual(2, report["schema_version"])
         self.assertEqual(15, report["document"]["page_count"])
         self.assertEqual([2], report["selected_pages"])
         self.assertEqual([2], [page["number"] for page in report["pages"]])

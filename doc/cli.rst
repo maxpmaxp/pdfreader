@@ -39,7 +39,7 @@ these top-level keys:
 ``schema``
   Always ``"pdfreader.cli"``.
 ``schema_version``
-  The integer version of this report contract. It is currently ``1``.
+  The integer version of this report contract. It is currently ``2``.
 ``input``
   Contains only ``kind`` (``"file"`` or ``"stdin"``); local paths are not
   copied into the report.
