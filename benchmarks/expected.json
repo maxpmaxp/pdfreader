@@ -1,0 +1,44 @@
+{
+  "cases": {
+    "parse_form": {
+      "facts": {
+        "header_version": "1.7",
+        "page_count": 8
+      },
+      "semantic_sha256": "41e1575f884e13533165851c8ff5f32cc0c922ca67bcad27b76d2c4dbe767ee8"
+    },
+    "parse_tutorial": {
+      "facts": {
+        "header_version": "1.6",
+        "page_count": 15
+      },
+      "semantic_sha256": "67f75ddd64ea289c2550cee0366dba0f9a9f2bd920fbb8837ae67ae7b13c430c"
+    },
+    "render_form": {
+      "facts": {
+        "first_page_fm9_text": "Farmworkers and Laborers, Crop, Nursery, and Greenhouse",
+        "forms": 224,
+        "images": 6,
+        "inline_images": 0,
+        "page_count": 8,
+        "strings": 11986
+      },
+      "semantic_sha256": "97dd542d96c315a8d8cbacd912a4c4b6f0c20e485516e0155482710795fe824c"
+    },
+    "render_tutorial": {
+      "facts": {
+        "forms": 0,
+        "images": 0,
+        "inline_images": 8,
+        "page_count": 15,
+        "strings": 6111
+      },
+      "semantic_sha256": "d8205389260e33e0083cc4bcb9a2b4b3643e722e749e9289f8c1ff499383d4cc"
+    }
+  },
+  "fixtures": {
+    "example-form.pdf": "3d218e6d96a7c5a7875b6783588f9c4086898c37bd5807bd5510a835a69fd579",
+    "tutorial-example.pdf": "3037fdef102c6c65c5e4d8a136b81fa13d3c28ec8eec8bf4521cb5fdb0f7d4de"
+  },
+  "schema_version": 1
+}
