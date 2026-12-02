@@ -662,10 +662,11 @@ can also surface as ``IndexError``, ``TypeError``, or ``ValueError``. Preserve
 the exception type and input identifier in diagnostics instead of treating a
 successful object lookup as proof that every page is valid.
 
-The current package exposes these Python APIs, not a command-line extraction
-contract. The recipes therefore do not assume a ``pdfreader`` CLI; add a CLI
-integration only after the project documents a stable public command and its
-output semantics.
+The package also provides a documented ``pdfreader`` command and equivalent
+``python -m pdfreader`` entry point for file and standard-input reports. These
+recipes keep using the Python APIs because they need application-owned streams,
+structured error handling, and custom response shapes; use :doc:`../cli` when
+the versioned command-line JSON contract is sufficient.
 
 
 Streaming and file-like inputs
@@ -674,8 +675,10 @@ Streaming and file-like inputs
 ``PDFDocument`` and ``SimplePDFViewer`` accept binary file-like objects, but
 the parser needs random access while it scans cross-reference data and page
 content. A one-pass, non-seekable pipe is therefore not a suitable input on
-its own. Use ``BytesIO`` for an already-buffered payload, or spool incoming
-chunks to a seekable temporary file when the payload may be large:
+its own. The command-line interface buffers ``-`` (standard input) into a
+seekable in-memory stream; application code should use ``BytesIO`` for an
+already-buffered payload, or spool incoming chunks to a seekable temporary
+file when the payload may be large:
 
 .. code-block:: python
 

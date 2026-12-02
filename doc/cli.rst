@@ -49,7 +49,9 @@ these top-level keys:
   The one-based page numbers included in ``pages``.
 ``pages``
   Page objects with ``number``, decoded ``text``, ``strings``,
-  ``grouped_strings``, ``images``, ``inline_images``, and ``annotations``.
+  ``grouped_strings``, ``images``, ``inline_images``, ``forms``, and
+  ``annotations``. The page ``text`` includes text from each stored Form
+  XObject once; form-local image names remain nested under ``forms``.
 ``diagnostics``
   ``null`` unless ``--diagnostics`` is used; otherwise a list of the public
   unresolved-glyph diagnostic records.
@@ -81,7 +83,8 @@ Cache counters are available from the existing viewer cache API::
 Errors and output
 -----------------
 
-Malformed input, an unreadable file, an invalid page selection, or an output
-write failure produces a short actionable message on standard error and a
-nonzero exit status. Error messages do not echo passwords, local paths, or
-raw PDF content. ``--output -`` explicitly selects standard output.
+Malformed input, an unreadable file, an invalid page selection, an output
+write failure, or an attempt to replace the input PDF produces a short
+actionable message on standard error and a nonzero exit status. Error messages
+do not echo passwords, local paths, or raw PDF content. ``--output -``
+explicitly selects standard output.

@@ -97,6 +97,18 @@ class CLITests(unittest.TestCase):
         ]
         self.assertIn("http://example.com", uris)
 
+    def test_form_content_is_included_without_merging_form_names(self):
+        status, output, error = self.run_cli([
+            "--json", "--pages", "1",
+            os.path.join(SAMPLES_DIR, "example-form.pdf"),
+        ])
+        self.assertEqual(0, status)
+        self.assertEqual("", error)
+        page = json.loads(output)["pages"][0]
+        self.assertIn("Expiration Date", page["text"])
+        self.assertTrue(page["forms"])
+        self.assertEqual("Fm1", page["forms"][0]["name"])
+
     def test_diagnostics_and_cache_statistics_are_opt_in(self):
         status, output, error = self.run_cli([
             "--json", "--diagnostics", "--cache-stats",
@@ -125,6 +137,15 @@ class CLITests(unittest.TestCase):
         self.assertEqual("", output)
         self.assertIn("input file does not exist", error)
         self.assertNotIn("missing-file.pdf", error)
+
+    def test_output_path_cannot_replace_input_pdf(self):
+        input_path = os.path.join(SAMPLES_DIR, "tutorial-example.pdf")
+        status, output, error = self.run_cli([
+            "--json", "--output", input_path, input_path
+        ])
+        self.assertEqual(2, status)
+        self.assertEqual("", output)
+        self.assertIn("output path must differ", error)
 
 
 if __name__ == "__main__":

@@ -181,7 +181,7 @@ def _get_pdf_value(obj, key, default=None):
 def _safe_uri(value):
     if isinstance(value, bytes):
         try:
-            return value.decode("utf-8")
+            return value.decode("utf-8").rstrip("\x00")
         except UnicodeDecodeError:
             return _binary_reference(value)
     return _safe_pdf_value(value)
@@ -238,14 +238,7 @@ def _image_summary(image, kind, name=None, index=None):
     return result
 
 
-def _page_summary(viewer, number):
-    try:
-        viewer.navigate(number)
-        viewer.render()
-    except PageDoesNotExist:
-        raise CLIError("page {} does not exist".format(number))
-
-    canvas = viewer.canvas
+def _canvas_summary(canvas):
     images = [
         _image_summary(image, "xobject", name=name)
         for name, image in sorted(
@@ -256,20 +249,40 @@ def _page_summary(viewer, number):
         _image_summary(image, "inline", index=index)
         for index, image in enumerate(canvas.inline_images)
     ]
-    annotations = [
-        _annotation_summary(annotation)
-        for annotation in (canvas.annotations or [])
+    forms = [
+        dict({"name": str(name)}, **_canvas_summary(form))
+        for name, form in sorted(
+            canvas.forms.items(), key=lambda item: str(item[0])
+        )
     ]
     strings = list(canvas.strings)
     return {
-        "number": number,
-        "text": "".join(strings),
+        "text": "".join(strings) + "".join(
+            form["text"] for form in forms
+        ),
         "strings": strings,
         "grouped_strings": list(canvas.grouped_strings),
         "images": images,
         "inline_images": inline_images,
-        "annotations": annotations,
+        "forms": forms,
     }
+
+
+def _page_summary(viewer, number):
+    try:
+        viewer.navigate(number)
+        viewer.render()
+    except PageDoesNotExist:
+        raise CLIError("page {} does not exist".format(number))
+
+    canvas = viewer.canvas
+    result = _canvas_summary(canvas)
+    result["number"] = number
+    result["annotations"] = [
+        _annotation_summary(annotation)
+        for annotation in (canvas.annotations or [])
+    ]
+    return result
 
 
 def _page_count(viewer):
@@ -460,13 +473,32 @@ def _open_input(path):
         raise CLIError(_os_error_message("opening input", error))
 
 
+def _ensure_distinct_output(input_path, output_path):
+    if input_path == "-" or output_path == "-":
+        return
+    try:
+        input_stat = os.stat(input_path)
+        output_stat = os.stat(output_path)
+    except OSError as error:
+        if error.errno == errno.ENOENT:
+            return
+        raise CLIError(_os_error_message("checking output", error))
+    if (
+        input_stat.st_dev == output_stat.st_dev
+        and input_stat.st_ino == output_stat.st_ino
+    ):
+        raise CLIError("output path must differ from the input PDF")
+
+
 def _write_output(path, content):
     if path == "-":
         try:
             sys.stdout.write(content)
             sys.stdout.flush()
-        except (IOError, OSError):
-            return
+        except (IOError, OSError) as error:
+            raise CLIError(_os_error_message("writing standard output", error))
+        except UnicodeError:
+            raise CLIError("writing standard output failed: text encoding error")
         return
     try:
         with open(path, "w", encoding="utf-8", newline="\n") as output:
@@ -502,6 +534,7 @@ def main(argv=None):
             ) + "\n"
         else:
             content = human_report(report)
+        _ensure_distinct_output(args.input, args.output)
         _write_output(args.output, content)
         return 0
     except CLIError as error:
