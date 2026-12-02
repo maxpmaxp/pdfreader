@@ -165,6 +165,12 @@ class ViewerGlyphDiagnosticsTests(unittest.TestCase):
         diagnostics = list(viewer.glyph_diagnostics)
         self.assertEqual(2, len(diagnostics))
         self.assertEqual(3, sum(item.count for item in diagnostics))
+        self.assertEqual(
+            1, viewer.cache_statistics["decoder"]["decoders"]["max_size"]
+        )
+        self.assertEqual(
+            1, viewer.cache_statistics["decoder"]["cmaps"]["max_size"]
+        )
         self.assertGreater(
             viewer.cache_statistics["decoder"]["decoders"]["evictions"], 0
         )
