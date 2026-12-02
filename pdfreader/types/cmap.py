@@ -1,3 +1,5 @@
+from bisect import bisect_right
+
 from .constants import PS_CHARNAMES
 from .native import HexString
 
@@ -315,6 +317,72 @@ class CodespaceRanges(object):
 
 class MappedCodespaceRanges(CodespaceRanges):
 
+    def __init__(self):
+        super(MappedCodespaceRanges, self).__init__()
+        self._indexed_length = -1
+        self._exact = {}
+        self._intervals = {}
+        self._interval_starts = {}
+        self._interval_max_ends = {}
+
+    def _build_index(self):
+        if self._indexed_length == len(self.ranges):
+            return
+
+        exact = {}
+        intervals = {}
+        for order, item in enumerate(self.ranges):
+            if isinstance(item, BFChar):
+                exact.setdefault(item.begin, (order, item))
+            else:
+                intervals.setdefault(item.size, []).append(
+                    (item.int_begin, item.int_end, order, item)
+                )
+
+        interval_starts = {}
+        interval_max_ends = {}
+        for size, values in intervals.items():
+            values.sort(key=lambda value: (value[0], value[2]))
+            interval_starts[size] = [value[0] for value in values]
+            max_ends = []
+            max_end = -1
+            for value in values:
+                max_end = max(max_end, value[1])
+                max_ends.append(max_end)
+            interval_max_ends[size] = max_ends
+
+        self._exact = exact
+        self._intervals = intervals
+        self._interval_starts = interval_starts
+        self._interval_max_ends = interval_max_ends
+        self._indexed_length = len(self.ranges)
+
+    @property
+    def code_lengths(self):
+        self._build_index()
+        lengths = set(len(code) for code in self._exact)
+        lengths.update(self._intervals)
+        return sorted(lengths)
+
+    def _find_interval(self, item):
+        values = self._intervals.get(len(item), ())
+        if not values:
+            return None
+
+        value = HexString(item).as_int
+        starts = self._interval_starts[len(item)]
+        max_ends = self._interval_max_ends[len(item)]
+        index = bisect_right(starts, value) - 1
+        match = None
+        while index >= 0:
+            if max_ends[index] < value:
+                break
+            candidate = values[index]
+            if value <= candidate[1] and (match is None or candidate[2] < match[0]):
+                match = (candidate[2], candidate[3])
+            index -= 1
+        return match
+
     def __getitem__(self, item):
         """
         >>> r = MappedCodespaceRanges()
@@ -331,10 +399,20 @@ class MappedCodespaceRanges(CodespaceRanges):
         ...
         KeyError: '20'
         """
-        for r in self.ranges:
-            if item in r:
-                return r[item]
-        raise KeyError(item)
+        self._build_index()
+        original = item
+        item = item.upper()
+        exact = self._exact.get(item)
+        interval = self._find_interval(item)
+        if exact is not None and (interval is None or exact[0] < interval[0]):
+            return exact[1][item]
+        if interval is not None:
+            return interval[1][item]
+        raise KeyError(original)
+
+    def merge(self, other):
+        super(MappedCodespaceRanges, self).merge(other)
+        self._indexed_length = -1
 
     def get(self, item, default=None):
         """
