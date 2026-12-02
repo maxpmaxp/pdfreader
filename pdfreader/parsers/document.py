@@ -576,8 +576,12 @@ class RegistryPDFParser(PDFParser):
             return null
 
         # locate in registry
-        obj = self.locate_object_in_registry(num, gen) or self.locate_object_by_xref(num, gen)
-        if obj:
+        obj = self.locate_object_in_registry(num, gen)
+        if self.registry.is_registered(num, gen):
+            return obj
+
+        obj = self.locate_object_by_xref(num, gen)
+        if self.registry.is_registered(num, gen):
             return obj
 
         while not self.registry.is_registered(num, gen):
