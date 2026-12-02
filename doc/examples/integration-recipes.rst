@@ -226,8 +226,9 @@ page-level XObject images through ``canvas.images`` and inline images through
 ``canvas.inline_images``. Form canvases contain decoded text and inline images,
 but the current ``FormViewer`` does not populate image collections for image
 ``Do`` operations or recursively render nested form XObjects. This recipe
-handles top-level page images and inline images in the page and rendered form
-canvases; it does not extract form-owned image XObjects.
+handles top-level page images and inline images in the page and directly
+rendered form canvases; nested form canvases are not rendered by the current
+viewer, and form-owned image XObjects are not extracted.
 ``to_Pillow()`` converts supported objects to Pillow images. This is the
 boundary: ``pdfreader`` reads the PDF image objects, while Pillow and Tesseract
 perform image conversion and OCR respectively.
@@ -247,7 +248,8 @@ perform image conversion and OCR respectively.
        for image in canvas.inline_images:
            yield image
        for form_canvas in canvas.forms.values():
-           yield from iter_inline_images(form_canvas)
+           for image in form_canvas.inline_images:
+               yield image
 
 
    def iter_images(canvas):

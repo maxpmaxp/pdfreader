@@ -84,6 +84,10 @@ dictionary of their own. For example:
 
 .. code-block:: python
 
+  from pdfreader import PDFDocument
+  from pdfreader.viewer.resources import Resources
+
+
   def image_xobjects(resources):
       for name, xobject in resources.XObject.items():
           if getattr(xobject, "Subtype", None) == "Image":
@@ -91,8 +95,11 @@ dictionary of their own. For example:
           elif getattr(xobject, "Subtype", None) == "Form" and xobject.Resources:
               yield from image_xobjects(Resources(**xobject.Resources))
 
-  for name, image in image_xobjects(Resources.from_page(page)):
-      print(name, image.Width, image.Height)
+  with open("document.pdf", "rb") as stream:
+      document = PDFDocument(stream)
+      page = document.page(1)
+      for name, image in image_xobjects(Resources.from_page(page)):
+          print(name, image.Width, image.Height)
 
 Use a renderer when the application needs images after complete form
 composition.
