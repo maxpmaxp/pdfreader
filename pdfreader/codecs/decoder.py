@@ -131,32 +131,58 @@ class CMAPDecoder(BaseDecoder):
             self._encoding_decoder = EncodingDecoder(dict(Encoding=self.encoding))
         else:
             self._encoding_decoder = default_decoder
+        code_lengths = {2, 4}
+        mapped_lengths = getattr(self.cmap.bf_ranges, "code_lengths", None)
+        if isinstance(mapped_lengths, (list, tuple, set)):
+            code_lengths.update(
+                length for length in mapped_lengths
+                if length > 0 and length % 2 == 0
+            )
+        elif isinstance(self.cmap.bf_ranges, dict):
+            code_lengths.update(
+                len(code) for code in self.cmap.bf_ranges
+                if len(code) > 0 and len(code) % 2 == 0
+            )
+        codespace_ranges = getattr(self.cmap, "codespace_ranges", None)
+        ranges = getattr(codespace_ranges, "ranges", None)
+        if isinstance(ranges, list):
+            code_lengths.update(len(item.begin) for item in ranges)
+        self._code_lengths = sorted(code_lengths)
 
     def decode_hexstring(self, s: HexString):
-        res, code = "", ""
-        codes = [s[i:i + 2] for i in range(0, len(s), 2)]
-
-        while codes:
-            code += codes.pop(0)
-            try:
-                ch = self.cmap.bf_ranges[code]
-            except KeyError:
-                if len(code) < 4:
+        result = []
+        offset = 0
+        while offset < len(s):
+            remaining = len(s) - offset
+            mapped = False
+            for code_length in self._code_lengths:
+                if code_length > remaining:
+                    break
+                code = s[offset:offset + code_length]
+                try:
+                    result.append(self.cmap.bf_ranges[code])
+                except KeyError:
                     continue
-                else:
-                    # leave as is
-                    if code[:2] == '00':
-                        ch = ''
-                    else:
-                        ch = self._encoding_decoder.decode_hexstring(HexString(code[:2]))
-                    codes = [HexString(code[2:])] + codes
-            res += ch
-            code = ""
+                offset += code_length
+                mapped = True
+                break
+            if mapped:
+                continue
 
-        if code:
-            hs = HexString(code)
-            res += self._encoding_decoder.decode_hexstring(hs)
-        return res
+            if remaining < 4:
+                result.append(
+                    self._encoding_decoder.decode_hexstring(HexString(s[offset:]))
+                )
+                break
+
+            code = s[offset:offset + 2]
+            if code != "00":
+                result.append(
+                    self._encoding_decoder.decode_hexstring(HexString(code))
+                )
+            offset += 2
+
+        return "".join(result)
 
     def decode_string(self, s):
         s_hex = HexString(s.hex().upper())

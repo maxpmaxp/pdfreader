@@ -1,0 +1,92 @@
+import unittest
+
+from .decoder import CMAPDecoder
+from ..types.cmap import BFChar, CMapResource, CodespaceRanges, MappedCodespaceRanges, MapRange, Range
+
+
+class CMapDecoderTestCase(unittest.TestCase):
+
+    def decoder(self, mappings, codespaces=None):
+        cmap = CMapResource(
+            "Test",
+            codespace_ranges=codespaces or CodespaceRanges(),
+            bf_ranges=mappings,
+        )
+        return CMAPDecoder({}, resolved=(cmap, None))
+
+    def test_decodes_variable_width_codes(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("01", "0041"))
+        mappings.add(BFChar("0203", "0042"))
+        mappings.add(BFChar("040506", "0043"))
+        mappings.add(BFChar("0708090A", "0044"))
+        codespaces = CodespaceRanges()
+        codespaces.add(Range("00", "FF"))
+        codespaces.add(Range("0000", "FFFF"))
+        codespaces.add(Range("000000", "FFFFFF"))
+        codespaces.add(Range("00000000", "FFFFFFFF"))
+
+        result = self.decoder(mappings, codespaces).decode_hexstring(
+            "0102030405060708090A"
+        )
+
+        self.assertEqual(result, "ABCD")
+
+    def test_missing_mapping_uses_single_byte_fallback(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("0001", "0041"))
+
+        result = self.decoder(mappings).decode_hexstring("0001420043")
+
+        self.assertEqual(result, "ABC")
+
+    def test_trailing_unmapped_byte_uses_fallback(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("0001", "0041"))
+
+        result = self.decoder(mappings).decode_hexstring("000142")
+
+        self.assertEqual(result, "AB")
+
+    def test_unmapped_byte_does_not_hide_later_mapping(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("010203", "0041"))
+        mappings.add(BFChar("44", "005A"))
+
+        result = self.decoder(mappings).decode_hexstring("4244")
+
+        self.assertEqual(result, "BZ")
+
+    def test_empty_source_mapping_cannot_stall_decoder(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("", "0041"))
+
+        result = self.decoder(mappings).decode_hexstring("42")
+
+        self.assertEqual(result, "B")
+
+
+class MappedCodespaceRangesIndexTestCase(unittest.TestCase):
+
+    def test_preserves_first_match_for_overlapping_ranges(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(MapRange("00", "0F", "0041"))
+        mappings.add(BFChar("05", "005A"))
+
+        self.assertEqual(mappings["05"], "F")
+
+    def test_merge_invalidates_lookup_index(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("01", "0041"))
+        self.assertEqual(mappings["01"], "A")
+        additional = MappedCodespaceRanges()
+        additional.add(BFChar("02", "0042"))
+
+        mappings.merge(additional)
+
+        self.assertEqual(mappings["02"], "B")
+        self.assertEqual(mappings.code_lengths, [2])
+
+
+if __name__ == "__main__":
+    unittest.main()
