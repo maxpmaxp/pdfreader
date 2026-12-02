@@ -186,6 +186,34 @@ class PageTreeIndexTest(unittest.TestCase):
         with self.assertRaises(IndexError):
             index.page(2)
 
+    def test_invalidation_clears_cached_descendant_before_first_lookup(self):
+        document = self.make_document(page_count=4, branch_size=2)
+        root = document.root.Pages
+        first_leaf = root.Kids[0]
+        self.assertEqual(2, len(first_leaf.Kids))
+        index = PageTreeIndex(document)
+
+        first_leaf["Kids"] = [page(document, 99, first_leaf)]
+        index.invalidate()
+
+        self.assertEqual(99, index.page(1).Number)
+        self.assertEqual(3, index.page(2).Number)
+
+    def test_invalidation_clears_cached_undiscovered_descendant(self):
+        document = self.make_document(page_count=4, branch_size=2)
+        index = PageTreeIndex(document)
+        self.assertEqual(1, index.page(1).Number)
+        root = document.root.Pages
+        second_leaf = root.Kids[1]
+        self.assertEqual(2, len(second_leaf.Kids))
+
+        second_leaf["Kids"] = [page(document, 99, second_leaf)]
+        index.invalidate()
+
+        self.assertEqual(99, index.page(3).Number)
+        with self.assertRaises(IndexError):
+            index.page(4)
+
     def test_catalog_replacement_restarts_automatically(self):
         document = self.make_document(page_count=2, branch_size=2)
         index = PageTreeIndex(document)

@@ -1,6 +1,6 @@
 """Progressive page-tree traversal shared by document consumers."""
 
-from .types.objects import Page
+from .types.objects import Page, PageTreeNode
 
 
 class PageTreeIndex(object):
@@ -15,7 +15,6 @@ class PageTreeIndex(object):
         self.document = document
         self._generation = 0
         self._root = None
-        self._catalog_pages_source = None
         self._pages = []
         self._stack = []
         self._node_sources = {}
@@ -30,9 +29,6 @@ class PageTreeIndex(object):
 
     def _reset(self, root=None):
         self._root = self._current_root() if root is None else root
-        self._catalog_pages_source = dict.__getitem__(
-            self.document.root, "Pages"
-        )
         self._pages = []
         self._stack = [[self._root, 0]]
         self._node_sources = {}
@@ -53,29 +49,37 @@ class PageTreeIndex(object):
             self._reset(root)
 
     def _remember_node(self, node):
-        raw_kids = dict.__getitem__(node, "Kids")
         kids = node.Kids
-        self._node_sources[id(node)] = (node, raw_kids, kids)
+        self._node_sources[id(node)] = (node, kids)
         return kids
 
-    def _clear_replaced_structure_caches(self):
-        catalog = self.document.root
-        if self._root is None:
-            cached_root = catalog._cache.pop("Pages", None)
-            if cached_root is not None:
-                cached_root._cache.pop("Kids", None)
-            return
-        raw_pages = dict.__getitem__(catalog, "Pages")
-        if raw_pages is not self._catalog_pages_source:
-            catalog._cache.pop("Pages", None)
+    @staticmethod
+    def _clear_cached_kids(root):
+        stack = [root]
+        visited = set()
+        while stack:
+            node = stack.pop()
+            identity = id(node)
+            if identity in visited:
+                continue
+            visited.add(identity)
+            kids = node._cache.pop("Kids", None)
+            if kids is None:
+                continue
+            for child in list.__iter__(kids):
+                if isinstance(child, PageTreeNode):
+                    stack.append(child)
 
-        for node, raw_kids, unused_kids in self._node_sources.values():
-            if dict.__getitem__(node, "Kids") is not raw_kids:
-                node._cache.pop("Kids", None)
+    def _clear_structure_caches(self):
+        catalog = self.document.root
+        cached_root = catalog._cache.pop("Pages", None)
+        root = cached_root if isinstance(cached_root, PageTreeNode) else self._root
+        if root is not None:
+            self._clear_cached_kids(root)
 
     def invalidate(self):
         """Discard all discovered positions after a page-tree mutation."""
-        self._clear_replaced_structure_caches()
+        self._clear_structure_caches()
         self._generation += 1
         if self._root is not None:
             self._reset()
@@ -83,7 +87,7 @@ class PageTreeIndex(object):
     def _discover_next(self):
         while self._stack:
             node, child_index = self._stack[-1]
-            kids = self._node_sources[id(node)][2]
+            kids = self._node_sources[id(node)][1]
             if child_index >= len(kids):
                 self._stack.pop()
                 continue
