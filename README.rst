@@ -4,10 +4,16 @@ pdfreader
 :Info: See the `pdfreader documentation <https://pdfreader.readthedocs.io/en/latest/>`_.
 :Author & Maintainer: Maksym Polshcha <maxp@sterch.net>
 
-**pdfreader** is a read-only Python PDF parser for extracting text, images,
-forms, fonts, CMaps, metadata, and other document objects. Use it when you need
-programmatic access to PDF content and structure without editing the file or
-rasterizing every page.
+**pdfreader** is a read-only Python PDF parser that reads PDF structure directly
+and extracts text, images, forms, fonts, CMaps, annotations, metadata, and other
+document objects. It does not require an external PDF engine or rasterize pages
+to expose their contents.
+
+Use pdfreader when a Python application needs read-only access to PDF content,
+low-level PDF objects, or predictable memory controls for large documents.
+Text extraction preserves the source content-stream order and offers opt-in
+diagnostics and custom mappings for font codes that a PDF does not map reliably
+to Unicode.
 
 The library provides two complementary interfaces:
 
@@ -19,13 +25,19 @@ The library provides two complementary interfaces:
 What pdfreader provides
 =======================
 
-* Direct access to the document catalog, page tree, indirect objects, streams,
-  and metadata.
-* Page-level extraction of decoded strings, images, forms, annotations, and
-  inline images through ``SimpleCanvas``.
-* Support for password-protected documents that use a supported PDF standard
-  security handler.
-* Conversion of supported PDF image objects to Pillow images.
+* **Extract PDF text and page content:** decode string fragments, text-showing
+  groups, images, form XObjects, annotations, and inline images through
+  ``SimpleCanvas``.
+* **Inspect PDF structure:** access the document catalog, page tree, indirect
+  objects, streams, fonts, CMaps, and metadata with ``PDFDocument``.
+* **Process large PDFs:** resolve objects lazily, reuse page and font indexes,
+  and opt into bounded caches when memory retention matters.
+* **Diagnose custom fonts:** collect unresolved glyph codes, supply a
+  document-local glyph resolver, or choose an explicit unknown-glyph policy.
+* **Read protected PDFs:** open password-protected documents that use a
+  supported PDF standard security handler.
+* **Save extracted images:** convert supported PDF image objects to Pillow
+  images.
 
 pdfreader does not create, edit, split, merge, rasterize, or convert PDF files.
 Extracted text follows content-stream order and does not automatically
@@ -48,8 +60,8 @@ pip::
 
   python -m pip install pdfreader
 
-Quick example
-=============
+Extract text from a PDF in Python
+=================================
 
 Extract decoded string fragments from the first page::
 
@@ -61,11 +73,20 @@ Extract decoded string fragments from the first page::
       viewer.render()
       text = "".join(viewer.canvas.strings)
 
+PDF text is stored as font-specific character codes and drawing operators, not
+as ready-made paragraphs. For PDFs with missing Unicode mappings, use the
+`unknown-glyph diagnostics and custom mapping guide
+<https://pdfreader.readthedocs.io/en/latest/text-extraction.html>`_. For
+sequential scans or long-running services, see the `large-PDF performance and
+bounded-cache guide
+<https://pdfreader.readthedocs.io/en/latest/large-files.html>`_.
+
 Documentation
 =============
 
 * `Install or upgrade pdfreader <https://pdfreader.readthedocs.io/en/latest/installation.html>`_
 * `Follow the tutorial <https://pdfreader.readthedocs.io/en/latest/tutorial.html>`_
+* `Improve text extraction and diagnose unknown glyphs <https://pdfreader.readthedocs.io/en/latest/text-extraction.html>`_
 * `Check PDF version compatibility <https://pdfreader.readthedocs.io/en/latest/pdf-compatibility.html>`_
 * `Configure bounded caches for large files <https://pdfreader.readthedocs.io/en/latest/large-files.html>`_
 * `Choose PDFDocument or SimplePDFViewer <https://pdfreader.readthedocs.io/en/latest/examples/document_vs_viewer.html>`_

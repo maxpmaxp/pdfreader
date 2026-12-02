@@ -1,16 +1,16 @@
 .. meta::
-   :description: Install or upgrade the pdfreader Python package with pip, verify the installation, or install a development checkout from source.
+   :description: Install or upgrade pdfreader from PyPI with pip. Check supported Python versions or install a development checkout from source.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
    :og:title: Install pdfreader for Python
    :og:description: Supported Python versions and pip commands for installing, upgrading, and developing pdfreader.
    :og:site_name: pdfreader documentation
    :og:type: article
 
-Install pdfreader
-=================
+Install pdfreader from PyPI
+===========================
 
-pdfreader supports Python 3.6 and later. It is not compatible with Python 2.
-Install it from the `Python Package Index
+pdfreader is tested on Python 3.6 through Python 3.14. It is not compatible
+with Python 2. Install it from the `Python Package Index
 <https://pypi.org/project/pdfreader/>`_ with pip.
 
 Install the latest release
@@ -34,9 +34,8 @@ Ask pip to install the newest available release::
 
   python -m pip install --upgrade pdfreader
 
-To reproduce an environment, pin the version required by your application::
-
-  python -m pip install "pdfreader==0.1.16"
+To reproduce an environment, pin the exact release required by your application
+in a requirements or constraints file.
 
 Install from source
 -------------------
@@ -56,4 +55,6 @@ Next steps
 ----------
 
 Continue with the :doc:`tutorial` for a minimal extraction example. If you
-already know the task, go directly to the :doc:`examples/index`.
+already know the task, go directly to the :doc:`examples/index`. For large
+files and long-running services, see :doc:`large-files`; for missing or
+incorrectly mapped characters, see :doc:`text-extraction`.

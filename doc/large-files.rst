@@ -1,13 +1,46 @@
 .. meta::
-   :description: Configure bounded pdfreader caches for large PDFs and long-running Python services without changing extracted content.
+   :description: Process large PDF files in Python with pdfreader lazy object lookup, indexed page navigation, bounded caches, and cache statistics.
+   :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
+   :og:title: Process large PDFs with lazy lookups and bounded caches
+   :og:description: Tune pdfreader memory retention for large documents, sequential extraction, and long-running Python services.
+   :og:site_name: pdfreader documentation
+   :og:type: article
 
-Large files and bounded caches
-==============================
+Process large PDF files with bounded caches
+===========================================
 
-pdfreader resolves PDF objects lazily, but its historical default keeps every
-resolved object, visited page, parsed font decoder, CMap, and rendered canvas
-available for reuse. That remains the default for backward compatibility and
-is usually fastest when a document is revisited frequently.
+pdfreader resolves PDF objects and page-tree paths only when an application
+requests them. It indexes cross-reference information for direct lookup,
+reuses decoded fonts and CMaps, and reads compressed object-stream entries on
+demand. These behaviors require no configuration and avoid repeated full-file
+or full-tree scans during common navigation and extraction tasks.
+
+The historical default keeps every resolved object, visited page, parsed font
+decoder, CMap, and rendered canvas available for reuse. That remains the
+default for backward compatibility and is usually fastest when a document is
+revisited frequently. Large sequential scans and long-running services can
+instead trade some repeat parsing for predictable entry-count limits.
+
+Use the file-backed interface
+-----------------------------
+
+Pass an open, seekable binary stream and keep it open for the lifetime of the
+document or viewer. Avoid reading a large file into ``BytesIO`` unless the
+application already needs the complete file in memory::
+
+  from pdfreader import PDFDocument
+
+  with open("large-document.pdf", "rb") as stream:
+      document = PDFDocument(stream)
+      page_200 = document.page(200)
+
+``PDFDocument.page()`` uses one-based page numbers and progressively indexes
+the page tree. A later lookup reuses already discovered paths. Iterating
+``document.pages()`` extends the same index rather than starting another page
+tree traversal.
+
+Bound retained objects and canvases
+-----------------------------------
 
 Long-running services and sequential scans can opt into entry-count limits::
 
@@ -39,7 +72,20 @@ Set only the limits relevant to the workload. Unspecified fields remain
 unlimited. In particular, canvases containing images can be much larger than
 text-only canvases, so a small ``canvases`` limit is useful for sequential
 rendering. ``pages`` bounds page wrappers, while ``resolved_objects`` and
-``registry_objects`` bound lower-level document values.
+``registry_objects`` bound lower-level document values. ``decoders`` and
+``cmaps`` apply to parsed font-decoding state.
+
+A useful tuning sequence is:
+
+#. Start with the defaults and record runtime and peak memory for a
+   representative document.
+#. For sequential rendering, limit ``canvases`` and ``pages`` first.
+#. If retained memory still grows, limit ``resolved_objects`` and
+   ``registry_objects``.
+#. Limit ``decoders`` and ``cmaps`` only when documents contain many fonts or
+   the process opens many different documents.
+#. Inspect eviction and hit counters. Very high eviction with repeated page
+   access may mean the corresponding limit is too small.
 
 Inspect and clear caches
 ------------------------
@@ -60,6 +106,22 @@ values explicitly. Clearing a viewer keeps its current page usable and clears
 rendered canvases and decoder state. Lookup indexes remain available, so a
 later access does not restart a brute-force scan.
 
+Measure a large-document workload
+---------------------------------
+
+The source repository includes a deterministic benchmark harness for parser,
+page-tree, rendering, object-stream, cache, and peak-memory workloads. It does
+not download PDFs or invoke another PDF implementation. To measure a local
+document without adding it to the repository::
+
+  python benchmarks/run.py --external /path/to/large.pdf \
+      --external-pages 1,100,200 --external-random-count 25 \
+      --repeat 5 --output external-results.json
+
+See the `benchmark guide
+<https://github.com/maxpmaxp/pdfreader/blob/master/benchmarks/README.rst>`_ for
+reproducibility requirements and safe base-versus-candidate comparisons.
+
 Compatibility
 -------------
 
@@ -67,3 +129,8 @@ Compatibility
 unlimited behavior. Bounded mode is opt-in. It changes retention and may cause
 an evicted object to be represented by a new Python wrapper when revisited;
 the decoded PDF value and extracted output remain unchanged.
+
+For constructor parameters and statistics properties, see the
+:doc:`api/document` and :doc:`api/viewer` references. For unresolved font codes
+encountered during a large extraction job, continue with
+:doc:`text-extraction`.

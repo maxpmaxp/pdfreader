@@ -1,0 +1,135 @@
+.. meta::
+   :description: Diagnose missing or incorrect PDF text in Python with pdfreader glyph diagnostics, custom font mappings, and unknown-glyph policies.
+   :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
+   :og:title: Diagnose and customize PDF text extraction with pdfreader
+   :og:description: Inspect unresolved PDF font codes, add document-local Unicode mappings, and choose safe fallback behavior.
+   :og:site_name: pdfreader documentation
+   :og:type: article
+
+Diagnose and customize PDF text extraction
+===========================================
+
+PDF files usually store text as font-specific character codes. A code such as
+``02`` does not inherently mean a Unicode character: its meaning depends on
+the active font and the mappings embedded in that PDF. When a document omits
+or corrupts those mappings, extracted text can contain unexpected characters
+even though the page looks correct in a visual PDF reader.
+
+pdfreader first uses reliable PDF information such as ``ActualText``,
+``ToUnicode``, standard encodings, and encoding ``Differences``. Its optional
+glyph tools cover the remaining unresolved codes without changing the default
+extraction behavior.
+
+Confirm the text-extraction boundary
+------------------------------------
+
+:attr:`~pdfreader.viewer.SimpleCanvas.strings` contains decoded fragments in
+PDF content-stream order. It does not reconstruct visual paragraphs, columns,
+tables, or reading order. Before adding a custom mapping, check whether the
+problem is an unresolved character code or a layout-reconstruction task. See
+:doc:`examples/extract_page_text` for the available text representations.
+
+Collect unknown-glyph diagnostics
+---------------------------------
+
+Enable diagnostics when you need to identify the font and raw source bytes
+behind unresolved text::
+
+  from pdfreader import SimplePDFViewer
+
+  with open("document.pdf", "rb") as stream:
+      viewer = SimplePDFViewer(stream, collect_glyph_diagnostics=True)
+      for canvas in viewer:
+          process(canvas.strings)
+
+      for diagnostic in viewer.glyph_diagnostics:
+          print(
+              diagnostic.font_key,
+              diagnostic.code_hex,
+              diagnostic.count,
+              diagnostic.page_numbers,
+          )
+
+Diagnostics are disabled by default. Enabling them preserves the historical
+``strings`` and ``text_content`` output. Repeated occurrences are aggregated,
+and page numbers and font resource names provide bounded context. Use
+``viewer.glyph_diagnostics.clear()`` to discard collected records without
+disabling collection.
+
+``font_key`` is a stable identity within the current document. ``font_name``
+is display metadata and may be missing or duplicated. ``raw_code`` contains
+the original bytes; ``code_hex`` is the same value formatted as uppercase
+hexadecimal. ``cid`` and ``gid`` are populated only when the PDF provides a
+reliable value.
+
+Add a document-local glyph resolver
+-----------------------------------
+
+After confirming the intended text independently, pass a callback that maps
+an unresolved :class:`~pdfreader.GlyphInfo` to a Unicode string::
+
+  def resolve_glyph(info):
+      replacements = {
+          ("object:17:0", "02"): "α",
+          ("object:17:0", "03"): "β",
+      }
+      return replacements.get((info.font_key, info.code_hex))
+
+  with open("document.pdf", "rb") as stream:
+      viewer = SimplePDFViewer(stream, glyph_resolver=resolve_glyph)
+      viewer.render()
+      text = "".join(viewer.canvas.strings)
+
+Return a string to replace the unresolved code, an empty string to omit it, or
+``None`` to continue to the configured fallback policy. A resolver is scoped
+to one viewer and is also used by nested Form XObjects rendered through that
+viewer. It never becomes a process-global font mapping.
+
+Key mappings by ``font_key`` and ``raw_code`` or ``code_hex``. Do not apply a
+numeric offset or one global character table: PDF character codes can be
+multi-byte and are not interchangeable with CIDs, glyph IDs, or Unicode code
+points.
+
+Choose an unknown-glyph policy
+------------------------------
+
+``unknown_glyph_policy`` controls codes that reliable PDF mappings and the
+custom resolver do not handle:
+
+``legacy``
+  Preserve pdfreader's historical fallback. This is the default.
+
+``diagnose``
+  Preserve the legacy fallback and collect structured diagnostics.
+
+``replace``
+  Emit ``unknown_glyph_replacement``. The default replacement is ``�``.
+
+``escape``
+  Emit every raw byte as an ASCII escape. For example, ``8005`` becomes
+  ``\\x80\\x05``.
+
+``raise``
+  Raise :class:`~pdfreader.UnknownGlyphError`. Inspect ``error.glyph`` for the
+  structured font and source-code information.
+
+For pipelines that must never silently accept an unresolved character::
+
+  viewer = SimplePDFViewer(
+      stream,
+      glyph_resolver=resolve_glyph,
+      unknown_glyph_policy="raise",
+  )
+
+For searchable output where a visible placeholder is more useful::
+
+  viewer = SimplePDFViewer(
+      stream,
+      unknown_glyph_policy="replace",
+      unknown_glyph_replacement="[unknown]",
+  )
+
+All resolver and policy behavior is opt-in. Existing applications that do not
+pass these options keep the legacy output. See the :doc:`api/viewer` reference
+for the complete records and constructor parameters, or continue with
+:doc:`large-files` when processing many pages or large documents.

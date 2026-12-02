@@ -1,8 +1,12 @@
 .. meta::
-   :description: SimplePDFViewer and SimpleCanvas API reference for extracting decoded text, images, forms, and annotations from PDF pages.
+   :description: SimplePDFViewer API for extracting PDF text and images, diagnosing glyphs, custom font mappings, and bounded rendering caches.
+   :og:title: Extract PDF page content with SimplePDFViewer
+   :og:description: Render PDF pages, read content-stream text and images, inspect glyph diagnostics, and configure viewer caches.
+   :og:site_name: pdfreader documentation
+   :og:type: article
 
-PDF page content API
-====================
+Extract PDF page content with SimplePDFViewer
+=============================================
 
 :class:`~pdfreader.viewer.SimplePDFViewer` uses a
 :class:`~pdfreader.document.PDFDocument` to navigate pages and interprets each
@@ -57,6 +61,9 @@ and font resource names are retained as bounded context, including text drawn
 inside Form XObjects. ``cid`` and ``gid`` remain ``None`` unless the PDF gives
 pdfreader a reliable value; do not assume that the source code, CID, GID, or
 Unicode code point are interchangeable.
+
+For a task-oriented workflow that starts with an extraction symptom, see
+:doc:`../text-extraction`.
 
 .. autoclass:: pdfreader.GlyphInfo
 
@@ -138,6 +145,9 @@ All resolver and policy behavior is opt-in. With neither option, existing
 extraction output remains unchanged. ``collect_glyph_diagnostics=True`` also
 retains the exact legacy output; use the ``diagnose`` policy when custom glyph
 handling should additionally honor reliable ``ActualText`` spans.
+
+See :doc:`../text-extraction` for mapping guidance and examples of strict and
+replacement-based extraction pipelines.
 
 .. autoclass:: pdfreader.UnknownGlyphError
 

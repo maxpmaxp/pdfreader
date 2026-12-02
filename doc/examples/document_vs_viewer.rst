@@ -58,4 +58,6 @@ Extract displayed images/forms   ``SimplePDFViewer`` and ``SimpleCanvas``
 Reconstruct visual layout        Canvas data plus application-specific logic
 ===============================  ===========================================
 
-Next, choose a task from :doc:`index` or open the :doc:`../api/index`.
+For missing Unicode mappings, continue with :doc:`../text-extraction`. For
+large files or long-running services, see :doc:`../large-files`. Otherwise,
+choose a task from :doc:`index` or open the :doc:`../api/index`.
