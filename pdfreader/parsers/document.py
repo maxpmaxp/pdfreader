@@ -16,8 +16,8 @@ class BruteForceRecursion(Exception):
 class PDFParser(BasicTypesParser):
 
     xref_batch_size = 4096
-    PDF_HEADER = re.compile(b"^%PDF-(\d\.\d)", re.MULTILINE)
-    IPS_HEADER = re.compile(b"^%IPS-Adobe-\d\.\d PDF-(\d\.\d)", re.MULTILINE)
+    PDF_HEADER = re.compile(br"^%PDF-(\d\.\d)", re.MULTILINE)
+    IPS_HEADER = re.compile(br"^%IPS-Adobe-\d\.\d PDF-(\d\.\d)", re.MULTILINE)
 
     @staticmethod
     def is_empty_line(bline):
