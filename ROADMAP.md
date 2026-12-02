@@ -74,6 +74,10 @@ with shared quality gates for compatibility, tests, and releases.
 
 ## Lane B: performance
 
+The measured implementation sequence, acceptance criteria, large-document
+corpus, and release gates for 0.1.17 are tracked in
+[`PERFORMANCE_PLAN_0.1.17.md`](PERFORMANCE_PLAN_0.1.17.md).
+
 1. **Decoder and CMap reuse**
    - Avoid parsing the same font CMap more than once per document.
    - Eliminate duplicate encoding discovery during decoder construction.
