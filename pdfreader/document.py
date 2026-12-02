@@ -28,6 +28,7 @@ class PDFDocument(object):
         """
 
         self.registry = Registry()
+        self._resolved_objects = {}
 
         self.parser = RegistryPDFParser(fobj, self.registry)
         self.header = self.parser.header
@@ -78,6 +79,9 @@ class PDFDocument(object):
         if visited is None:
             visited = []
 
+        if lazy and isinstance(obj, IndirectReference):
+            return self.obj_by_ref(obj)
+
         on_return = None
         if isinstance(obj, IndirectReference):
             if obj not in visited:
@@ -109,8 +113,11 @@ class PDFDocument(object):
         return self.parser.locate_object(num, gen)
 
     def obj_by_ref(self, objref):
-        obj = self.parser.locate_object(objref.num, objref.gen)
-        return obj_factory(self, obj)
+        key = objref.num, objref.gen
+        if key not in self._resolved_objects:
+            obj = self.parser.locate_object(objref.num, objref.gen)
+            self._resolved_objects[key] = obj_factory(self, obj)
+        return self._resolved_objects[key]
 
     def locate_encrypt_by_ref(self, objref):
         """ Locates Encrypt object by ref from a stream-style xref.
