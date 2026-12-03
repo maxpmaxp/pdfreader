@@ -54,6 +54,39 @@ class _LazyResourceMap(object):
         return [(key, self[key]) for key in self._values]
 
 
+class _InvalidResourceMap(object):
+    """Defer a selected malformed resource until a handler needs it."""
+
+    def __init__(self, error):
+        self._error = error
+
+    def _raise(self):
+        raise self._error
+
+    def __bool__(self):
+        return True
+
+    __nonzero__ = __bool__
+
+    def __contains__(self, key):
+        self._raise()
+
+    def __getitem__(self, key):
+        self._raise()
+
+    def get(self, key, default=None):
+        self._raise()
+
+    def keys(self):
+        self._raise()
+
+    def values(self):
+        self._raise()
+
+    def items(self):
+        self._raise()
+
+
 class Resources(object):
     """ Page resources.
         See `sec 7.8.3 Resource Dictionaries <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=82>`_ """
@@ -61,25 +94,45 @@ class Resources(object):
 
     def __init__(self, **kwargs):
         self._font_references = kwargs.pop('_font_references', {})
-        self.ExtGState = kwargs.get('ExtGState') or {}
-        self.ColorSpace = kwargs.get('ColorSpace') or {}
-        self.Pattern = kwargs.get('Pattern') or {}
-        self.Shading = kwargs.get('Shading') or {}
-        self.XObject = kwargs.get('XObject') or {}
-        self.Font = kwargs.get('Font') or {}
+        invalid_resources = kwargs.pop('_invalid_resources', {})
+
+        def resource_value(name, default):
+            if name in invalid_resources:
+                return _InvalidResourceMap(invalid_resources[name])
+            return kwargs.get(name) or default
+
+        self.ExtGState = resource_value('ExtGState', {})
+        self.ColorSpace = resource_value('ColorSpace', {})
+        self.Pattern = resource_value('Pattern', {})
+        self.Shading = resource_value('Shading', {})
+        self.XObject = resource_value('XObject', {})
+        self.Font = resource_value('Font', {})
         self.ProcSet = kwargs.get('ProcSet') or set() # supposed to be a set predefined procedures names
-        self.Properties = kwargs.get('Properties') or {}
+        self.Properties = resource_value('Properties', {})
 
     def font_reference(self, name):
         """Return the original indirect reference for a font, if available."""
         return self._font_references.get(name)
 
     @classmethod
-    def from_page(cls, page: Page, resources_stack=None, intent=None):
+    def from_page(cls, page: Page, resources_stack=None, intent=None, lazy=False):
         """ Creates Resources object from Page instance """
 
         if intent is not None and not intent.full:
-            return cls._from_page_selective(page, resources_stack, intent)
+            return cls._from_page_selective(
+                page,
+                resources_stack,
+                intent,
+                tolerate_invalid=lazy,
+            )
+
+        if lazy:
+            return cls._from_page_selective(
+                page,
+                resources_stack,
+                intent,
+                tolerate_invalid=True,
+            )
 
         resources_stack = resources_stack or []
         # get current page resources
@@ -152,9 +205,19 @@ class Resources(object):
         return Resources(**kwargs)
 
     @classmethod
-    def _from_page_selective(cls, page, resources_stack, intent):
-        if not intent.resource_fields:
+    def _from_page_selective(
+        cls,
+        page,
+        resources_stack,
+        intent,
+        tolerate_invalid=False,
+    ):
+        if intent is None or intent.full:
+            selected = set(cls._fields)
+        elif not intent.resource_fields:
             return cls()
+        else:
+            selected = intent.resource_fields
 
         resources_stack = list(resources_stack or [])
         node = page
@@ -168,9 +231,9 @@ class Resources(object):
             if parent_resources:
                 resources_stack.append(parent_resources)
 
-        selected = intent.resource_fields
         raw_fields = {}
         font_references = {}
+        invalid_resources = {}
 
         while resources_stack:
             resource_dictionary = resources_stack.pop()
@@ -180,6 +243,7 @@ class Resources(object):
 
                 value = _build_resource_value(resource_dictionary, raw_value)
                 if isinstance(value, Dictionary):
+                    invalid_resources.pop(entry, None)
                     target = raw_fields.setdefault(entry, {})
                     for key, item in _raw_items(value):
                         target[key] = item
@@ -190,6 +254,18 @@ class Resources(object):
                             else:
                                 font_references[key] = reference
                 elif isinstance(value, Array):
+                    if entry != 'ProcSet':
+                        error = ResourceException(
+                            "PDF resource {!r} must be a dictionary.".format(entry),
+                            resource=str(entry),
+                            recovery_action="repair the page resource dictionary or use another PDF",
+                        )
+                        if tolerate_invalid:
+                            raw_fields.pop(entry, None)
+                            invalid_resources[entry] = error
+                            continue
+                        raise error
+                    invalid_resources.pop(entry, None)
                     if entry not in raw_fields:
                         raw_fields[entry] = set()
                     try:
@@ -198,13 +274,25 @@ class Resources(object):
                                 raw_fields[entry].add(pname)
                             else:
                                 raw_fields[entry].update(pname)
-                    except (AttributeError, TypeError, ValueError) as error:
-                        raise ResourceException(
+                    except (AttributeError, TypeError, ValueError) as cause:
+                        error = ResourceException(
                             "PDF resource {!r} has invalid array values.".format(entry),
                             resource=str(entry),
                             recovery_action="repair the page resource dictionary or use another PDF",
-                        ) from error
+                        )
+                        if tolerate_invalid:
+                            raw_fields.pop(entry, None)
+                            invalid_resources[entry] = error
+                            continue
+                        raise error from cause
                 else:
+                    if tolerate_invalid:
+                        invalid_resources[entry] = ResourceException(
+                            "PDF resource {!r} has an unsupported value.".format(entry),
+                            resource=str(entry),
+                            recovery_action="repair the page resource dictionary or use another PDF",
+                        )
+                        continue
                     raise ResourceException(
                         "PDF resource {!r} has an unsupported value.".format(entry),
                         resource=str(entry),
@@ -216,9 +304,13 @@ class Resources(object):
             for entry, values in raw_fields.items()
             if isinstance(values, dict)
         )
-        if "ProcSet" in raw_fields:
-            kwargs["ProcSet"] = raw_fields["ProcSet"]
+        kwargs.update(
+            (entry, values)
+            for entry, values in raw_fields.items()
+            if isinstance(values, set)
+        )
         kwargs["_font_references"] = font_references
+        kwargs["_invalid_resources"] = invalid_resources
         return cls(**kwargs)
 
 

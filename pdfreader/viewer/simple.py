@@ -12,7 +12,7 @@ from ..parsers.content import ContentParser
 from ..types.content import Operator, InlineImage
 from ..types.native import HexString, String, Dictionary, Array, Boolean, Name, Decimal, Integer
 from ..types.objects import Image, Form
-from ..intent import ExtractionIntent
+from ..intent import DEFAULT_EXTRACTION_INTENT
 from ..utils import pdf_escape_string
 from .canvas import SimpleCanvas
 from .resources import Resources
@@ -86,7 +86,7 @@ class TextOperatorsMixin(object):
     @property
     def extraction_intent(self):
         return getattr(self, "_extraction_intent", None) \
-            or ExtractionIntent.full_rendering()
+            or DEFAULT_EXTRACTION_INTENT
 
     def __init__(self, *args, **kwargs):
         decoder_cache = kwargs.pop('decoder_cache', None)
@@ -398,9 +398,6 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
     #: Reflects current graphical state. :class:`~pdfreader.viewer.GraphicsStateStack` instance.
     gss = None
 
-    #: Current page resources. :class:`~pdfreader.viewer.Resources` instance.
-    resources = None
-
     #: Contains current page number
     current_page_number = None
 
@@ -457,9 +454,16 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
         if not xobj:
             log.debug("Can't locate XObject {}".format(name))
         else:
-            if isinstance(xobj, Image) and name not in self.canvas.forms:
+            if (
+                isinstance(xobj, Image)
+                and self.extraction_intent.needs_images
+            ):
                 self.canvas.images[name] = xobj
-            elif isinstance(xobj, Form) and name not in self.canvas.forms:
+            elif (
+                isinstance(xobj, Form)
+                and self.extraction_intent.needs_forms
+                and name not in self.canvas.forms
+            ):
                 # render form and save
                 form_resources = xobj.Resources
                 rs = [form_resources] if form_resources else []
@@ -468,6 +472,7 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
                     self.current_page,
                     resources_stack=rs,
                     intent=form_intent,
+                    lazy=True,
                 )
                 subviewer = FormViewer(xobj.filtered, resources, self.gss,
                                        decoder_cache=self._decoder_cache,

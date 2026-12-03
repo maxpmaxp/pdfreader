@@ -7,7 +7,7 @@ from ..exceptions import NavigationException
 from ..types.content import Operator, InlineImage
 from ..types.objects import StreamBasedObject, clear_resolved_object_caches
 from .graphicsstate import GraphicsStateStack, GraphicsState
-from ..intent import ExtractionIntent
+from ..intent import DEFAULT_EXTRACTION_INTENT
 from .resources import Resources
 
 
@@ -103,7 +103,20 @@ class ContextualViewer(object):
 
     @property
     def extraction_intent(self):
-        return self._extraction_intent or ExtractionIntent.full_rendering()
+        return self._extraction_intent or DEFAULT_EXTRACTION_INTENT
+
+    @property
+    def resources(self):
+        if getattr(self, "_resources_deferred", False):
+            resources = self.get_resources()
+            self._resources = resources
+            self._resources_deferred = False
+        return self._resources
+
+    @resources.setter
+    def resources(self, value):
+        self._resources = value
+        self._resources_deferred = False
 
     def get_handler_name(self, obj, stage):
         name = stage
@@ -246,6 +259,7 @@ class PDFViewer(ContextualViewer):
         self, fobj, password='', cache_limits=None, index=None, use_mmap=False
     ):
         """ Constructor method """
+        self._defer_initial_resources = True
         self.cache_limits = normalize_cache_limits(cache_limits)
         self._pages = create_cache(self.cache_limits.pages)
         self.current_page_number = None
@@ -260,6 +274,7 @@ class PDFViewer(ContextualViewer):
             super(PDFViewer, self).__init__(
                 None, Resources(), self.graphics_state_stack_class()
             )
+            self._defer_initial_resources = False
         except BaseException:
             if hasattr(self, "doc"):
                 self.doc.close()
@@ -387,9 +402,12 @@ class PDFViewer(ContextualViewer):
         return name
 
     def get_resources(self):
+        if self._extraction_intent is None or self._extraction_intent.full:
+            return Resources.from_page(self.current_page)
         return Resources.from_page(
             self.current_page,
             intent=self._extraction_intent,
+            lazy=True,
         )
 
     # Events
@@ -407,7 +425,14 @@ class PDFViewer(ContextualViewer):
         if self.extraction_intent.needs_annotations:
             self.canvas.annotations = self.current_page.Annots
         self.gss = GraphicsStateStack()
-        self.resources = self.get_resources()
+        if (
+            getattr(self, "_defer_initial_resources", False)
+            and self._extraction_intent is None
+        ):
+            self._resources_deferred = True
+        else:
+            self.resources = self.get_resources()
+            self._resources_deferred = False
 
         # get content stream
         if not self.extraction_intent.needs_content:

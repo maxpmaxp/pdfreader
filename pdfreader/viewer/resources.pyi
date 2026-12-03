@@ -21,4 +21,5 @@ class Resources:
         page: Any,
         resources_stack: Optional[List[Any]] = ...,
         intent: Optional[Any] = ...,
+        lazy: bool = ...,
     ) -> "Resources": ...

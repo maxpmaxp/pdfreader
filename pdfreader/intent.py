@@ -35,15 +35,13 @@ class ExtractionIntent(object):
     def needs_text(self):
         return self.full or bool(
             self._category_set.intersection(
-                (self.TEXT, self.FORMS, self.DIAGNOSTICS)
+                (self.TEXT, self.DIAGNOSTICS)
             )
         )
 
     @property
     def needs_images(self):
-        return self.full or bool(
-            self._category_set.intersection((self.IMAGES, self.FORMS))
-        )
+        return self.full or self.IMAGES in self._category_set
 
     @property
     def needs_forms(self):
@@ -74,11 +72,19 @@ class ExtractionIntent(object):
 
     def for_form(self):
         """Return the intent required to build a requested form canvas."""
-        if self.full or self.FORMS in self._category_set:
+        if self.full:
             return self.full_rendering()
+        if self.FORMS in self._category_set:
+            categories = [self.TEXT, self.IMAGES, self.FORMS]
+            if self.DIAGNOSTICS in self._category_set:
+                categories.append(self.DIAGNOSTICS)
+            return self.from_categories(categories)
         if self.DIAGNOSTICS in self._category_set:
             return self.from_categories((self.DIAGNOSTICS,))
         return self
 
 
-__all__ = ("ExtractionIntent",)
+DEFAULT_EXTRACTION_INTENT = ExtractionIntent.full_rendering()
+
+
+__all__ = ("ExtractionIntent", "DEFAULT_EXTRACTION_INTENT")

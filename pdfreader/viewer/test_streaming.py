@@ -9,6 +9,7 @@ from pdfreader import (
     ExtractionCategories,
     SimplePDFViewer,
 )
+from pdfreader.exceptions import ResourceException
 
 from .test_glyph_diagnostics import _pdf, _stream, glyph_diagnostic_pdf
 
@@ -90,6 +91,107 @@ def malformed_optional_resource_pdf():
     return _pdf(objects)
 
 
+def forms_only_pdf():
+    objects = OrderedDict()
+    objects[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objects[2] = b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+    objects[3] = (
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] "
+        b"/Resources << /Font << /Bad (notfont) >> "
+        b"/XObject << /Fm 5 0 R /Im 6 0 R >> >> /Contents 4 0 R >>"
+    )
+    objects[4] = _stream(b"BT /Bad 10 Tf <00> Tj ET /Fm Do /Im Do")
+    objects[5] = _stream(
+        b"BT ET",
+        prefix=b"/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+    )
+    objects[6] = _stream(
+        b"\x00",
+        prefix=(
+            b"/Type /XObject /Subtype /Image /Width 1 /Height 1 "
+            b"/ColorSpace /DeviceGray /BitsPerComponent 8"
+        ),
+    )
+    return _pdf(objects)
+
+
+def forms_with_malformed_unused_font_pdf():
+    objects = OrderedDict()
+    objects[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objects[2] = b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+    objects[3] = (
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] "
+        b"/Resources << /Font 9 /XObject << /Fm 5 0 R >> >> "
+        b"/Contents 4 0 R >>"
+    )
+    objects[4] = _stream(b"/Fm Do")
+    objects[5] = _stream(
+        b"BT ET",
+        prefix=b"/Type /XObject /Subtype /Form /BBox [0 0 10 10]",
+    )
+    objects[9] = b"9"
+    return _pdf(objects)
+
+
+def malformed_selected_resource_pdf(resource, content):
+    objects = OrderedDict()
+    objects[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objects[2] = b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+    objects[3] = (
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] "
+        b"/Resources " + resource + b" /Contents 4 0 R >>"
+    )
+    objects[4] = _stream(content)
+    objects[9] = b"9"
+    return _pdf(objects)
+
+
+def malformed_form_xobject_pdf():
+    objects = OrderedDict()
+    objects[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objects[2] = b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+    objects[3] = (
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] "
+        b"/Resources << /XObject << /Fm 5 0 R /Im 6 0 R >> >> "
+        b"/Contents 4 0 R >>"
+    )
+    objects[4] = _stream(b"/Fm Do /Im Do")
+    objects[5] = _stream(
+        b"not decoded",
+        prefix=(
+            b"/Type /XObject /Subtype /Form /BBox [0 0 10 10] "
+            b"/Filter /NotARealFilter"
+        ),
+    )
+    objects[6] = _stream(
+        b"\x00",
+        prefix=(
+            b"/Type /XObject /Subtype /Image /Width 1 /Height 1 "
+            b"/ColorSpace /DeviceGray /BitsPerComponent 8"
+        ),
+    )
+    return _pdf(objects)
+
+
+def malformed_form_procset_pdf():
+    objects = OrderedDict()
+    objects[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objects[2] = b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+    objects[3] = (
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] "
+        b"/Resources << /XObject << /Fm 5 0 R >> >> /Contents 4 0 R >>"
+    )
+    objects[4] = _stream(b"/Fm Do")
+    objects[5] = _stream(
+        b"BT ET",
+        prefix=(
+            b"/Type /XObject /Subtype /Form /BBox [0 0 10 10] "
+            b"/Resources << /ProcSet [9] >>"
+        ),
+    )
+    return _pdf(objects)
+
+
 class StreamingViewerTests(unittest.TestCase):
 
     @staticmethod
@@ -154,6 +256,15 @@ class StreamingViewerTests(unittest.TestCase):
         self.assertEqual({}, viewer.resources.XObject)
         pages.close()
 
+    def test_ordinary_viewer_keeps_eager_resource_maps_and_errors(self):
+        viewer = SimplePDFViewer(BytesIO(selective_resources_pdf()))
+
+        self.assertIsInstance(viewer.resources.Font, dict)
+        self.assertIsInstance(viewer.resources.XObject, dict)
+        viewer = SimplePDFViewer(BytesIO(malformed_optional_resource_pdf()))
+        with self.assertRaises(ResourceException):
+            viewer.navigate(2)
+
     def test_images_resolve_only_referenced_xobjects(self):
         viewer = SimplePDFViewer(BytesIO(selective_resources_pdf()))
         resolved = []
@@ -186,6 +297,90 @@ class StreamingViewerTests(unittest.TestCase):
             ["€"], page[ExtractionCategories.TEXT]["strings"]
         )
 
+    def test_forms_mode_skips_unrelated_page_resources(self):
+        viewer = SimplePDFViewer(BytesIO(forms_only_pdf()))
+
+        page = next(viewer.stream_pages(ExtractionCategories.FORMS))
+
+        self.assertEqual(1, len(page[ExtractionCategories.FORMS]))
+        self.assertNotIn(ExtractionCategories.TEXT, page)
+        self.assertEqual({}, viewer.resources.Font)
+
+    def test_forms_mode_skips_malformed_unused_font(self):
+        viewer = SimplePDFViewer(
+            BytesIO(forms_with_malformed_unused_font_pdf())
+        )
+
+        page = next(viewer.stream_pages(ExtractionCategories.FORMS))
+
+        self.assertEqual(1, len(page[ExtractionCategories.FORMS]))
+
+    def test_forms_mode_cleanup_defers_unused_malformed_font(self):
+        viewer = SimplePDFViewer(
+            BytesIO(forms_with_malformed_unused_font_pdf())
+        )
+        pages = viewer.stream_pages(ExtractionCategories.FORMS)
+        next(pages)
+
+        pages.close()
+
+        self.assertIsNone(viewer._extraction_intent)
+        with self.assertRaises(ResourceException):
+            viewer.resources
+        viewer.close()
+
+    def test_forms_mode_exhaustion_defers_unused_malformed_font(self):
+        viewer = SimplePDFViewer(
+            BytesIO(forms_with_malformed_unused_font_pdf())
+        )
+
+        pages = viewer.stream_pages(ExtractionCategories.FORMS)
+        self.assertEqual(1, len(list(pages)))
+        self.assertIsNone(viewer._extraction_intent)
+        with self.assertRaises(ResourceException):
+            viewer.resources
+        viewer.close()
+
+    def test_selected_malformed_resource_fails_when_used(self):
+        viewer = SimplePDFViewer(
+            BytesIO(malformed_selected_resource_pdf(
+                b"<< /Font 9 >>",
+                b"BT /Bad 10 Tf <00> Tj ET",
+            ))
+        )
+
+        with self.assertRaises(ResourceException):
+            next(viewer.stream_pages(ExtractionCategories.TEXT))
+        viewer.close()
+
+    def test_invalid_selected_resource_array_is_focused_error(self):
+        viewer = SimplePDFViewer(
+            BytesIO(malformed_selected_resource_pdf(
+                b"<< /XObject [/Im] >>",
+                b"/Im Do",
+            ))
+        )
+
+        with self.assertRaises(ResourceException):
+            next(viewer.stream_pages(ExtractionCategories.IMAGES))
+        viewer.close()
+
+    def test_full_rendering_skips_malformed_unused_procset(self):
+        viewer = SimplePDFViewer(BytesIO(malformed_form_procset_pdf()))
+
+        next(viewer.stream_pages(ExtractionCategories.FULL_RENDERING))
+        viewer.close()
+
+    def test_images_mode_skips_form_xobjects(self):
+        viewer = SimplePDFViewer(BytesIO(malformed_form_xobject_pdf()))
+
+        page = next(viewer.stream_pages(ExtractionCategories.IMAGES))
+
+        self.assertEqual(
+            ["Im"],
+            [item["name"] for item in page[ExtractionCategories.IMAGES]["xobjects"]],
+        )
+
     def test_annotations_mode_does_not_decode_page_content(self):
         viewer = self.open_viewer("annot-sample.pdf")
 
@@ -211,11 +406,8 @@ class StreamingViewerTests(unittest.TestCase):
             ["Text"],
             [item["subtype"] for item in page[ExtractionCategories.ANNOTATIONS]],
         )
-        self.assertEqual(
-            (ExtractionCategories.ANNOTATIONS,),
-            viewer._extraction_intent.categories,
-        )
-        self.assertEqual(b"", viewer.stream)
+        self.assertIsNone(viewer._extraction_intent)
+        self.assertEqual(b"BT ET", viewer.stream)
         self.assertEqual({}, viewer.resources.XObject)
         viewer.render()
         viewer.close()
