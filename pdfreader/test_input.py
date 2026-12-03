@@ -9,6 +9,7 @@ from unittest import mock
 from benchmarks.fixtures import navigation_page_tree_pdf
 from pdfreader import PDFDocument, SimplePDFViewer
 from pdfreader.input import RandomAccessInput
+import pdfreader.input as input_module
 
 
 class _FileWrapper(object):
@@ -30,6 +31,10 @@ class _FileWrapper(object):
 
 class RandomAccessInputTests(unittest.TestCase):
 
+    def require_mmap(self):
+        if input_module._mmap is None:
+            self.skipTest("mmap is unavailable on this platform")
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.path = os.path.join(self.directory.name, "document.pdf")
@@ -40,6 +45,7 @@ class RandomAccessInputTests(unittest.TestCase):
         self.directory.cleanup()
 
     def test_regular_path_is_mapped_only_when_opted_in(self):
+        self.require_mmap()
         ordinary = RandomAccessInput(self.path)
         mapped = RandomAccessInput(self.path, use_mmap=True)
         try:
@@ -70,6 +76,7 @@ class RandomAccessInputTests(unittest.TestCase):
             stream.close()
 
     def test_truncating_source_after_mapping_keeps_snapshot_stable(self):
+        self.require_mmap()
         document = PDFDocument(self.path, use_mmap=True)
         try:
             with open(self.path, "r+b") as source:
@@ -100,6 +107,22 @@ class RandomAccessInputTests(unittest.TestCase):
             finally:
                 source.close()
 
+    def test_buffered_transcoding_stream_with_a_descriptor_is_not_mapped(self):
+        compressed_path = os.path.join(
+            self.directory.name, "buffered-document.pdf.gz"
+        )
+        with gzip.open(compressed_path, "wb") as destination:
+            destination.write(navigation_page_tree_pdf())
+        with gzip.open(compressed_path, "rb") as compressed:
+            buffered = io.BufferedReader(compressed)
+            source = RandomAccessInput(buffered, use_mmap=True)
+            try:
+                self.assertFalse(source.is_mapped)
+                self.assertEqual(b"%PDF-", source.fileobj.read(5))
+            finally:
+                source.close()
+                buffered.close()
+
     def test_wrapped_file_with_a_descriptor_is_not_mapped(self):
         with open(self.path, "rb") as fileobj:
             source = RandomAccessInput(_FileWrapper(fileobj), use_mmap=True)
@@ -107,6 +130,7 @@ class RandomAccessInputTests(unittest.TestCase):
             source.close()
 
     def test_document_close_does_not_close_borrowed_file(self):
+        self.require_mmap()
         source = open(self.path, "rb")
         document = PDFDocument(source, use_mmap=True)
         try:
@@ -163,6 +187,7 @@ class RandomAccessInputTests(unittest.TestCase):
         self.assertTrue(owned.closed)
 
     def test_concurrent_mapped_readers_have_independent_positions(self):
+        self.require_mmap()
         results = []
         failures = []
 

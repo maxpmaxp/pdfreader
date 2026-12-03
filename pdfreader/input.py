@@ -67,10 +67,14 @@ class RandomAccessInput(object):
     def _try_mmap(fileobj):
         if _mmap is None:
             return None
-        byte_preserving_types = (io.FileIO, io.BufferedReader, io.BufferedRandom)
-        if type(fileobj) not in byte_preserving_types:
+        if type(fileobj) is io.FileIO:
+            source = fileobj
+        elif type(fileobj) in (io.BufferedReader, io.BufferedRandom):
+            source = getattr(fileobj, "raw", None)
+            if type(source) is not io.FileIO:
+                return None
+        else:
             return None
-        source = fileobj
 
         mapping = None
         original_position = None

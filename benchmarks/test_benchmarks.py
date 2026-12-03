@@ -19,6 +19,7 @@ from benchmarks.fixtures import (
 from benchmarks.run import ALL_CASES_BY_NAME, _facts, _render_selected_case
 from pdfreader import CacheLimits
 from pdfreader.document import PDFDocument
+import pdfreader.input as input_module
 
 
 EXPECTED_FIXTURES = {
@@ -57,6 +58,8 @@ class GeneratedFixtureTests(unittest.TestCase):
             self.assertEqual(expected[1], hashlib.sha256(first).hexdigest())
 
     def test_mmap_benchmark_reports_mapped_external_input(self):
+        if input_module._mmap is None:
+            self.skipTest("mmap is unavailable on this platform")
         case = ALL_CASES_BY_NAME["external_initialize"]
         with tempfile.NamedTemporaryFile(suffix=".pdf") as source:
             source.write(navigation_page_tree_pdf())
