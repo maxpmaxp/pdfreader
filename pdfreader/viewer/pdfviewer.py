@@ -39,6 +39,9 @@ class CanvasIterator(object):
         self.viewer = viewer
         self.last_page_reached = False
 
+    def __iter__(self):
+        return self
+
     def __next__(self):
         if self.last_page_reached:
             raise StopIteration()
@@ -57,6 +60,9 @@ class PagesIterator(object):
     def __init__(self, viewer):
         self.viewer = viewer
         self.last_page_reached = False
+
+    def __iter__(self):
+        return self
 
     def __next__(self):
         if self.last_page_reached:
@@ -230,18 +236,42 @@ class PDFViewer(ContextualViewer):
 
     operators_aliases = {}
 
-    def __init__(self, fobj, password='', cache_limits=None, index=None):
+    def __init__(
+        self, fobj, password='', cache_limits=None, index=None, use_mmap=False
+    ):
         """ Constructor method """
         self.cache_limits = normalize_cache_limits(cache_limits)
         self._pages = create_cache(self.cache_limits.pages)
         self.current_page_number = None
-        self.doc = PDFDocument(
-            fobj,
-            password=password,
-            cache_limits=self.cache_limits,
-            index=index,
-        )
-        super(PDFViewer, self).__init__(None, Resources(), self.graphics_state_stack_class())
+        try:
+            self.doc = PDFDocument(
+                fobj,
+                password=password,
+                cache_limits=self.cache_limits,
+                index=index,
+                use_mmap=use_mmap,
+            )
+            super(PDFViewer, self).__init__(
+                None, Resources(), self.graphics_state_stack_class()
+            )
+        except BaseException:
+            if hasattr(self, "doc"):
+                self.doc.close()
+            raise
+
+    def close(self):
+        """Release resources owned by the underlying document."""
+        self.doc.close()
+
+    @property
+    def closed(self):
+        return self.doc.closed
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, type, value, traceback):
+        self.close()
 
     @property
     def metadata(self):

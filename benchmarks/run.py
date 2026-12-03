@@ -59,6 +59,7 @@ CASES_BY_NAME = dict((case.name, case) for case in CASES)
 EXTERNAL_CASES = (
     Case("external_initialize", "__external__", "initialize"),
     Case("external_enumerate", "__external__", "enumerate"),
+    Case("external_render", "__external__", "render"),
     Case("external_render_selected", "__external__", "render_selected"),
     Case("external_random_navigation", "__external__", "random_navigation"),
 )
@@ -127,7 +128,10 @@ def _revision():
     }
 
 
-def _workload(selected_cases, repeat, check_only, selected_pages, random_count):
+def _workload(
+    selected_cases, repeat, check_only, selected_pages, random_count,
+    use_mmap=False,
+):
     uses_external = any(
         case.fixture == "__external__" for case in selected_cases
     )
@@ -144,6 +148,7 @@ def _workload(selected_cases, repeat, check_only, selected_pages, random_count):
         "external_random_count": random_count if uses_external else None,
         "measurement": "semantic-only" if check_only else "runtime-and-memory",
         "repeat": repeat,
+        "use_mmap": bool(use_mmap),
         "python_hash_seed": "0",
     }
 
@@ -153,10 +158,10 @@ def _stream_lengths(contents):
     return [len(stream.stream) for stream in streams]
 
 
-def _parse_document(source):
+def _parse_document(source, use_mmap=False):
     from pdfreader import PDFDocument
 
-    document = PDFDocument(source)
+    document = PDFDocument(source, use_mmap=use_mmap)
     pages = list(document.pages())
     summary = {
         "header_version": document.header.version,
@@ -207,10 +212,10 @@ def _canvas_summary(canvas):
     }
 
 
-def _render_document(source):
+def _render_document(source, use_mmap=False):
     from pdfreader import SimplePDFViewer
 
-    viewer = SimplePDFViewer(source)
+    viewer = SimplePDFViewer(source, use_mmap=use_mmap)
     canvases = list(viewer)
     return viewer, canvases
 
@@ -296,6 +301,9 @@ def _document_statistics(owner):
     document = getattr(owner, "doc", owner)
     registry = document.registry
     statistics_result = {
+        "input_mapped": bool(
+            getattr(getattr(document, "_input", None), "is_mapped", False)
+        ),
         "registry_offsets": len(registry.indirect_object_offsets),
         "registry_objects": len(registry.known_indirect_objects),
         "resolved_objects": len(document._resolved_objects),
@@ -338,11 +346,11 @@ def _document_statistics(owner):
     return statistics_result
 
 
-def _initialize_case(source):
+def _initialize_case(source, use_mmap=False):
     from pdfreader import PDFDocument
 
     started = time.perf_counter()
-    document = PDFDocument(source)
+    document = PDFDocument(source, use_mmap=use_mmap)
     elapsed = time.perf_counter() - started
     summary = {
         "header_version": document.header.version,
@@ -352,10 +360,10 @@ def _initialize_case(source):
     return document, summary, summary, elapsed
 
 
-def _enumerate_case(source):
+def _enumerate_case(source, use_mmap=False):
     from pdfreader import PDFDocument
 
-    document = PDFDocument(source)
+    document = PDFDocument(source, use_mmap=use_mmap)
     started = time.perf_counter()
     pages = list(document.pages())
     elapsed = time.perf_counter() - started
@@ -368,10 +376,10 @@ def _enumerate_case(source):
     return document, pages, summary, elapsed
 
 
-def _render_selected_case(source, selected_pages):
+def _render_selected_case(source, selected_pages, use_mmap=False):
     from pdfreader import SimplePDFViewer
 
-    viewer = SimplePDFViewer(source)
+    viewer = SimplePDFViewer(source, use_mmap=use_mmap)
     page_count = int(viewer.doc.root.Pages.Count)
     canvases = []
     started = time.perf_counter()
@@ -399,11 +407,11 @@ def _render_selected_summary(canvases, summary_context):
     }
 
 
-def _object_stream_case(source, resolve_all=False):
+def _object_stream_case(source, resolve_all=False, use_mmap=False):
     from pdfreader import PDFDocument
     from pdfreader.types import IndirectReference
 
-    document = PDFDocument(source)
+    document = PDFDocument(source, use_mmap=use_mmap)
     started = time.perf_counter()
     object_stream = document.root.ObjectStream
     if resolve_all:
@@ -428,7 +436,7 @@ def _object_stream_case(source, resolve_all=False):
     return document, generated, summary, elapsed
 
 
-def _bounded_object_stream_case(source):
+def _bounded_object_stream_case(source, use_mmap=False):
     from pdfreader import CacheLimits, PDFDocument
     from pdfreader.types import IndirectReference
 
@@ -438,6 +446,7 @@ def _bounded_object_stream_case(source):
             resolved_objects=8,
             registry_objects=16,
         ),
+        use_mmap=use_mmap,
     )
     numbers = sorted(
         entry.number
@@ -461,10 +470,10 @@ def _bounded_object_stream_case(source):
     return document, selected_ordinals, summary, elapsed
 
 
-def _random_navigation_case(source, random_count):
+def _random_navigation_case(source, random_count, use_mmap=False):
     from pdfreader import SimplePDFViewer
 
-    viewer = SimplePDFViewer(source)
+    viewer = SimplePDFViewer(source, use_mmap=use_mmap)
     page_count = int(viewer.doc.root.Pages.Count)
     generator = random.Random(0)
     targets = [generator.randint(1, page_count) for unused in range(random_count)]
@@ -482,10 +491,10 @@ def _random_navigation_case(source, random_count):
     return viewer, pages, summary, elapsed
 
 
-def _navigation_case(source):
+def _navigation_case(source, use_mmap=False):
     from pdfreader import SimplePDFViewer
 
-    viewer = SimplePDFViewer(source)
+    viewer = SimplePDFViewer(source, use_mmap=use_mmap)
     targets = [200, 100, 200]
     pages = []
     started = time.perf_counter()
@@ -501,34 +510,36 @@ def _navigation_case(source):
     return viewer, pages, summary, elapsed
 
 
-def _execute_case(case, source, selected_pages, random_count):
+def _execute_case(case, source, selected_pages, random_count, use_mmap=False):
     if case.operation == "parse":
         started = time.perf_counter()
-        document, pages, summary = _parse_document(source)
+        document, pages, summary = _parse_document(source, use_mmap=use_mmap)
         elapsed = time.perf_counter() - started
         return document, pages, summary, elapsed
     if case.operation == "render":
         started = time.perf_counter()
-        viewer, canvases = _render_document(source)
+        viewer, canvases = _render_document(source, use_mmap=use_mmap)
         elapsed = time.perf_counter() - started
         return viewer, canvases, None, elapsed
     if case.operation == "initialize":
-        return _initialize_case(source)
+        return _initialize_case(source, use_mmap=use_mmap)
     if case.operation == "enumerate":
-        return _enumerate_case(source)
+        return _enumerate_case(source, use_mmap=use_mmap)
     if case.operation == "render_selected":
         pages = selected_pages if case.fixture == "__external__" else [1]
-        return _render_selected_case(source, pages)
+        return _render_selected_case(source, pages, use_mmap=use_mmap)
     if case.operation == "object_stream":
-        return _object_stream_case(source)
+        return _object_stream_case(source, use_mmap=use_mmap)
     if case.operation == "object_stream_all":
-        return _object_stream_case(source, resolve_all=True)
+        return _object_stream_case(source, resolve_all=True, use_mmap=use_mmap)
     if case.operation == "navigation":
-        return _navigation_case(source)
+        return _navigation_case(source, use_mmap=use_mmap)
     if case.operation == "object_stream_all_bounded":
-        return _bounded_object_stream_case(source)
+        return _bounded_object_stream_case(source, use_mmap=use_mmap)
     if case.operation == "random_navigation":
-        return _random_navigation_case(source, random_count)
+        return _random_navigation_case(
+            source, random_count, use_mmap=use_mmap
+        )
     raise ValueError("Unknown benchmark operation {}".format(case.operation))
 
 
@@ -544,7 +555,10 @@ def _max_rss_bytes():
     return int(value * 1024)
 
 
-def _worker(case, mode, external_path=None, selected_pages=None, random_count=20):
+def _worker(
+    case, mode, external_path=None, selected_pages=None, random_count=20,
+    use_mmap=False,
+):
     selected_pages = selected_pages or [1]
     gc.collect()
     if mode == "memory":
@@ -553,11 +567,12 @@ def _worker(case, mode, external_path=None, selected_pages=None, random_count=20
         time.perf_counter() if case.operation in ("parse", "render") else None
     )
     source = None
+    owner = None
 
     try:
         source = _open_source(case, external_path)
         owner, result, summary, elapsed = _execute_case(
-            case, source, selected_pages, random_count
+            case, source, selected_pages, random_count, use_mmap=use_mmap
         )
         if legacy_started is not None:
             elapsed = time.perf_counter() - legacy_started
@@ -577,6 +592,8 @@ def _worker(case, mode, external_path=None, selected_pages=None, random_count=20
     finally:
         if tracemalloc.is_tracing():
             tracemalloc.stop()
+        if owner is not None and hasattr(owner, "close"):
+            owner.close()
         if source is not None:
             source.close()
 
@@ -591,7 +608,8 @@ def _worker(case, mode, external_path=None, selected_pages=None, random_count=20
 
 
 def _invoke_worker(
-    case, mode, external_path=None, selected_pages=None, random_count=20
+    case, mode, external_path=None, selected_pages=None, random_count=20,
+    use_mmap=False,
 ):
     environment = os.environ.copy()
     environment["PYTHONHASHSEED"] = "0"
@@ -611,6 +629,8 @@ def _invoke_worker(
             ["--external-pages", ",".join(str(page) for page in selected_pages)]
         )
     command.extend(["--external-random-count", str(random_count)])
+    if use_mmap:
+        command.append("--use-mmap")
     process = subprocess.Popen(
         command,
         env=environment,
@@ -688,6 +708,33 @@ def _verify_semantics(case, result, expected):
 
 
 def _verify_result(case, result, expected, reference=None, sample="runtime"):
+    if reference is not None:
+        result_statistics = result.get("object_statistics", {})
+        reference_statistics = reference.get("object_statistics", {})
+        result_input_mapped = (
+            result_statistics.get("input_mapped")
+            if isinstance(result_statistics, dict)
+            else None
+        )
+        reference_input_mapped = (
+            reference_statistics.get("input_mapped")
+            if isinstance(reference_statistics, dict)
+            else None
+        )
+        if (
+            result_input_mapped is not None
+            and reference_input_mapped is not None
+            and result_input_mapped != reference_input_mapped
+        ):
+            raise RuntimeError(
+                "Input mapping mode changed during {} sample for {}: "
+                "expected {!r}, got {!r}".format(
+                    sample,
+                    case.name,
+                    reference_input_mapped,
+                    result_input_mapped,
+                )
+            )
     if case.fixture != "__external__":
         _verify_semantics(case, result, expected)
         return
@@ -714,6 +761,7 @@ def _environment(
     external_size=None,
     external_pages=None,
     external_random_count=None,
+    use_mmap=False,
 ):
     fixtures = sorted(set(case.fixture for case in selected_cases))
     external_basename = (
@@ -727,6 +775,7 @@ def _environment(
         "external_random_count": (
             external_random_count if external_basename else None
         ),
+        "use_mmap": bool(use_mmap),
         "executable": sys.executable,
         "fixture_sha256": dict(
             (
@@ -773,6 +822,7 @@ def _run(
     external_path=None,
     selected_pages=None,
     random_count=20,
+    use_mmap=False,
 ):
     expected = _load_expected()
     if expected["schema_version"] != SCHEMA_VERSION:
@@ -810,6 +860,7 @@ def _run(
                 external_path,
                 selected_pages,
                 random_count,
+                use_mmap,
             )
             verify_external_unchanged()
             reference = runtime_results[0] if runtime_results else None
@@ -834,6 +885,7 @@ def _run(
                 external_path,
                 selected_pages,
                 random_count,
+                use_mmap,
             )
             verify_external_unchanged()
             _verify_result(
@@ -858,6 +910,7 @@ def _run(
             external_size,
             selected_pages,
             random_count,
+            use_mmap,
         ),
         "revision": _revision(),
         "schema_version": SCHEMA_VERSION,
@@ -867,6 +920,7 @@ def _run(
             check_only,
             selected_pages,
             random_count,
+            use_mmap,
         ),
     }
 
@@ -928,6 +982,11 @@ def _parse_args(argv):
         help="Deterministic random navigation count (default: 20).",
     )
     parser.add_argument(
+        "--use-mmap",
+        action="store_true",
+        help="Opt into mmap for eligible local regular-file inputs.",
+    )
+    parser.add_argument(
         "--_worker", choices=sorted(ALL_CASES_BY_NAME), help=argparse.SUPPRESS
     )
     parser.add_argument(
@@ -973,6 +1032,7 @@ def main(argv=None):
             args.external,
             args.external_pages,
             args.external_random_count,
+            args.use_mmap,
         )
         _write_output(result, "-")
         return 0
@@ -996,6 +1056,7 @@ def main(argv=None):
         args.external,
         args.external_pages,
         args.external_random_count,
+        args.use_mmap,
     )
     _write_output(result, args.output)
     return 0

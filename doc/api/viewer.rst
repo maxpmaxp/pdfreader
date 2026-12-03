@@ -41,6 +41,7 @@ Viewer
    .. automethod:: __iter__
    .. automethod:: iter_pages
    .. automethod:: clear_caches
+   .. automethod:: close
 
 Unknown glyph diagnostics
 -------------------------

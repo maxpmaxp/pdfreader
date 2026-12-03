@@ -1,4 +1,5 @@
-from typing import Any, BinaryIO, Dict, Iterator, Optional
+from os import PathLike
+from typing import Any, BinaryIO, Dict, Iterator, Optional, Union
 
 from .cache import CacheLimits
 from .index import PersistentIndex
@@ -13,10 +14,11 @@ class PDFDocument:
 
     def __init__(
         self,
-        fobj: BinaryIO,
+        fobj: Union[BinaryIO, str, PathLike],
         password: str = ...,
         cache_limits: Optional[CacheLimits] = ...,
         index: Optional[PersistentIndex] = ...,
+        use_mmap: bool = ...,
     ) -> None: ...
 
     def __enter__(self) -> "PDFDocument": ...
@@ -24,6 +26,11 @@ class PDFDocument:
     def __exit__(self, type: Any, value: Any, traceback: Any) -> None: ...
 
     def save_index(self, index: Optional[PersistentIndex] = ...) -> None: ...
+
+    @property
+    def closed(self) -> bool: ...
+
+    def close(self) -> None: ...
 
     @property
     def encrypt(self) -> Optional[Any]: ...

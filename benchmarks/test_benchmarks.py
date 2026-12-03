@@ -19,6 +19,7 @@ from benchmarks.fixtures import (
 from benchmarks.run import ALL_CASES_BY_NAME, _facts, _render_selected_case
 from pdfreader import CacheLimits
 from pdfreader.document import PDFDocument
+import pdfreader.input as input_module
 
 
 EXPECTED_FIXTURES = {
@@ -55,6 +56,31 @@ class GeneratedFixtureTests(unittest.TestCase):
             self.assertEqual(first, second)
             self.assertEqual(expected[0], len(first))
             self.assertEqual(expected[1], hashlib.sha256(first).hexdigest())
+
+    def test_mmap_benchmark_reports_mapped_external_input(self):
+        if input_module._mmap is None:
+            self.skipTest("mmap is unavailable on this platform")
+        case = ALL_CASES_BY_NAME["external_initialize"]
+        with tempfile.NamedTemporaryFile(suffix=".pdf") as source:
+            source.write(navigation_page_tree_pdf())
+            source.flush()
+            with open(source.name, "rb") as stream:
+                owner, unused_result, unused_summary, unused_elapsed = (
+                    benchmark_run._execute_case(
+                        case,
+                        stream,
+                        selected_pages=[1],
+                        random_count=1,
+                        use_mmap=True,
+                    )
+                )
+                try:
+                    self.assertTrue(owner._input.is_mapped)
+                    self.assertTrue(
+                        benchmark_run._document_statistics(owner)["input_mapped"]
+                    )
+                finally:
+                    owner.close()
 
     def test_object_stream_case_reports_lazy_materialization(self):
         case = ALL_CASES_BY_NAME["resolve_object_stream"]
@@ -292,7 +318,7 @@ class ComparisonTests(unittest.TestCase):
         self.assertIn("case", result["cases"])
 
     def test_rejects_different_v2_workload_operation(self):
-        def result(operation):
+        def result(operation, use_mmap=False):
             value = self._result(
                 {
                     "case": {
@@ -325,11 +351,14 @@ class ComparisonTests(unittest.TestCase):
                 "measurement": "runtime-and-memory",
                 "python_hash_seed": "0",
                 "repeat": 3,
+                "use_mmap": use_mmap,
             }
             return value
 
         with self.assertRaisesRegex(ValueError, "environments do not match"):
             compare_results(result("parse"), result("render"))
+        with self.assertRaisesRegex(ValueError, "environments do not match"):
+            compare_results(result("parse"), result("parse", use_mmap=True))
 
     def test_rejects_unexpected_v2_baseline_revision(self):
         value = self._result(
@@ -744,6 +773,21 @@ class ComparisonTests(unittest.TestCase):
 
 
 class ExternalBenchmarkTests(unittest.TestCase):
+
+    def test_rejects_per_sample_mapping_mode_changes(self):
+        case = ALL_CASES_BY_NAME["external_initialize"]
+        reference = {
+            "facts": {},
+            "object_statistics": {"input_mapped": True},
+            "semantic_sha256": "same",
+        }
+        result = {
+            "facts": {},
+            "object_statistics": {"input_mapped": False},
+            "semantic_sha256": "same",
+        }
+        with self.assertRaisesRegex(RuntimeError, "mapping mode changed"):
+            benchmark_run._verify_result(case, result, {}, reference)
 
     def test_page_tree_navigation_reuses_discovered_positions(self):
         case = ALL_CASES_BY_NAME["navigate_deep_page_tree"]

@@ -1,4 +1,5 @@
-from typing import Any, BinaryIO, Dict, Optional
+from os import PathLike
+from typing import Any, BinaryIO, Dict, Optional, Union
 
 from ..cache import CacheLimits
 from ..document import PDFDocument
@@ -17,6 +18,8 @@ class CanvasIterator:
 
     def __init__(self, viewer: "PDFViewer") -> None: ...
 
+    def __iter__(self) -> "CanvasIterator": ...
+
     def __next__(self) -> SimpleCanvas: ...
 
 
@@ -25,6 +28,8 @@ class PagesIterator:
     last_page_reached: bool
 
     def __init__(self, viewer: "PDFViewer") -> None: ...
+
+    def __iter__(self) -> "PagesIterator": ...
 
     def __next__(self) -> Any: ...
 
@@ -64,11 +69,21 @@ class PDFViewer(ContextualViewer):
 
     def __init__(
         self,
-        fobj: BinaryIO,
+        fobj: Union[BinaryIO, str, PathLike],
         password: str = ...,
         cache_limits: Optional[CacheLimits] = ...,
         index: Optional[PersistentIndex] = ...,
+        use_mmap: bool = ...,
     ) -> None: ...
+
+    def close(self) -> None: ...
+
+    @property
+    def closed(self) -> bool: ...
+
+    def __enter__(self) -> "PDFViewer": ...
+
+    def __exit__(self, type: Any, value: Any, traceback: Any) -> None: ...
 
     @property
     def metadata(self) -> Optional[Dict[Any, Any]]: ...

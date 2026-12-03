@@ -1,4 +1,5 @@
-from typing import Any, BinaryIO, Callable, Optional
+from os import PathLike
+from typing import Any, BinaryIO, Callable, Optional, Union
 
 from ..cache import CacheLimits
 from ..codecs.glyphs import GlyphDiagnostics, GlyphInfo
@@ -37,11 +38,12 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
 
     def __init__(
         self,
-        fobj: BinaryIO,
+        fobj: Union[BinaryIO, str, PathLike],
         password: str = ...,
         cache_limits: Optional[CacheLimits] = ...,
         *,
         index: Optional[PersistentIndex] = ...,
+        use_mmap: bool = ...,
         collect_glyph_diagnostics: bool = ...,
         glyph_resolver: Optional[GlyphResolver] = ...,
         unknown_glyph_policy: str = ...,
@@ -51,6 +53,8 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
     def __enter__(self) -> "SimplePDFViewer": ...
 
     def __exit__(self, type: Any, value: Any, traceback: Any) -> None: ...
+
+    def close(self) -> None: ...
 
     def render(self) -> None: ...
 

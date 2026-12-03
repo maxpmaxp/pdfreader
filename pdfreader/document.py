@@ -11,6 +11,7 @@ from .exceptions import (
 from .parsers import RegistryPDFParser
 from .page_tree import PageTreeIndex
 from .index import PersistentIndex
+from .input import RandomAccessInput
 from .securityhandler import security_handler_factory
 from .types import (
     IndirectObject, Stream, Array, Dictionary, IndirectReference,
@@ -29,6 +30,11 @@ class PDFDocument(object):
     :param password: Optional. Password to access PDF content. Defaults to the empty string.
     :param cache_limits: Optional :class:`pdfreader.CacheLimits`. Defaults to
                         unlimited caches for backward compatibility.
+    :param use_mmap: If true, use a memory map for eligible local regular
+                     files. The complete file is snapshotted once into a
+                     private mapping; benchmark this tradeoff for the target
+                     workload. Defaults to false; ineligible inputs fall back
+                     to ordinary seek/read I/O.
 
     """
     #: contains PDF file header data
@@ -38,74 +44,88 @@ class PDFDocument(object):
     #: references to document's Catalog instance
     root = None
 
-    def __init__(self, fobj, password='', cache_limits=None, index=None):
+    def __init__(
+        self, fobj, password='', cache_limits=None, index=None, use_mmap=False
+    ):
         """ Constructor method
         """
-
         if index is not None and not isinstance(index, PersistentIndex):
             raise TypeError("index must be a PersistentIndex")
         self._persistent_index = index
-        index_data = index.load(fobj) if index is not None else None
-        self._persistent_index_fingerprint = (
-            index._last_fingerprint if index is not None else None
-        )
-        self.cache_limits = normalize_cache_limits(cache_limits)
-        self._cache_resolved_children = all(
-            getattr(self.cache_limits, name) is None
-            for name in ('resolved_objects', 'registry_objects')
-        )
-        self.registry = Registry(self.cache_limits.registry_objects)
-        self._resolved_objects = create_cache(
-            self.cache_limits.resolved_objects
-        )
-
-        self.parser = RegistryPDFParser(
-            fobj, self.registry, index_data=index_data
-        )
-        self.header = self.parser.header
-        self.trailer = self.parser.trailer
-
-        encryption = self.encrypt
-        if encryption is not None and not isinstance(encryption, Dictionary):
-            raise InvalidEncryptionObjectError(
-                "The PDF encryption dictionary is malformed.",
-                recovery_action="repair the encryption dictionary or use another PDF",
-            )
-
-        encryption_filter = (
-            encryption.get("Filter") if encryption is not None else None
-        )
-        if encryption is not None and encryption_filter != "Standard":
-            raise UnsupportedEncryptionError(
-                "PDF encryption handler {!r} is not supported.".format(
-                    encryption_filter
-                ),
-                filter=str(encryption_filter),
-                recovery_action="open the PDF with the Standard encryption handler",
-            )
-
-        if encryption is not None:
-            sec_handler = security_handler_factory(
-                self.trailer.id, encryption, password
-            )
-            self.parser.set_security_handler(sec_handler)
-
+        self._input = RandomAccessInput(fobj, use_mmap=use_mmap)
+        self._closed = False
         try:
-            root_reference = self.trailer.root
-        except (AttributeError, KeyError) as error:
-            raise ParseException(
-                "The PDF trailer does not contain a valid root reference.",
-                recovery_action="repair the trailer or use another PDF",
-            ) from error
-        if not isinstance(root_reference, IndirectReference):
-            raise ParseException(
-                "The PDF trailer does not contain a valid root reference.",
-                recovery_action="repair the trailer or use another PDF",
+            index_data = (
+                index.load(self._input.fileobj) if index is not None else None
             )
-        self.root = self.obj_by_ref(root_reference)
-        self._page_tree_index = PageTreeIndex(self)
-        if index_data is not None and index_data.page_sources is not None:
-            self._page_tree_index.restore(index_data.page_sources)
+            self._persistent_index_fingerprint = (
+                index._last_fingerprint if index is not None else None
+            )
+            self.cache_limits = normalize_cache_limits(cache_limits)
+            self._cache_resolved_children = all(
+                getattr(self.cache_limits, name) is None
+                for name in ('resolved_objects', 'registry_objects')
+            )
+            self.registry = Registry(self.cache_limits.registry_objects)
+            self._resolved_objects = create_cache(
+                self.cache_limits.resolved_objects
+            )
+
+            self.parser = RegistryPDFParser(
+                self._input.fileobj,
+                self.registry,
+                index_data=index_data,
+            )
+            self.header = self.parser.header
+            self.trailer = self.parser.trailer
+
+            encryption = self.encrypt
+            if encryption is not None and not isinstance(encryption, Dictionary):
+                raise InvalidEncryptionObjectError(
+                    "The PDF encryption dictionary is malformed.",
+                    recovery_action="repair the encryption dictionary or use another PDF",
+                )
+
+            encryption_filter = (
+                encryption.get("Filter") if encryption is not None else None
+            )
+            if encryption is not None and encryption_filter != "Standard":
+                raise UnsupportedEncryptionError(
+                    "PDF encryption handler {!r} is not supported.".format(
+                        encryption_filter
+                    ),
+                    filter=str(encryption_filter),
+                    recovery_action="open the PDF with the Standard encryption handler",
+                )
+
+            if encryption is not None:
+                sec_handler = security_handler_factory(
+                    self.trailer.id, encryption, password
+                )
+                self.parser.set_security_handler(sec_handler)
+
+            try:
+                root_reference = self.trailer.root
+            except (AttributeError, KeyError) as error:
+                raise ParseException(
+                    "The PDF trailer does not contain a valid root reference.",
+                    recovery_action="repair the trailer or use another PDF",
+                ) from error
+            if not isinstance(root_reference, IndirectReference):
+                raise ParseException(
+                    "The PDF trailer does not contain a valid root reference.",
+                    recovery_action="repair the trailer or use another PDF",
+                )
+            self.root = self.obj_by_ref(root_reference)
+            self._page_tree_index = PageTreeIndex(self)
+            if index_data is not None and index_data.page_sources is not None:
+                self._page_tree_index.restore(index_data.page_sources)
+        except BaseException:
+            try:
+                self.close()
+            except Exception:
+                log.exception("Failed to close PDF input after parser error")
+            raise
 
     def save_index(self, index=None):
         """Explicitly publish a validated sidecar for this document."""
@@ -118,7 +138,21 @@ class PDFDocument(object):
         return self
 
     def __exit__(self, type, value, traceback):
-        return
+        self.close()
+
+    @property
+    def closed(self):
+        return self._closed
+
+    def close(self):
+        """Release input resources owned by this document.
+
+        Caller-owned file-like inputs remain open. Paths and memory maps are
+        owned by the document and are closed here.
+        """
+        if not self._closed:
+            self._closed = True
+            self._input.close()
 
     @cached_property
     def encrypt(self):

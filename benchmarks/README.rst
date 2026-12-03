@@ -16,6 +16,24 @@ environment and run the measurements::
     python -m pip install --requirement benchmarks/requirements.txt
     python benchmarks/run.py --repeat 3 --output benchmark-results.json
 
+To measure the opt-in mapped-input path for a local PDF, add ``--use-mmap``.
+The result records whether the worker actually mapped the input; in-memory
+bundled fixtures continue to use the safe ordinary-I/O fallback::
+
+    python benchmarks/run.py --external /path/to/large.pdf \
+        --external-pages 1,100,200 --external-random-count 25 \
+        --use-mmap --repeat 5 --output mapped-results.json
+
+Mapped input snapshots the complete file before measuring parser work. Compare
+the reported open time, peak memory, random navigation, traversal, and full
+extraction results with ordinary mode; the option is not assumed to improve
+every document or workload.
+
+When ``--external`` is supplied without ``--case``, the harness also runs the
+full-render case. It renders every page and retains every canvas for semantic
+comparison, so select individual cases explicitly for very large PDFs when a
+full-extraction measurement is not appropriate.
+
 Parser boundary scans have a separate deterministic microbenchmark so the
 malformed-stream recovery and inline-image paths can be measured without a
 large binary fixture::
@@ -163,7 +181,8 @@ Measuring an external large PDF
 -------------------------------
 
 Pass a local file explicitly to measure initialization, complete page
-enumeration, selected-page rendering, and deterministic random navigation::
+enumeration, complete extraction, selected-page rendering, and deterministic
+random navigation::
 
     python benchmarks/run.py --external /path/to/large.pdf \
         --external-pages 1,100,200 --external-random-count 25 \
