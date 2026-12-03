@@ -233,6 +233,20 @@ class RandomAccessInputTests(unittest.TestCase):
             finally:
                 source.close()
 
+    def test_buffered_source_does_not_reuse_stale_read_ahead(self):
+        self.require_mmap()
+        with open(self.path, "rb") as fileobj:
+            self.assertEqual(b"%", fileobj.read(1))
+            with open(self.path, "wb") as replacement:
+                replacement.write(b"WXYZ")
+            source = RandomAccessInput(fileobj, use_mmap=True)
+            try:
+                self.assertTrue(source.is_mapped)
+                self.assertEqual(b"WXYZ", source.fileobj.read())
+                self.assertEqual(1, fileobj.tell())
+            finally:
+                source.close()
+
     def test_document_close_does_not_close_borrowed_file(self):
         self.require_mmap()
         source = open(self.path, "rb")

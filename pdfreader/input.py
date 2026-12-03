@@ -107,10 +107,12 @@ class RandomAccessInput(object):
             return None
         if type(fileobj) is io.FileIO:
             source = fileobj
+            read_source = source
         elif type(fileobj) is io.BufferedReader:
             if type(getattr(fileobj, "raw", None)) is not io.FileIO:
                 return None
             source = fileobj
+            read_source = fileobj.raw
         else:
             return None
 
@@ -128,11 +130,14 @@ class RandomAccessInput(object):
                 access=_mmap.ACCESS_WRITE,
             )
             original_position = source.tell()
+            if original_position < 0:
+                original_position = 0
             source.seek(0)
+            read_source.seek(0)
             snapshot_digest = hashlib.sha256()
             copied = 0
             while copied < before.st_size:
-                chunk = source.read(
+                chunk = read_source.read(
                     min(1024 * 1024, before.st_size - copied)
                 )
                 if not chunk:
@@ -141,17 +146,19 @@ class RandomAccessInput(object):
                 snapshot_digest.update(chunk)
                 copied += len(chunk)
 
-            source.seek(0)
+            read_source.seek(0)
             verification_digest = hashlib.sha256()
             verified = 0
             while verified < before.st_size:
-                chunk = source.read(
+                chunk = read_source.read(
                     min(1024 * 1024, before.st_size - verified)
                 )
                 if not chunk:
                     break
                 verification_digest.update(chunk)
                 verified += len(chunk)
+            source.seek(0)
+            source.tell()
             source.seek(original_position)
             after = os.fstat(descriptor)
             if (
