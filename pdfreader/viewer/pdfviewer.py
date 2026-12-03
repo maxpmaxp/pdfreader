@@ -39,6 +39,9 @@ class CanvasIterator(object):
         self.viewer = viewer
         self.last_page_reached = False
 
+    def __iter__(self):
+        return self
+
     def __next__(self):
         if self.last_page_reached:
             raise StopIteration()
@@ -57,6 +60,9 @@ class PagesIterator(object):
     def __init__(self, viewer):
         self.viewer = viewer
         self.last_page_reached = False
+
+    def __iter__(self):
+        return self
 
     def __next__(self):
         if self.last_page_reached:
