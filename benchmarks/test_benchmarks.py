@@ -43,6 +43,10 @@ EXPECTED_FIXTURES = {
         869182,
         "1420685c8d0ba64758ffecfefa1afc6ba8bdc8d30bba3c5721096343696749c4",
     ),
+    "generated-selective-resources.pdf": (
+        14091,
+        "02bbee5cefd462019d00c8963573c8538037bac5a3942230012ea1bbe860c17b",
+    ),
 }
 
 

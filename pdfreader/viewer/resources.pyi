@@ -20,4 +20,5 @@ class Resources:
         cls,
         page: Any,
         resources_stack: Optional[List[Any]] = ...,
+        intent: Optional[Any] = ...,
     ) -> "Resources": ...

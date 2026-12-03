@@ -16,9 +16,19 @@ from collections import namedtuple
 from decimal import Decimal
 
 try:
-    from benchmarks.fixtures import FIXTURES, fixture_bytes
+    from benchmarks.fixtures import (
+        FIXTURES,
+        RESOURCE_FONT_OBJECTS,
+        RESOURCE_XOBJECT_OBJECTS,
+        fixture_bytes,
+    )
 except ImportError:
-    from fixtures import FIXTURES, fixture_bytes
+    from fixtures import (
+        FIXTURES,
+        RESOURCE_FONT_OBJECTS,
+        RESOURCE_XOBJECT_OBJECTS,
+        fixture_bytes,
+    )
 
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -53,6 +63,11 @@ CASES = (
         "resolve_bounded_object_stream",
         "generated-object-stream.pdf",
         "object_stream_all_bounded",
+    ),
+    Case(
+        "selective_resource_resolution",
+        "generated-selective-resources.pdf",
+        "selective_resources",
     ),
 )
 CASES_BY_NAME = dict((case.name, case) for case in CASES)
@@ -262,6 +277,9 @@ def _facts(case, result, summary):
             "resolved_count": len(summary["selected_ordinals"]),
         }
 
+    if case.operation == "selective_resources":
+        return dict(summary)
+
     if case.operation in ("navigation", "random_navigation"):
         return {
             "navigation_count": len(summary["pages"]),
@@ -393,6 +411,49 @@ def _render_selected_case(source, selected_pages, use_mmap=False):
         "page_numbers": list(selected_pages),
     }
     return viewer, canvases, summary_context, elapsed
+
+
+def _selective_resource_case(source):
+    from pdfreader.document import PDFDocument
+    from pdfreader.intent import ExtractionIntent
+    from pdfreader.viewer.resources import Resources
+
+    data = source.read()
+    started = time.perf_counter()
+
+    full_document = PDFDocument(io.BytesIO(data))
+    full_page = full_document.page(1)
+    Resources.from_page(full_page)
+    full_resource_objects = len(
+        [
+            key for key in full_document._resolved_objects
+            if 10 <= key[0] < 10 + RESOURCE_FONT_OBJECTS + RESOURCE_XOBJECT_OBJECTS
+        ]
+    )
+    full_document.close()
+
+    selective_document = PDFDocument(io.BytesIO(data))
+    selective_page = selective_document.page(1)
+    resources = Resources.from_page(
+        selective_page,
+        intent=ExtractionIntent.from_categories((ExtractionIntent.TEXT,)),
+    )
+    resources.Font["F0"]
+    selective_resource_objects = len(
+        [
+            key for key in selective_document._resolved_objects
+            if 10 <= key[0] < 10 + RESOURCE_FONT_OBJECTS + RESOURCE_XOBJECT_OBJECTS
+        ]
+    )
+    elapsed = time.perf_counter() - started
+    summary = {
+        "full_resolved_resource_objects": full_resource_objects,
+        "selective_resolved_resource_objects": selective_resource_objects,
+        "resolved_object_reduction": (
+            full_resource_objects - selective_resource_objects
+        ),
+    }
+    return selective_document, [], summary, elapsed
 
 
 def _render_selected_summary(canvases, summary_context):
@@ -536,6 +597,8 @@ def _execute_case(case, source, selected_pages, random_count, use_mmap=False):
         return _navigation_case(source, use_mmap=use_mmap)
     if case.operation == "object_stream_all_bounded":
         return _bounded_object_stream_case(source, use_mmap=use_mmap)
+    if case.operation == "selective_resources":
+        return _selective_resource_case(source)
     if case.operation == "random_navigation":
         return _random_navigation_case(
             source, random_count, use_mmap=use_mmap

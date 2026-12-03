@@ -44,8 +44,15 @@ class ContextualViewer:
     gss: Any
     resources: Any
     stream: Any
+    extraction_intent: Any
 
-    def __init__(self, stream: Any, resources: Any, gss: Any) -> None: ...
+    def __init__(
+        self,
+        stream: Any,
+        resources: Any,
+        gss: Any,
+        extraction_intent: Optional[Any] = ...,
+    ) -> None: ...
 
     def get_handler_name(self, obj: Any, stage: str) -> str: ...
 

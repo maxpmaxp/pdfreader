@@ -7,6 +7,7 @@ from ..exceptions import NavigationException
 from ..types.content import Operator, InlineImage
 from ..types.objects import StreamBasedObject, clear_resolved_object_caches
 from .graphicsstate import GraphicsStateStack, GraphicsState
+from ..intent import ExtractionIntent
 from .resources import Resources
 
 
@@ -92,12 +93,17 @@ class ContextualViewer(object):
 
     operators_aliases = {}
 
-    def __init__(self, stream, resources, gss):
+    def __init__(self, stream, resources, gss, extraction_intent=None):
         self.canvas = self.canvas_class()
         self.gss = gss
         self.resources = resources
         self.stream = stream
+        self._extraction_intent = extraction_intent
         self.on_document_load()
+
+    @property
+    def extraction_intent(self):
+        return self._extraction_intent or ExtractionIntent.full_rendering()
 
     def get_handler_name(self, obj, stage):
         name = stage
@@ -381,7 +387,10 @@ class PDFViewer(ContextualViewer):
         return name
 
     def get_resources(self):
-        return Resources.from_page(self.current_page)
+        return Resources.from_page(
+            self.current_page,
+            intent=self._extraction_intent,
+        )
 
     # Events
 
@@ -395,11 +404,15 @@ class PDFViewer(ContextualViewer):
 
     def after_navigate(self, n):
         self.canvas.reset()
-        self.canvas.annotations = self.current_page.Annots
+        if self.extraction_intent.needs_annotations:
+            self.canvas.annotations = self.current_page.Annots
         self.gss = GraphicsStateStack()
         self.resources = self.get_resources()
 
         # get content stream
+        if not self.extraction_intent.needs_content:
+            self.stream = b""
+            return
         if isinstance(self.current_page.Contents, StreamBasedObject):
             self.stream = self.current_page.Contents.filtered
         else:

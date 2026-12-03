@@ -76,6 +76,11 @@ not exercise:
     Resolves the same 256 objects while retaining at most 8 resolved wrappers
     and 16 registry values. Its semantic digest must match the unlimited case.
 
+``selective_resource_resolution``
+    Builds a page with 48 fonts and 48 image XObjects, then compares full
+    resource materialization with the text intent resolving only its used
+    font. The deterministic result records the 95-object reduction.
+
 The generator source is committed, but the resulting PDFs are not. Fixture
 lengths and SHA-256 hashes are checked so accidental generator changes fail
 before measurements are accepted.

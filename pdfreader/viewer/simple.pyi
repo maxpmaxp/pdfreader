@@ -13,6 +13,8 @@ def object_to_string(obj: Any) -> str: ...
 
 
 class TextOperatorsMixin:
+    extraction_intent: Any
+
     @property
     def mode(self) -> Optional[str]: ...
 
