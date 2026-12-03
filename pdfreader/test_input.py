@@ -1,3 +1,4 @@
+import gzip
 import io
 import os
 import tempfile
@@ -51,13 +52,13 @@ class RandomAccessInputTests(unittest.TestCase):
             empty.close()
             stream.close()
 
-    def test_truncating_a_mapped_file_fails_before_reading_stale_pages(self):
+    def test_truncating_source_after_mapping_keeps_snapshot_stable(self):
         document = PDFDocument(self.path, use_mmap=True)
         try:
             with open(self.path, "r+b") as source:
                 source.truncate(0)
-            with self.assertRaises(OSError):
-                document.parser.reset(0)
+            document.parser.reset(0)
+            self.assertEqual(b"%PDF-", document.parser.buffer.read(5))
         finally:
             document.close()
 
@@ -69,6 +70,18 @@ class RandomAccessInputTests(unittest.TestCase):
             self.assertEqual(b"%PDF-", source.fileobj.read(5))
         finally:
             source.close()
+
+    def test_transcoding_stream_with_a_descriptor_is_not_mapped(self):
+        compressed_path = os.path.join(self.directory.name, "document.pdf.gz")
+        with gzip.open(compressed_path, "wb") as destination:
+            destination.write(navigation_page_tree_pdf())
+        with gzip.open(compressed_path, "rb") as compressed:
+            source = RandomAccessInput(compressed, use_mmap=True)
+            try:
+                self.assertFalse(source.is_mapped)
+                self.assertEqual(b"%PDF-", source.fileobj.read(5))
+            finally:
+                source.close()
 
     def test_document_close_does_not_close_borrowed_file(self):
         source = open(self.path, "rb")

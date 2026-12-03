@@ -383,6 +383,7 @@ def compare_results(base, candidate, expected_base_sha=None):
             and candidate_workload["repeat"] is not None
             and base_workload["repeat"] != candidate_workload["repeat"]
         )
+        or base_workload["use_mmap"] != candidate_workload["use_mmap"]
         or (
             base_workload["cases"] is not None
             and candidate_workload["cases"] is not None

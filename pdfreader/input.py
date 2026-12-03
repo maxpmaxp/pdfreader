@@ -1,5 +1,6 @@
 """Internal random-access input ownership and mmap support."""
 
+import io
 import os
 import stat
 
@@ -20,21 +21,10 @@ def _file_signature(stat_result):
 class _MappedFile(object):
     """Adapt mmap's seek return value to ordinary binary file semantics."""
 
-    def __init__(self, mapping, descriptor, signature):
+    def __init__(self, mapping):
         self._mapping = mapping
-        self._descriptor = descriptor
-        self._signature = signature
-
-    def _validate(self):
-        try:
-            current = os.fstat(self._descriptor)
-        except OSError as error:
-            raise OSError("Mapped PDF input is no longer available") from error
-        if _file_signature(current) != self._signature:
-            raise OSError("Mapped PDF input changed during parsing")
 
     def read(self, size=-1):
-        self._validate()
         return self._mapping.read(size)
 
     def seek(self, offset, whence=0):
@@ -47,10 +37,6 @@ class _MappedFile(object):
     @property
     def closed(self):
         return self._mapping.closed
-
-    def fileno(self):
-        return self._mapping.fileno()
-
 
 class RandomAccessInput(object):
     """Own or borrow a seekable input and optionally map regular files."""
@@ -66,9 +52,9 @@ class RandomAccessInput(object):
         if use_mmap:
             mapping_details = self._try_mmap(self._fileobj)
             if mapping_details is not None:
-                mapping, descriptor, signature = mapping_details
+                mapping = mapping_details
                 self._mapping = mapping
-                self.fileobj = _MappedFile(mapping, descriptor, signature)
+                self.fileobj = _MappedFile(mapping)
                 self.is_mapped = True
 
     def _open_source(self, source):
@@ -81,25 +67,55 @@ class RandomAccessInput(object):
     def _try_mmap(fileobj):
         if _mmap is None:
             return None
+        byte_preserving_types = (io.FileIO, io.BufferedReader, io.BufferedRandom)
+        if isinstance(fileobj, byte_preserving_types):
+            source = fileobj
+        else:
+            source = getattr(fileobj, "file", None)
+            if not isinstance(source, byte_preserving_types):
+                return None
+
         mapping = None
+        original_position = None
         try:
-            descriptor = fileobj.fileno()
+            descriptor = source.fileno()
             before = os.fstat(descriptor)
             if not stat.S_ISREG(before.st_mode) or before.st_size <= 0:
                 return None
 
             mapping = _mmap.mmap(
-                descriptor,
+                -1,
                 before.st_size,
-                access=_mmap.ACCESS_READ,
+                access=_mmap.ACCESS_WRITE,
             )
+            original_position = source.tell()
+            source.seek(0)
+            copied = 0
+            while copied < before.st_size:
+                chunk = source.read(
+                    min(1024 * 1024, before.st_size - copied)
+                )
+                if not chunk:
+                    break
+                mapping[copied:copied + len(chunk)] = chunk
+                copied += len(chunk)
+            source.seek(original_position)
             after = os.fstat(descriptor)
-            if _file_signature(before) != _file_signature(after):
+            if (
+                copied != before.st_size
+                or _file_signature(before) != _file_signature(after)
+            ):
                 mapping.close()
                 return None
-            return mapping, descriptor, _file_signature(before)
+            mapping.seek(0)
+            return mapping
         except (AttributeError, MemoryError, NotImplementedError, OSError,
                 OverflowError, TypeError, ValueError):
+            if original_position is not None:
+                try:
+                    source.seek(original_position)
+                except Exception:
+                    pass
             if mapping is not None:
                 try:
                     mapping.close()

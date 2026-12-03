@@ -237,14 +237,21 @@ class PDFViewer(ContextualViewer):
         self.cache_limits = normalize_cache_limits(cache_limits)
         self._pages = create_cache(self.cache_limits.pages)
         self.current_page_number = None
-        self.doc = PDFDocument(
-            fobj,
-            password=password,
-            cache_limits=self.cache_limits,
-            index=index,
-            use_mmap=use_mmap,
-        )
-        super(PDFViewer, self).__init__(None, Resources(), self.graphics_state_stack_class())
+        try:
+            self.doc = PDFDocument(
+                fobj,
+                password=password,
+                cache_limits=self.cache_limits,
+                index=index,
+                use_mmap=use_mmap,
+            )
+            super(PDFViewer, self).__init__(
+                None, Resources(), self.graphics_state_stack_class()
+            )
+        except BaseException:
+            if hasattr(self, "doc"):
+                self.doc.close()
+            raise
 
     def close(self):
         """Release resources owned by the underlying document."""

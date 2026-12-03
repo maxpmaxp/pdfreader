@@ -315,7 +315,7 @@ class ComparisonTests(unittest.TestCase):
         self.assertIn("case", result["cases"])
 
     def test_rejects_different_v2_workload_operation(self):
-        def result(operation):
+        def result(operation, use_mmap=False):
             value = self._result(
                 {
                     "case": {
@@ -348,11 +348,14 @@ class ComparisonTests(unittest.TestCase):
                 "measurement": "runtime-and-memory",
                 "python_hash_seed": "0",
                 "repeat": 3,
+                "use_mmap": use_mmap,
             }
             return value
 
         with self.assertRaisesRegex(ValueError, "environments do not match"):
             compare_results(result("parse"), result("render"))
+        with self.assertRaisesRegex(ValueError, "environments do not match"):
+            compare_results(result("parse"), result("parse", use_mmap=True))
 
     def test_rejects_unexpected_v2_baseline_revision(self):
         value = self._result(
