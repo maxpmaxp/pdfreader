@@ -771,6 +771,21 @@ class ComparisonTests(unittest.TestCase):
 
 class ExternalBenchmarkTests(unittest.TestCase):
 
+    def test_rejects_per_sample_mapping_mode_changes(self):
+        case = ALL_CASES_BY_NAME["external_initialize"]
+        reference = {
+            "facts": {},
+            "object_statistics": {"input_mapped": True},
+            "semantic_sha256": "same",
+        }
+        result = {
+            "facts": {},
+            "object_statistics": {"input_mapped": False},
+            "semantic_sha256": "same",
+        }
+        with self.assertRaisesRegex(RuntimeError, "mapping mode changed"):
+            benchmark_run._verify_result(case, result, {}, reference)
+
     def test_page_tree_navigation_reuses_discovered_positions(self):
         case = ALL_CASES_BY_NAME["navigate_deep_page_tree"]
         owner, pages, summary, unused_elapsed = benchmark_run._execute_case(

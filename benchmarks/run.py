@@ -708,6 +708,33 @@ def _verify_semantics(case, result, expected):
 
 
 def _verify_result(case, result, expected, reference=None, sample="runtime"):
+    if reference is not None:
+        result_statistics = result.get("object_statistics", {})
+        reference_statistics = reference.get("object_statistics", {})
+        result_input_mapped = (
+            result_statistics.get("input_mapped")
+            if isinstance(result_statistics, dict)
+            else None
+        )
+        reference_input_mapped = (
+            reference_statistics.get("input_mapped")
+            if isinstance(reference_statistics, dict)
+            else None
+        )
+        if (
+            result_input_mapped is not None
+            and reference_input_mapped is not None
+            and result_input_mapped != reference_input_mapped
+        ):
+            raise RuntimeError(
+                "Input mapping mode changed during {} sample for {}: "
+                "expected {!r}, got {!r}".format(
+                    sample,
+                    case.name,
+                    reference_input_mapped,
+                    result_input_mapped,
+                )
+            )
     if case.fixture != "__external__":
         _verify_semantics(case, result, expected)
         return
