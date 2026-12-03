@@ -17,6 +17,7 @@ STUBS = (
     "pdfreader/__init__.pyi",
     "pdfreader/cache.pyi",
     "pdfreader/document.pyi",
+    "pdfreader/streaming.pyi",
     "pdfreader/exceptions.pyi",
     "pdfreader/index.pyi",
     "pdfreader/codecs/__init__.pyi",

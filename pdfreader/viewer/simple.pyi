@@ -1,10 +1,11 @@
 from os import PathLike
-from typing import Any, BinaryIO, Callable, Optional, Union
+from typing import Any, BinaryIO, Callable, Iterable, Optional, Union
 
 from ..cache import CacheLimits
 from ..codecs.glyphs import GlyphDiagnostics, GlyphInfo
 from ..index import PersistentIndex
 from .canvas import SimpleCanvas
+from ..streaming import StreamingPageIterator
 from .pdfviewer import ContextualViewer, PDFViewer
 
 
@@ -57,6 +58,12 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
     def close(self) -> None: ...
 
     def render(self) -> None: ...
+
+    def stream_pages(
+        self,
+        categories: Optional[Union[str, Iterable[str]]] = ...,
+        start_page: int = ...,
+    ) -> StreamingPageIterator: ...
 
 
 class FormViewer(TextOperatorsMixin, ContextualViewer): ...

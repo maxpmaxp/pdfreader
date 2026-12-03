@@ -16,6 +16,7 @@ from ..utils import pdf_escape_string
 from .canvas import SimpleCanvas
 from .resources import Resources
 from .pdfviewer import PDFViewer, ContextualViewer
+from ..streaming import StreamingPageIterator
 
 ascii_filters = asciihex.filter_names + ascii85.filter_names
 
@@ -408,6 +409,21 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
             self._canvas_cache[self.current_page_number] = self.canvas.copy()
         else:
             self.canvas = self._canvas_cache[self.current_page_number].copy()
+
+    def stream_pages(self, categories=None, start_page=1):
+        """Iterate over selected page records with bounded transient state.
+
+        The iterator reuses this viewer's normal interpretation flow but does
+        not retain rendered canvases between pages. Returned records contain
+        plain JSON-compatible summaries for all categories except the
+        explicitly requested ``full_rendering`` canvas snapshot. The caller
+        may stop with ``iterator.close()`` or a ``with`` block; the viewer and
+        its input remain open.
+
+        Resource resolution is not selective yet. The category names are the
+        public extraction-intent seam for the planned follow-up in issue #199.
+        """
+        return StreamingPageIterator(self, categories, start_page=start_page)
 
     def after_navigate(self, n):
         self.bracket_commands_stack = []

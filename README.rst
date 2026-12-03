@@ -94,7 +94,9 @@ Python compatibility and large files
 
 pdfreader is tested on Python 3.6 through Python 3.14. For sequential scans or
 long-running services, see the `large-PDF performance and bounded-cache guide
-<https://pdfreader.readthedocs.io/en/latest/large-files.html>`_.
+<https://pdfreader.readthedocs.io/en/latest/large-files.html>`_ and the
+`page-at-a-time streaming guide
+<https://pdfreader.readthedocs.io/en/latest/streaming.html>`_.
 
 Documentation
 =============

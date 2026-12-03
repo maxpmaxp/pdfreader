@@ -19,6 +19,10 @@ The public API has three layers. Start with the layer that matches your task:
   Each rendered page produces a :class:`~pdfreader.viewer.SimpleCanvas` with
   extracted text, images, forms, and inline images.
 
+:doc:`../streaming`
+  Use ``SimplePDFViewer.stream_pages`` for selected, page-at-a-time records
+  with bounded transient canvas state.
+
 :doc:`types`
   Inspect the Python classes that represent catalogs, pages, streams, images,
   forms, inline images, and content operators.

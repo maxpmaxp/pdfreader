@@ -7,3 +7,4 @@ from .pdfviewer import (
 )
 from .resources import Resources as Resources
 from .simple import SimplePDFViewer as SimplePDFViewer
+from ..streaming import StreamingPageIterator as StreamingPageIterator
