@@ -29,6 +29,11 @@ the reported open time, peak memory, random navigation, traversal, and full
 extraction results with ordinary mode; the option is not assumed to improve
 every document or workload.
 
+When ``--external`` is supplied without ``--case``, the harness also runs the
+full-render case. It renders every page and retains every canvas for semantic
+comparison, so select individual cases explicitly for very large PDFs when a
+full-extraction measurement is not appropriate.
+
 Parser boundary scans have a separate deterministic microbenchmark so the
 malformed-stream recovery and inline-image paths can be measured without a
 large binary fixture::

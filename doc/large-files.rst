@@ -70,6 +70,10 @@ are complete. Use the benchmark harness with ``--use-mmap`` to compare
 initialization, traversal, random navigation, rendering, and peak memory on a
 local PDF.
 
+The external benchmark's default case set includes full-page rendering and
+retains the rendered canvases for semantic comparison. Select individual cases
+when measuring a very large PDF without that full-render memory cost.
+
 Bound retained objects and canvases
 -----------------------------------
 

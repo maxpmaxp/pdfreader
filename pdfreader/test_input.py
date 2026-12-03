@@ -6,7 +6,7 @@ import threading
 import unittest
 from unittest import mock
 
-from benchmarks.fixtures import navigation_page_tree_pdf
+from benchmarks.fixtures import deep_page_tree_pdf, navigation_page_tree_pdf
 from pdfreader import PDFDocument, PersistentIndex, SimplePDFViewer
 from pdfreader.input import RandomAccessInput
 import pdfreader.input as input_module
@@ -114,6 +114,7 @@ class RandomAccessInputTests(unittest.TestCase):
             document.close()
 
     def test_mapped_input_cooperates_with_persistent_index(self):
+        self.require_mmap()
         index = PersistentIndex(
             os.path.join(self.directory.name, "document.pdfreader-index")
         )
@@ -131,6 +132,45 @@ class RandomAccessInputTests(unittest.TestCase):
             self.assertEqual(200, reloaded.page(200).BenchmarkPage)
         finally:
             reloaded.close()
+
+    def test_persistent_index_uses_the_mapped_snapshot(self):
+        self.require_mmap()
+        original_data = navigation_page_tree_pdf()
+        indexed_data = deep_page_tree_pdf()
+        index = PersistentIndex(
+            os.path.join(self.directory.name, "document.pdfreader-index")
+        )
+
+        with open(self.path, "wb") as destination:
+            destination.write(indexed_data)
+        document = PDFDocument(self.path, index=index)
+        try:
+            list(document.pages())
+            document.save_index()
+        finally:
+            document.close()
+
+        with open(self.path, "wb") as destination:
+            destination.write(original_data)
+
+        original_load = PersistentIndex.load
+
+        def replace_source_then_load(reader_index, fileobj):
+            with open(self.path, "wb") as destination:
+                destination.write(indexed_data)
+            return original_load(reader_index, fileobj)
+
+        with mock.patch.object(
+            PersistentIndex, "load", new=replace_source_then_load
+        ):
+            document = PDFDocument(self.path, index=index, use_mmap=True)
+        try:
+            self.assertTrue(document._input.is_mapped)
+            self.assertEqual("invalid", index.last_load_status)
+            self.assertEqual(256, document.root.Pages.Count)
+            self.assertEqual(200, document.page(200).BenchmarkPage)
+        finally:
+            document.close()
 
     def test_unsupported_mmap_falls_back_without_affecting_reads(self):
         with mock.patch("pdfreader.input._mmap", None):

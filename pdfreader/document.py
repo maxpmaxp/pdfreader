@@ -55,7 +55,7 @@ class PDFDocument(object):
         self._input = RandomAccessInput(fobj, use_mmap=use_mmap)
         self._closed = False
         index_data = (
-            index.load(self._input._fileobj) if index is not None else None
+            index.load(self._input.fileobj) if index is not None else None
         )
         self._persistent_index_fingerprint = (
             index._last_fingerprint if index is not None else None
