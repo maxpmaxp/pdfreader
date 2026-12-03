@@ -54,13 +54,13 @@ class PDFDocument(object):
         self._persistent_index = index
         self._input = RandomAccessInput(fobj, use_mmap=use_mmap)
         self._closed = False
-        index_data = (
-            index.load(self._input.fileobj) if index is not None else None
-        )
-        self._persistent_index_fingerprint = (
-            index._last_fingerprint if index is not None else None
-        )
         try:
+            index_data = (
+                index.load(self._input.fileobj) if index is not None else None
+            )
+            self._persistent_index_fingerprint = (
+                index._last_fingerprint if index is not None else None
+            )
             self.cache_limits = normalize_cache_limits(cache_limits)
             self._cache_resolved_children = all(
                 getattr(self.cache_limits, name) is None

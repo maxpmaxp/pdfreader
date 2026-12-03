@@ -304,6 +304,21 @@ class RandomAccessInputTests(unittest.TestCase):
                 PDFDocument(invalid_path, use_mmap=True)
         self.assertTrue(owned.closed)
 
+    def test_index_load_error_closes_owned_input(self):
+        index = PersistentIndex(
+            os.path.join(self.directory.name, "document.pdfreader-index")
+        )
+        owned = RandomAccessInput(self.path, use_mmap=True)
+        with mock.patch(
+            "pdfreader.document.RandomAccessInput", return_value=owned
+        ):
+            with mock.patch.object(
+                PersistentIndex, "load", side_effect=RuntimeError("boom")
+            ):
+                with self.assertRaises(RuntimeError):
+                    PDFDocument(self.path, index=index, use_mmap=True)
+        self.assertTrue(owned.closed)
+
     def test_concurrent_mapped_readers_have_independent_positions(self):
         self.require_mmap()
         results = []
