@@ -71,7 +71,11 @@ class PDFDocument(object):
                 self.cache_limits.resolved_objects
             )
 
-            self.parser = RegistryPDFParser(self._input.fileobj, self.registry)
+            self.parser = RegistryPDFParser(
+                self._input.fileobj,
+                self.registry,
+                index_data=index_data,
+            )
             self.header = self.parser.header
             self.trailer = self.parser.trailer
 

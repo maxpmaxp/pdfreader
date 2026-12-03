@@ -25,8 +25,9 @@ def _file_signature(stat_result):
 class _MappedFile(object):
     """Adapt mmap's seek return value to ordinary binary file semantics."""
 
-    def __init__(self, mapping):
+    def __init__(self, mapping, source):
         self._mapping = mapping
+        self._source = source
         self._position = 0
 
     def read(self, size=-1):
@@ -60,6 +61,9 @@ class _MappedFile(object):
     def tell(self):
         return self._position
 
+    def fileno(self):
+        return self._source.fileno()
+
     @property
     def closed(self):
         return self._mapping.closed
@@ -84,7 +88,7 @@ class RandomAccessInput(object):
             if mapping_details is not None:
                 mapping = mapping_details
                 self._mapping = mapping
-                self.fileobj = _MappedFile(mapping)
+                self.fileobj = _MappedFile(mapping, self._fileobj)
                 self.is_mapped = True
 
     def _open_source(self, source):

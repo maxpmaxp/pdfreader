@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 from benchmarks.fixtures import navigation_page_tree_pdf
-from pdfreader import PDFDocument, SimplePDFViewer
+from pdfreader import PDFDocument, PersistentIndex, SimplePDFViewer
 from pdfreader.input import RandomAccessInput
 import pdfreader.input as input_module
 
@@ -112,6 +112,25 @@ class RandomAccessInputTests(unittest.TestCase):
             )
         finally:
             document.close()
+
+    def test_mapped_input_cooperates_with_persistent_index(self):
+        index = PersistentIndex(
+            os.path.join(self.directory.name, "document.pdfreader-index")
+        )
+        document = PDFDocument(self.path, index=index, use_mmap=True)
+        try:
+            self.assertTrue(document._input.is_mapped)
+            list(document.pages())
+            document.save_index()
+        finally:
+            document.close()
+
+        reloaded = PDFDocument(self.path, index=index, use_mmap=True)
+        try:
+            self.assertEqual("loaded", index.last_load_status)
+            self.assertEqual(200, reloaded.page(200).BenchmarkPage)
+        finally:
+            reloaded.close()
 
     def test_unsupported_mmap_falls_back_without_affecting_reads(self):
         with mock.patch("pdfreader.input._mmap", None):
