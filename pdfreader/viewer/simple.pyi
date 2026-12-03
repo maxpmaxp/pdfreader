@@ -2,6 +2,7 @@ from typing import Any, BinaryIO, Callable, Optional
 
 from ..cache import CacheLimits
 from ..codecs.glyphs import GlyphDiagnostics, GlyphInfo
+from ..index import PersistentIndex
 from .canvas import SimpleCanvas
 from .pdfviewer import ContextualViewer, PDFViewer
 
@@ -40,6 +41,7 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
         password: str = ...,
         cache_limits: Optional[CacheLimits] = ...,
         *,
+        index: Optional[PersistentIndex] = ...,
         collect_glyph_diagnostics: bool = ...,
         glyph_resolver: Optional[GlyphResolver] = ...,
         unknown_glyph_policy: str = ...,

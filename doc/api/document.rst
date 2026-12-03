@@ -19,6 +19,11 @@ continue with :doc:`viewer` or the task guide :doc:`../examples/document_vs_view
 
 .. autoclass:: pdfreader.CacheLimits
 
+.. autoclass:: pdfreader.PersistentIndex
+
+   Persistent indexes are opt-in and are only written when an application
+   explicitly calls PDFDocument.save_index.
+
 .. automodule:: pdfreader.document
 
    .. autoclass:: pdfreader.document.PDFDocument
@@ -36,3 +41,4 @@ continue with :doc:`viewer` or the task guide :doc:`../examples/document_vs_view
       .. automethod:: build
       .. automethod:: locate_object
       .. automethod:: clear_caches
+      .. automethod:: save_index

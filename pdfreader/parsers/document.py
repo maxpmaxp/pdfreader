@@ -168,7 +168,7 @@ class PDFParser(BasicTypesParser):
 
         return PDFHeader(m.groups()[0].decode(DEFAULT_ENCODING), offset=self.buffer.index + m.start())
 
-    def pdf_trailer(self):
+    def pdf_trailer(self, index_data=None):
         """
 
         #>>> fd = open('data/tyler-or-DocumentFragment.pdf','rb')
@@ -177,6 +177,9 @@ class PDFParser(BasicTypesParser):
         #>>> p = PDFParser(fd).pdf_trailer()
 
         """
+        if index_data is not None:
+            return index_data.trailer
+
         xref_offset = self.xref_offset()
         self.reset(xref_offset)
         if self.current == b'x':
@@ -456,14 +459,16 @@ class PDFParser(BasicTypesParser):
 
 class RegistryPDFParser(PDFParser):
 
-    def __init__(self, fileobj, registry, security_handler=None):
+    def __init__(
+        self, fileobj, registry, security_handler=None, index_data=None
+    ):
         super(RegistryPDFParser, self).__init__(fileobj)
         self.registry = registry
         self._record_indirect_object_offsets = registry.cache_size is not None
         self.registry.set_object_loader(self.locate_object)
         self.security_handler = security_handler
         self.header = self.pdf_header()
-        self.trailer = self.pdf_trailer()
+        self.trailer = self.pdf_trailer(index_data)
         self.xref_index = XRef.build_lookup(self.trailer.xrefs)
         self.reset(self.header.offset)
         self.brute_force_state = self.get_state()

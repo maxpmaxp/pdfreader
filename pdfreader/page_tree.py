@@ -115,6 +115,22 @@ class PageTreeIndex(object):
         self._root = None
         self._pages = list(self._page_sources)
 
+    def restore(self, page_sources):
+        """Restore a fully discovered list of indirect page locations."""
+        self._root_source = self._current_root_source()
+        self._root_identity = self._source_identity(self._root_source)
+        self._root = None
+        self._pages = list(page_sources)
+        self._page_sources = list(page_sources)
+        self._stack = []
+        self._frontier = None
+        self._seen_nodes = set()
+        self._complete = True
+        self._nodes_visited = 0
+        self._children_visited = 0
+        self._lookups = 0
+        self._cache_hits = 0
+
     def invalidate(self):
         """Discard all discovered positions after a page-tree mutation."""
         self._generation += 1

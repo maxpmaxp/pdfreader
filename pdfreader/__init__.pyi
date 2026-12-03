@@ -23,6 +23,7 @@ from .exceptions import (
     UnsupportedEncryptionError as UnsupportedEncryptionError,
     UnsupportedFilterError as UnsupportedFilterError,
 )
+from .index import PersistentIndex as PersistentIndex
 from .viewer import PageDoesNotExist as PageDoesNotExist
 from .viewer import SimplePDFViewer as SimplePDFViewer
 

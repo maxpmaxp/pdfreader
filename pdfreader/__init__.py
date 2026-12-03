@@ -11,6 +11,7 @@ from .exceptions import (
     ParseException, ParserException, PDFException, ResourceException,
     EOFException, UnsupportedEncryptionError, UnsupportedFilterError,
 )
+from .index import PersistentIndex
 from .viewer import SimplePDFViewer, PageDoesNotExist
 
 register_pdf_encodings()
