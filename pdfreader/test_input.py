@@ -11,6 +11,23 @@ from pdfreader import PDFDocument, SimplePDFViewer
 from pdfreader.input import RandomAccessInput
 
 
+class _FileWrapper(object):
+    def __init__(self, fileobj):
+        self.fileobj = fileobj
+
+    def fileno(self):
+        return self.fileobj.fileno()
+
+    def read(self, size=-1):
+        return self.fileobj.read(size)
+
+    def seek(self, offset, whence=0):
+        return self.fileobj.seek(offset, whence)
+
+    def tell(self):
+        return self.fileobj.tell()
+
+
 class RandomAccessInputTests(unittest.TestCase):
 
     def setUp(self):
@@ -82,6 +99,12 @@ class RandomAccessInputTests(unittest.TestCase):
                 self.assertEqual(b"%PDF-", source.fileobj.read(5))
             finally:
                 source.close()
+
+    def test_wrapped_file_with_a_descriptor_is_not_mapped(self):
+        with open(self.path, "rb") as fileobj:
+            source = RandomAccessInput(_FileWrapper(fileobj), use_mmap=True)
+            self.assertFalse(source.is_mapped)
+            source.close()
 
     def test_document_close_does_not_close_borrowed_file(self):
         source = open(self.path, "rb")

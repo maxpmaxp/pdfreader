@@ -68,12 +68,9 @@ class RandomAccessInput(object):
         if _mmap is None:
             return None
         byte_preserving_types = (io.FileIO, io.BufferedReader, io.BufferedRandom)
-        if isinstance(fileobj, byte_preserving_types):
-            source = fileobj
-        else:
-            source = getattr(fileobj, "file", None)
-            if not isinstance(source, byte_preserving_types):
-                return None
+        if type(fileobj) not in byte_preserving_types:
+            return None
+        source = fileobj
 
         mapping = None
         original_position = None

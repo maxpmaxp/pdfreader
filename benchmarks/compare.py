@@ -413,6 +413,29 @@ def compare_results(base, candidate, expected_base_sha=None):
     for name in common_cases:
         base_case = base["cases"][name]
         candidate_case = candidate["cases"][name]
+        base_statistics = base_case.get("object_statistics")
+        candidate_statistics = candidate_case.get("object_statistics")
+        base_input_mapped = (
+            base_statistics.get("input_mapped")
+            if isinstance(base_statistics, dict)
+            else None
+        )
+        candidate_input_mapped = (
+            candidate_statistics.get("input_mapped")
+            if isinstance(candidate_statistics, dict)
+            else None
+        )
+        if (
+            base_input_mapped is not None
+            and candidate_input_mapped is not None
+            and base_input_mapped != candidate_input_mapped
+        ):
+            raise ValueError(
+                "Benchmark input modes do not match for {}: "
+                "base={!r}, candidate={!r}".format(
+                    name, base_input_mapped, candidate_input_mapped
+                )
+            )
         base_digest = base_case.get("fixture_sha256")
         candidate_digest = candidate_case.get("fixture_sha256")
         if base_digest is not None and candidate_digest is not None:
