@@ -107,6 +107,12 @@ class RandomAccessInputTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 document.parser.buffer.fileobj.read(-2)
             document.parser.buffer.fileobj.seek(0)
+            with self.assertRaises(TypeError):
+                document.parser.buffer.fileobj.seek(1.5)
+            self.assertEqual(0, document.parser.buffer.fileobj.tell())
+            with self.assertRaises(TypeError):
+                document.parser.buffer.fileobj.seek(0, 1.5)
+            self.assertEqual(0, document.parser.buffer.fileobj.tell())
             self.assertEqual(
                 malformed, document.parser.buffer.fileobj.read(None)
             )

@@ -45,6 +45,8 @@ class _MappedFile(object):
         return data
 
     def seek(self, offset, whence=0):
+        offset = operator.index(offset)
+        whence = operator.index(whence)
         if whence == 0:
             position = offset
         elif whence == 1:
