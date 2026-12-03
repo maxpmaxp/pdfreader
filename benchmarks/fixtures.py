@@ -10,6 +10,8 @@ PAGE_TREE_PAGES = 128
 NAVIGATION_PAGE_TREE_LEAVES = 16
 NAVIGATION_PAGE_TREE_PAGES = 256
 OBJECT_STREAM_OBJECTS = 256
+RESOURCE_FONT_OBJECTS = 48
+RESOURCE_XOBJECT_OBJECTS = 48
 
 
 def _object(number, body):
@@ -48,6 +50,18 @@ def _direct_pdf(objects, root=1, version=b"1.4"):
         + b"\n%%EOF\n"
     )
     return bytes(data)
+
+
+def _stream(body, prefix=b""):
+    return (
+        b"<< "
+        + prefix
+        + b" /Length "
+        + str(len(body)).encode("ascii")
+        + b" >>\nstream\n"
+        + body
+        + b"\nendstream"
+    )
 
 
 def xref_heavy_pdf():
@@ -302,6 +316,46 @@ def object_stream_pdf():
     return bytes(data)
 
 
+def selective_resource_pdf():
+    """One used font plus many unused named resources."""
+    objects = OrderedDict()
+    objects[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objects[2] = b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+
+    fonts = b" ".join(
+        b"/F" + str(index).encode("ascii") + b" "
+        + str(10 + index).encode("ascii") + b" 0 R"
+        for index in range(RESOURCE_FONT_OBJECTS)
+    )
+    xobjects = b" ".join(
+        b"/Im" + str(index).encode("ascii") + b" "
+        + str(10 + RESOURCE_FONT_OBJECTS + index).encode("ascii")
+        + b" 0 R"
+        for index in range(RESOURCE_XOBJECT_OBJECTS)
+    )
+    resources = (
+        b"<< /Font << " + fonts + b" >> /XObject << " + xobjects + b" >> >>"
+    )
+    objects[3] = (
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] "
+        + b"/Resources " + resources + b" /Contents 4 0 R >>"
+    )
+    objects[4] = _stream(b"BT /F0 12 Tf (resource benchmark) Tj ET")
+    for index in range(RESOURCE_FONT_OBJECTS):
+        objects[10 + index] = (
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+        )
+    for index in range(RESOURCE_XOBJECT_OBJECTS):
+        objects[10 + RESOURCE_FONT_OBJECTS + index] = _stream(
+            b"\x00",
+            prefix=(
+                b"/Type /XObject /Subtype /Image /Width 1 /Height 1 "
+                b"/ColorSpace /DeviceGray /BitsPerComponent 8"
+            ),
+        )
+    return _direct_pdf(objects)
+
+
 FIXTURES = OrderedDict(
     (
         ("generated-xref-heavy.pdf", xref_heavy_pdf),
@@ -309,6 +363,7 @@ FIXTURES = OrderedDict(
         ("generated-deep-page-tree.pdf", deep_page_tree_pdf),
         ("generated-navigation-page-tree.pdf", navigation_page_tree_pdf),
         ("generated-object-stream.pdf", object_stream_pdf),
+        ("generated-selective-resources.pdf", selective_resource_pdf),
     )
 )
 

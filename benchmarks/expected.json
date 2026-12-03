@@ -95,6 +95,14 @@
         "resolved_count": 256
       },
       "semantic_sha256": "6556935b45f866134984250686aaf5a311bedf93ba6fc78a2a9d02546b66bfc2"
+    },
+    "selective_resource_resolution": {
+      "facts": {
+        "full_resolved_resource_objects": 96,
+        "resolved_object_reduction": 95,
+        "selective_resolved_resource_objects": 1
+      },
+      "semantic_sha256": "9f3432982929ef301ed79e2e8f48c8ad4605fe6a27a852b2501603264f680b90"
     }
   },
   "fixtures": {
@@ -104,6 +112,7 @@
     "generated-navigation-page-tree.pdf": "5fbd56c038a1194baeb4adaf14f0d7656c068b8b82240f67ce5baf1a22bfca1d",
     "generated-object-stream.pdf": "ffce6302e38b6bfe134f27fac25fe2c618c31caae43e1a2217ee37660823b59c",
     "generated-xref-heavy.pdf": "1420685c8d0ba64758ffecfefa1afc6ba8bdc8d30bba3c5721096343696749c4",
+    "generated-selective-resources.pdf": "02bbee5cefd462019d00c8963573c8538037bac5a3942230012ea1bbe860c17b",
     "tutorial-example.pdf": "3037fdef102c6c65c5e4d8a136b81fa13d3c28ec8eec8bf4521cb5fdb0f7d4de"
   },
   "schema_version": 2

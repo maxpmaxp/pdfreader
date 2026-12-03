@@ -70,12 +70,12 @@ transient state is cleaned up. Closing the iterator does not close the viewer
 or its caller-owned stream. If a page fails, previously yielded records remain
 valid and the viewer can be closed or reused explicitly.
 
-Resource selection boundary
----------------------------
+Selective resource resolution
+-----------------------------
 
-This foundational API selects what is returned and bounds retained page
-state; it does not yet skip resolving unrelated PDF resources while a page is
-interpreted. The category names are the stable seam for the planned selective
-resource-resolution work in issue #199. That follow-up must preserve resource
-dependencies for inherited resources and nested forms, so this API does not
-promise resource-resolution savings yet.
+The selected categories also guide the page interpreter. Text and diagnostic
+records resolve only the fonts, properties, and form dependencies they need;
+image records resolve referenced image XObjects; annotation- and metadata-only
+records skip page-content interpretation. Inherited resources and nested forms
+retain their required dependencies. ``full_rendering`` keeps the complete
+historical interpretation path for callers that need the full canvas.

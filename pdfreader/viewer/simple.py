@@ -12,6 +12,7 @@ from ..parsers.content import ContentParser
 from ..types.content import Operator, InlineImage
 from ..types.native import HexString, String, Dictionary, Array, Boolean, Name, Decimal, Integer
 from ..types.objects import Image, Form
+from ..intent import ExtractionIntent
 from ..utils import pdf_escape_string
 from .canvas import SimpleCanvas
 from .resources import Resources
@@ -81,6 +82,11 @@ class TextOperatorsMixin(object):
     operators_aliases = {"'": "apostrophe",
                          '"': "quotation",
                          'T*': "Tstar"}
+
+    @property
+    def extraction_intent(self):
+        return getattr(self, "_extraction_intent", None) \
+            or ExtractionIntent.full_rendering()
 
     def __init__(self, *args, **kwargs):
         decoder_cache = kwargs.pop('decoder_cache', None)
@@ -204,7 +210,8 @@ class TextOperatorsMixin(object):
 
     def after_handler(self, obj):
         """ Put object on canvas """
-        self.canvas.text_content += object_to_string(obj)
+        if self.extraction_intent.needs_text:
+            self.canvas.text_content += object_to_string(obj)
 
     def _decode_operator_string(self, value, operator):
         try:
@@ -214,7 +221,8 @@ class TextOperatorsMixin(object):
             raise
 
     def on_inline_image(self, obj):
-        self.canvas.inline_images.append(obj)
+        if self.extraction_intent.needs_images:
+            self.canvas.inline_images.append(obj)
 
     def on_BT(self, op):
         if self.mode == "BT":
@@ -237,6 +245,8 @@ class TextOperatorsMixin(object):
         """ Show text string
             Decode it, add on canvas strings and replace operator's argument
         """
+        if not self.extraction_intent.needs_text:
+            return
         s = self._decode_operator_string(op.args[0], op.name)
         self.canvas.strings.append(s)
         self.canvas.grouped_strings.append(s)
@@ -252,6 +262,8 @@ class TextOperatorsMixin(object):
             canvas.grouped_strings. Numeric positioning adjustments do not
             create spaces or grouped entries by themselves.
         """
+        if not self.extraction_intent.needs_text:
+            return
         arr = op.args[0]
         strings = []
         for i in range(len(arr)):
@@ -276,6 +288,8 @@ class TextOperatorsMixin(object):
         """ Decode content on properties list.
             But doesn't add on canvas strings.
         """
+        if not self.extraction_intent.needs_text:
+            return
         tag, props = op.args
         if isinstance(props, dict):
             contents = props.get('Contents')
@@ -292,6 +306,8 @@ class TextOperatorsMixin(object):
     on_DP = _decode_prop_contents
 
     def on_BDC(self, op):
+        if not self.extraction_intent.needs_text:
+            return
         self._decode_prop_contents(op)
         props = op.args[1]
         if isinstance(props, Name):
@@ -420,8 +436,8 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
         may stop with ``iterator.close()`` or a ``with`` block; the viewer and
         its input remain open.
 
-        Resource resolution is not selective yet. The category names are the
-        public extraction-intent seam for the planned follow-up in issue #199.
+        The selected categories also guide resource resolution while preserving
+        the complete interpretation path for explicit ``full_rendering``.
         """
         return StreamingPageIterator(self, categories, start_page=start_page)
 
@@ -431,6 +447,11 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
         super(SimplePDFViewer, self).after_navigate(n)
 
     def on_Do(self, op):
+        if not (
+            self.extraction_intent.needs_images
+            or self.extraction_intent.needs_forms
+        ):
+            return
         name = op.args[0]
         xobj = self.resources.XObject.get(name)
         if not xobj:
@@ -440,11 +461,18 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
                 self.canvas.images[name] = xobj
             elif isinstance(xobj, Form) and name not in self.canvas.forms:
                 # render form and save
-                rs = [xobj.Resources] if xobj.Resources else []
-                resources = Resources.from_page(self.current_page, resources_stack=rs)
+                form_resources = xobj.Resources
+                rs = [form_resources] if form_resources else []
+                form_intent = self.extraction_intent.for_form()
+                resources = Resources.from_page(
+                    self.current_page,
+                    resources_stack=rs,
+                    intent=form_intent,
+                )
                 subviewer = FormViewer(xobj.filtered, resources, self.gss,
                                        decoder_cache=self._decoder_cache,
-                                       _diagnostic_page_number=self.current_page_number)
+                                       _diagnostic_page_number=self.current_page_number,
+                                       extraction_intent=form_intent)
                 subviewer.render()
                 self.canvas.forms[name] = subviewer.canvas
 

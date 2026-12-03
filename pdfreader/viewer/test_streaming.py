@@ -3,6 +3,7 @@ import json
 import os
 import unittest
 from io import BytesIO
+from unittest.mock import patch
 
 from pdfreader import (
     ExtractionCategories,
@@ -33,7 +34,81 @@ def simple_font_diagnostic_pdf():
     return _pdf(objects)
 
 
+def selective_resources_pdf():
+    objects = OrderedDict()
+    objects[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objects[2] = (
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 "
+        b"/Resources << /Font << /Inherited 5 0 R >> >> >>"
+    )
+    objects[3] = (
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] "
+        b"/Resources << /ExtGState << /GS1 8 0 R >> "
+        b"/XObject << /Im 6 0 R /Unused 7 0 R >> >> "
+        b"/Contents 4 0 R >>"
+    )
+    objects[4] = _stream(b"/GS1 gs BT <80> Tj ET /Im Do")
+    objects[5] = (
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica "
+        b"/Encoding /WinAnsiEncoding >>"
+    )
+    objects[6] = _stream(
+        b"\x00",
+        prefix=(
+            b"/Type /XObject /Subtype /Image /Width 1 /Height 1 "
+            b"/ColorSpace /DeviceGray /BitsPerComponent 8"
+        ),
+    )
+    objects[7] = _stream(
+        b"not decoded",
+        prefix=(
+            b"/Type /XObject /Subtype /Image /Width 1 /Height 1 "
+            b"/ColorSpace /DeviceGray /BitsPerComponent 8 "
+            b"/Filter /NotARealFilter"
+        ),
+    )
+    objects[8] = b"<< /Font [/Inherited 12] >>"
+    return _pdf(objects)
+
+
+def malformed_optional_resource_pdf():
+    objects = OrderedDict()
+    objects[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objects[2] = b"<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>"
+    objects[3] = (
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] "
+        b"/Contents 4 0 R >>"
+    )
+    objects[4] = _stream(b"BT ET")
+    objects[6] = (
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] "
+        b"/Resources << /XObject 9 >> /Contents 7 0 R "
+        b"/Annots [8 0 R] >>"
+    )
+    objects[7] = _stream(b"BT ET")
+    objects[8] = b"<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>"
+    return _pdf(objects)
+
+
 class StreamingViewerTests(unittest.TestCase):
+
+    @staticmethod
+    def canvas_facts(canvas):
+        return (
+            list(canvas.strings),
+            list(canvas.grouped_strings),
+            canvas.text_content,
+            dict(
+                (name, image.stream)
+                for name, image in canvas.images.items()
+            ),
+            dict(
+                (name, StreamingViewerTests.canvas_facts(form))
+                for name, form in canvas.forms.items()
+            ),
+            [image.data for image in canvas.inline_images],
+            None if canvas.annotations is None else list(canvas.annotations),
+        )
 
     def open_viewer(self, filename="tutorial-example.pdf"):
         file_descriptor = open(os.path.join(SAMPLES_DIR, filename), "rb")
@@ -67,6 +142,95 @@ class StreamingViewerTests(unittest.TestCase):
                 (page[1], page[2])
                 for page in observed
             ],
+        )
+
+    def test_text_uses_inherited_font_without_resolving_xobjects(self):
+        viewer = SimplePDFViewer(BytesIO(selective_resources_pdf()))
+
+        pages = viewer.stream_pages(ExtractionCategories.TEXT)
+        page = next(pages)
+
+        self.assertEqual(["€"], page[ExtractionCategories.TEXT]["strings"])
+        self.assertEqual({}, viewer.resources.XObject)
+        pages.close()
+
+    def test_images_resolve_only_referenced_xobjects(self):
+        viewer = SimplePDFViewer(BytesIO(selective_resources_pdf()))
+        resolved = []
+        original_build = viewer.doc.build
+
+        def record_build(obj, *args, **kwargs):
+            number = getattr(obj, "num", None)
+            if number in (6, 7):
+                resolved.append(number)
+            return original_build(obj, *args, **kwargs)
+
+        with patch.object(viewer.doc, "build", side_effect=record_build):
+            pages = viewer.stream_pages(ExtractionCategories.IMAGES)
+            page = next(pages)
+
+        self.assertEqual(
+            ["Im"],
+            [item["name"] for item in page[ExtractionCategories.IMAGES]["xobjects"]],
+        )
+        self.assertIn(6, resolved)
+        self.assertNotIn(7, resolved)
+        pages.close()
+
+    def test_malformed_unused_xobject_does_not_fail_text_mode(self):
+        viewer = SimplePDFViewer(BytesIO(selective_resources_pdf()))
+
+        page = next(viewer.stream_pages(ExtractionCategories.TEXT))
+
+        self.assertEqual(
+            ["€"], page[ExtractionCategories.TEXT]["strings"]
+        )
+
+    def test_annotations_mode_does_not_decode_page_content(self):
+        viewer = self.open_viewer("annot-sample.pdf")
+
+        pages = viewer.stream_pages(ExtractionCategories.ANNOTATIONS)
+        page = next(pages)
+
+        self.assertEqual(3, len(page[ExtractionCategories.ANNOTATIONS]))
+        self.assertEqual(b"", viewer.stream)
+        self.assertEqual({}, viewer.resources.Font)
+        pages.close()
+
+    def test_malformed_optional_resource_does_not_corrupt_cleanup(self):
+        viewer = SimplePDFViewer(BytesIO(malformed_optional_resource_pdf()))
+        pages = viewer.stream_pages(
+            ExtractionCategories.ANNOTATIONS,
+            start_page=2,
+        )
+
+        page = next(pages)
+        pages.close()
+
+        self.assertEqual(
+            ["Text"],
+            [item["subtype"] for item in page[ExtractionCategories.ANNOTATIONS]],
+        )
+        self.assertEqual(
+            (ExtractionCategories.ANNOTATIONS,),
+            viewer._extraction_intent.categories,
+        )
+        self.assertEqual(b"", viewer.stream)
+        self.assertEqual({}, viewer.resources.XObject)
+        viewer.render()
+        viewer.close()
+
+    def test_full_rendering_stream_matches_default_rendering(self):
+        expected_viewer = self.open_viewer("example-image-xobject.pdf")
+        expected_viewer.render()
+        expected = self.canvas_facts(expected_viewer.canvas)
+
+        viewer = self.open_viewer("example-image-xobject.pdf")
+        page = next(viewer.stream_pages(ExtractionCategories.FULL_RENDERING))
+
+        self.assertEqual(
+            expected,
+            self.canvas_facts(page[ExtractionCategories.FULL_RENDERING]),
         )
 
     def test_categories_are_selected_and_default_records_are_json_safe(self):

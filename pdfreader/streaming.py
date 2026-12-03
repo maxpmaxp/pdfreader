@@ -1,21 +1,21 @@
 """Opt-in, page-at-a-time extraction records.
 
-The streaming iterator deliberately sits at the boundary of the existing
-``SimplePDFViewer`` interpretation flow. It does not change how a page is
-interpreted; it turns the resulting canvas into a selected, plain-data record
+The streaming iterator sits at the boundary of the existing
+``SimplePDFViewer`` interpretation flow. It turns the resulting canvas into a
+selected, plain-data record, installs a matching internal extraction intent,
 and releases the viewer caches before returning the next page.
 """
 
 from collections import OrderedDict
 
+from .intent import ExtractionIntent
+
 
 class ExtractionCategories(object):
     """Names accepted by :meth:`SimplePDFViewer.stream_pages`.
 
-    These names are also the extraction intents reserved for future selective
-    resource resolution. The current implementation still interprets the
-    complete page; issue #199 can use the same names to make resolution
-    selective without changing this public record contract.
+    These names are also mapped to the internal extraction intents used for
+    selective resource resolution.
     """
 
     TEXT = "text"
@@ -184,15 +184,23 @@ class StreamingPageIterator(object):
             )
         self.viewer = viewer
         self.categories = ExtractionCategories.normalize(categories)
+        self._extraction_intent = ExtractionIntent.from_categories(
+            self.categories
+        )
         self.next_page = start_page
         self.closed = False
         self._diagnostics_was_enabled = None
+        self._previous_extraction_intent = getattr(
+            self.viewer, "_extraction_intent", None
+        )
         self.viewer._streaming_iterator = self
         try:
+            self.viewer._extraction_intent = self._extraction_intent
             # A caller may have rendered pages through the ordinary viewer
             # first. Streaming must re-interpret each page so its selected
             # categories, especially diagnostics, cannot be satisfied by a
             # stale full canvas.
+            self.viewer.clear_caches()
             self.viewer._canvas_cache.clear()
             self.viewer._decoder_cache.clear()
             if ExtractionCategories.DIAGNOSTICS in self.categories:
@@ -202,6 +210,7 @@ class StreamingPageIterator(object):
                 self.viewer.glyph_diagnostics.enabled = True
                 self.viewer.glyph_diagnostics.clear()
         except BaseException:
+            self.viewer._extraction_intent = self._previous_extraction_intent
             self.viewer._streaming_iterator = None
             raise
 
@@ -245,7 +254,8 @@ class StreamingPageIterator(object):
         self.viewer._pages[number] = current_page
 
         try:
-            self.viewer.render()
+            if self._extraction_intent.needs_content:
+                self.viewer.render()
             record = _record_for(self.viewer, self.categories)
         except BaseException:
             self.closed = True
@@ -288,6 +298,21 @@ class StreamingPageIterator(object):
                 self._diagnostics_was_enabled
             )
             self._diagnostics_was_enabled = None
+        if getattr(self.viewer, "_extraction_intent", None) is self._extraction_intent:
+            self.viewer._extraction_intent = self._previous_extraction_intent
+            try:
+                self.viewer.clear_caches()
+            except Exception:
+                # A malformed resource that was irrelevant to the selected
+                # record may make the historical full path unavailable. Do
+                # not leave the viewer claiming full mode with selective
+                # resources and an empty content stream; restore a consistent
+                # selected interpretation instead.
+                self.viewer._extraction_intent = self._extraction_intent
+                try:
+                    self.viewer.clear_caches()
+                except Exception:
+                    pass
         if getattr(self.viewer, "_streaming_iterator", None) is self:
             self.viewer._streaming_iterator = None
 
