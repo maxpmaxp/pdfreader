@@ -149,6 +149,12 @@ class PersistentIndex(object):
             )
         if document.encrypt is not None:
             raise ValueError("persistent indexes do not support encrypted PDFs")
+        input_source = getattr(document, "_input", None)
+        if (
+            input_source is not None
+            and not input_source.source_is_unchanged()
+        ):
+            raise ValueError("PDF changed while the index was being built")
         fileobj = document.parser.buffer.fileobj
         self._reject_pdf_destination()
         try:
@@ -208,6 +214,11 @@ class PersistentIndex(object):
                 target.flush()
                 os.fsync(target.fileno())
             if _fingerprint(fileobj) != current_fingerprint:
+                raise ValueError("PDF changed while the index was being built")
+            if (
+                input_source is not None
+                and not input_source.source_is_unchanged()
+            ):
                 raise ValueError("PDF changed while the index was being built")
             self._reject_pdf_destination()
             os.replace(temporary_path, self.path)

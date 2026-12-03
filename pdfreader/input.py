@@ -68,6 +68,7 @@ class _MappedFile(object):
     def closed(self):
         return self._mapping.closed
 
+
 class RandomAccessInput(object):
     """Own or borrow a seekable input and optionally snapshot regular files.
 
@@ -80,13 +81,14 @@ class RandomAccessInput(object):
         self._file_owned = False
         self._fileobj = self._open_source(source)
         self._mapping = None
+        self._source_signature = None
         self.fileobj = self._fileobj
         self.is_mapped = False
 
         if use_mmap:
             mapping_details = self._try_mmap(self._fileobj)
             if mapping_details is not None:
-                mapping = mapping_details
+                mapping, self._source_signature = mapping_details
                 self._mapping = mapping
                 self.fileobj = _MappedFile(mapping, self._fileobj)
                 self.is_mapped = True
@@ -159,7 +161,7 @@ class RandomAccessInput(object):
                 mapping.close()
                 return None
             mapping.seek(0)
-            return mapping
+            return mapping, _file_signature(before)
         except (AttributeError, MemoryError, NotImplementedError, OSError,
                 OverflowError, TypeError, ValueError):
             if original_position is not None:
@@ -173,6 +175,16 @@ class RandomAccessInput(object):
                 except Exception:
                     pass
             return None
+
+    def source_is_unchanged(self):
+        """Return whether the source still matches the mapped snapshot."""
+        if self._source_signature is None:
+            return True
+        try:
+            current = os.fstat(self._fileobj.fileno())
+        except (AttributeError, OSError, ValueError):
+            return False
+        return _file_signature(current) == self._source_signature
 
     @property
     def closed(self):

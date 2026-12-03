@@ -169,6 +169,8 @@ class RandomAccessInputTests(unittest.TestCase):
             self.assertEqual("invalid", index.last_load_status)
             self.assertEqual(256, document.root.Pages.Count)
             self.assertEqual(200, document.page(200).BenchmarkPage)
+            with self.assertRaises(ValueError):
+                document.save_index()
         finally:
             document.close()
 
