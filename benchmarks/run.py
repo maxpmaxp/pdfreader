@@ -24,7 +24,7 @@ except ImportError:
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURE_ROOT = os.path.join(PROJECT_ROOT, "doc", "examples", "pdfs")
 EXPECTED_PATH = os.path.join(PROJECT_ROOT, "benchmarks", "expected.json")
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
@@ -104,6 +104,48 @@ def _semantic_digest(summary):
         sort_keys=True,
     ).encode("utf-8")
     return _sha256_bytes(payload)
+
+
+def _revision():
+    """Return the revision that produced this benchmark result."""
+    sha = os.environ.get("BENCHMARK_COMMIT_SHA") or os.environ.get("GITHUB_SHA")
+    if not sha:
+        try:
+            sha = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"],
+                cwd=PROJECT_ROOT,
+                stderr=subprocess.PIPE,
+                universal_newlines=True,
+            ).strip()
+        except (OSError, subprocess.CalledProcessError):
+            sha = None
+    return {
+        "head_sha": os.environ.get("BENCHMARK_HEAD_SHA"),
+        "ref": os.environ.get("GITHUB_REF"),
+        "sha": sha,
+        "workflow_sha": os.environ.get("GITHUB_SHA"),
+    }
+
+
+def _workload(selected_cases, repeat, check_only, selected_pages, random_count):
+    uses_external = any(
+        case.fixture == "__external__" for case in selected_cases
+    )
+    return {
+        "cases": [
+            {
+                "fixture": case.fixture,
+                "name": case.name,
+                "operation": case.operation,
+            }
+            for case in selected_cases
+        ],
+        "external_pages": list(selected_pages or [1]) if uses_external else None,
+        "external_random_count": random_count if uses_external else None,
+        "measurement": "semantic-only" if check_only else "runtime-and-memory",
+        "repeat": repeat,
+        "python_hash_seed": "0",
+    }
 
 
 def _stream_lengths(contents):
@@ -804,6 +846,11 @@ def _run(
     verify_external_unchanged()
     return {
         "cases": results,
+        "configuration": {
+            "check_only": bool(check_only),
+            "memory_sample": not check_only,
+            "repeat": repeat,
+        },
         "environment": _environment(
             selected_cases,
             external_path,
@@ -812,7 +859,15 @@ def _run(
             selected_pages,
             random_count,
         ),
+        "revision": _revision(),
         "schema_version": SCHEMA_VERSION,
+        "workload": _workload(
+            selected_cases,
+            repeat,
+            check_only,
+            selected_pages,
+            random_count,
+        ),
     }
 
 
