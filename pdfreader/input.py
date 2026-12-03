@@ -1,6 +1,7 @@
 """Internal random-access input ownership and mmap support."""
 
 import io
+import hashlib
 import os
 import stat
 
@@ -15,6 +16,8 @@ def _file_signature(stat_result):
         stat_result.st_dev,
         stat_result.st_ino,
         stat_result.st_size,
+        getattr(stat_result, "st_mtime_ns", stat_result.st_mtime),
+        getattr(stat_result, "st_ctime_ns", stat_result.st_ctime),
     )
 
 
@@ -73,10 +76,10 @@ class RandomAccessInput(object):
             return None
         if type(fileobj) is io.FileIO:
             source = fileobj
-        elif type(fileobj) in (io.BufferedReader, io.BufferedRandom):
-            source = getattr(fileobj, "raw", None)
-            if type(source) is not io.FileIO:
+        elif type(fileobj) is io.BufferedReader:
+            if type(getattr(fileobj, "raw", None)) is not io.FileIO:
                 return None
+            source = fileobj
         else:
             return None
 
@@ -95,6 +98,7 @@ class RandomAccessInput(object):
             )
             original_position = source.tell()
             source.seek(0)
+            snapshot_digest = hashlib.sha256()
             copied = 0
             while copied < before.st_size:
                 chunk = source.read(
@@ -103,11 +107,26 @@ class RandomAccessInput(object):
                 if not chunk:
                     break
                 mapping[copied:copied + len(chunk)] = chunk
+                snapshot_digest.update(chunk)
                 copied += len(chunk)
+
+            source.seek(0)
+            verification_digest = hashlib.sha256()
+            verified = 0
+            while verified < before.st_size:
+                chunk = source.read(
+                    min(1024 * 1024, before.st_size - verified)
+                )
+                if not chunk:
+                    break
+                verification_digest.update(chunk)
+                verified += len(chunk)
             source.seek(original_position)
             after = os.fstat(descriptor)
             if (
                 copied != before.st_size
+                or verified != before.st_size
+                or snapshot_digest.digest() != verification_digest.digest()
                 or _file_signature(before) != _file_signature(after)
             ):
                 mapping.close()

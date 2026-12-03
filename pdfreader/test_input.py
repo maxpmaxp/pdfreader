@@ -129,6 +129,16 @@ class RandomAccessInputTests(unittest.TestCase):
             self.assertFalse(source.is_mapped)
             source.close()
 
+    def test_buffered_random_file_with_pending_writes_is_not_mapped(self):
+        with open(self.path, "r+b") as fileobj:
+            fileobj.seek(0, os.SEEK_END)
+            fileobj.write(b"pending")
+            source = RandomAccessInput(fileobj, use_mmap=True)
+            try:
+                self.assertFalse(source.is_mapped)
+            finally:
+                source.close()
+
     def test_document_close_does_not_close_borrowed_file(self):
         self.require_mmap()
         source = open(self.path, "rb")
