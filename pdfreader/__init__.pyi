@@ -24,6 +24,11 @@ from .exceptions import (
     UnsupportedFilterError as UnsupportedFilterError,
 )
 from .index import PersistentIndex as PersistentIndex
+from .streaming import (
+    ExtractionCategories as ExtractionCategories,
+    StreamingPage as StreamingPage,
+    StreamingPageIterator as StreamingPageIterator,
+)
 from .viewer import PageDoesNotExist as PageDoesNotExist
 from .viewer import SimplePDFViewer as SimplePDFViewer
 

@@ -116,6 +116,7 @@ Table of contents
    images
    metadata
    large-files
+   streaming
    persistent-index
    malformed-pdfs
    comparison

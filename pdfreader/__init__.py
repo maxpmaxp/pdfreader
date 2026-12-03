@@ -12,6 +12,9 @@ from .exceptions import (
     EOFException, UnsupportedEncryptionError, UnsupportedFilterError,
 )
 from .index import PersistentIndex
+from .streaming import (
+    ExtractionCategories, StreamingPage, StreamingPageIterator,
+)
 from .viewer import SimplePDFViewer, PageDoesNotExist
 
 register_pdf_encodings()
