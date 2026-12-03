@@ -1,0 +1,662 @@
+{
+  "cases": {
+    "enumerate_deep_page_tree": {
+      "facts": {
+        "header_version": "1.4",
+        "page_count": 128
+      },
+      "fixture_sha256": "8d16c148a312a0482f49ecc80f8104bb0c37d07c28ee60b210e3ab195af59128",
+      "max_rss_bytes": 42131456,
+      "median_seconds": 0.0418422480000018,
+      "object_statistics": {
+        "object_stream_cached": 0,
+        "object_stream_evicted": 0,
+        "object_stream_indexed": 0,
+        "object_stream_parsed": 0,
+        "page_tree_cache_hits": 0,
+        "page_tree_children_visited": 176,
+        "page_tree_complete": true,
+        "page_tree_discovered_pages": 128,
+        "page_tree_generation": 0,
+        "page_tree_lookups": 129,
+        "page_tree_nodes_visited": 49,
+        "page_tree_pending_depth": 0,
+        "registry_objects": 178,
+        "registry_objects_cache_evictions": null,
+        "registry_objects_cache_hits": null,
+        "registry_objects_cache_max_size": null,
+        "registry_objects_cache_misses": null,
+        "registry_offsets": 178,
+        "resolved_objects": 178,
+        "resolved_objects_cache_evictions": null,
+        "resolved_objects_cache_hits": null,
+        "resolved_objects_cache_max_size": null,
+        "resolved_objects_cache_misses": null,
+        "xref_compressed_entries": 0,
+        "xref_entries": 180,
+        "xref_sections": 1
+      },
+      "python_peak_bytes": 11779296,
+      "seconds": [
+        0.04233834200000075,
+        0.04143145000000459,
+        0.0418422480000018
+      ],
+      "semantic_sha256": "b4df2db59be2e0be16e9d35b4b75adf77594623fba3395bef4b91f756e9ddba2"
+    },
+    "initialize_xref_heavy": {
+      "facts": {
+        "header_version": "1.4",
+        "page_count": 1
+      },
+      "fixture_sha256": "1420685c8d0ba64758ffecfefa1afc6ba8bdc8d30bba3c5721096343696749c4",
+      "max_rss_bytes": 54185984,
+      "median_seconds": 0.037337565999997935,
+      "object_statistics": {
+        "object_stream_cached": 0,
+        "object_stream_evicted": 0,
+        "object_stream_indexed": 0,
+        "object_stream_parsed": 0,
+        "page_tree_cache_hits": 0,
+        "page_tree_children_visited": 0,
+        "page_tree_complete": false,
+        "page_tree_discovered_pages": 0,
+        "page_tree_generation": 0,
+        "page_tree_lookups": 0,
+        "page_tree_nodes_visited": 0,
+        "page_tree_pending_depth": 0,
+        "registry_objects": 2,
+        "registry_objects_cache_evictions": null,
+        "registry_objects_cache_hits": null,
+        "registry_objects_cache_max_size": null,
+        "registry_objects_cache_misses": null,
+        "registry_offsets": 2,
+        "resolved_objects": 2,
+        "resolved_objects_cache_evictions": null,
+        "resolved_objects_cache_hits": null,
+        "resolved_objects_cache_max_size": null,
+        "resolved_objects_cache_misses": null,
+        "xref_compressed_entries": 0,
+        "xref_entries": 20001,
+        "xref_sections": 1
+      },
+      "python_peak_bytes": 13993881,
+      "seconds": [
+        0.037022901999996805,
+        0.037337565999997935,
+        0.03832925999999759
+      ],
+      "semantic_sha256": "65157af456be3f6ab3b168f20dde4ae606dcb982f14b69fda377fc29f1b4300f"
+    },
+    "navigate_deep_page_tree": {
+      "facts": {
+        "navigation_count": 3,
+        "page_count": 256
+      },
+      "fixture_sha256": "5fbd56c038a1194baeb4adaf14f0d7656c068b8b82240f67ce5baf1a22bfca1d",
+      "max_rss_bytes": 42328064,
+      "median_seconds": 0.05429249299999839,
+      "object_statistics": {
+        "cached_canvases": 0,
+        "cached_decoders": 0,
+        "cached_pages": 3,
+        "canvas_cache_evictions": null,
+        "canvas_cache_hits": null,
+        "canvas_cache_max_size": null,
+        "canvas_cache_misses": null,
+        "canvas_cache_size": 0,
+        "object_stream_cached": 0,
+        "object_stream_evicted": 0,
+        "object_stream_indexed": 0,
+        "object_stream_parsed": 0,
+        "page_cache_evictions": null,
+        "page_cache_hits": null,
+        "page_cache_max_size": null,
+        "page_cache_misses": null,
+        "page_cache_size": 3,
+        "page_tree_cache_hits": 1,
+        "page_tree_children_visited": 261,
+        "page_tree_complete": false,
+        "page_tree_discovered_pages": 200,
+        "page_tree_generation": 0,
+        "page_tree_lookups": 3,
+        "page_tree_nodes_visited": 62,
+        "page_tree_pending_depth": 50,
+        "registry_objects": 264,
+        "registry_objects_cache_evictions": null,
+        "registry_objects_cache_hits": null,
+        "registry_objects_cache_max_size": null,
+        "registry_objects_cache_misses": null,
+        "registry_offsets": 264,
+        "resolved_objects": 264,
+        "resolved_objects_cache_evictions": null,
+        "resolved_objects_cache_hits": null,
+        "resolved_objects_cache_max_size": null,
+        "resolved_objects_cache_misses": null,
+        "xref_compressed_entries": 0,
+        "xref_entries": 324,
+        "xref_sections": 1
+      },
+      "python_peak_bytes": 11800658,
+      "seconds": [
+        0.05429249299999839,
+        0.0541462199999998,
+        0.0550748989999974
+      ],
+      "semantic_sha256": "e85fe7bb2018e7a10c3b1e2ef03000cd8dbecfc22bb0b936a61483dabe1ea546"
+    },
+    "parse_form": {
+      "facts": {
+        "header_version": "1.7",
+        "page_count": 8
+      },
+      "fixture_sha256": "3d218e6d96a7c5a7875b6783588f9c4086898c37bd5807bd5510a835a69fd579",
+      "max_rss_bytes": 43134976,
+      "median_seconds": 0.15198948999999828,
+      "object_statistics": {
+        "object_stream_cached": 4,
+        "object_stream_evicted": 7,
+        "object_stream_indexed": 203,
+        "object_stream_parsed": 4,
+        "page_tree_cache_hits": 0,
+        "page_tree_children_visited": 8,
+        "page_tree_complete": true,
+        "page_tree_discovered_pages": 8,
+        "page_tree_generation": 0,
+        "page_tree_lookups": 9,
+        "page_tree_nodes_visited": 1,
+        "page_tree_pending_depth": 0,
+        "registry_objects": 42,
+        "registry_objects_cache_evictions": null,
+        "registry_objects_cache_hits": null,
+        "registry_objects_cache_max_size": null,
+        "registry_objects_cache_misses": null,
+        "registry_offsets": 42,
+        "resolved_objects": 36,
+        "resolved_objects_cache_evictions": null,
+        "resolved_objects_cache_hits": null,
+        "resolved_objects_cache_max_size": null,
+        "resolved_objects_cache_misses": null,
+        "xref_compressed_entries": 383,
+        "xref_entries": 705,
+        "xref_sections": 2
+      },
+      "python_peak_bytes": 11886233,
+      "seconds": [
+        0.15198948999999828,
+        0.1514423590000007,
+        0.1521965949999995
+      ],
+      "semantic_sha256": "41e1575f884e13533165851c8ff5f32cc0c922ca67bcad27b76d2c4dbe767ee8"
+    },
+    "parse_tutorial": {
+      "facts": {
+        "header_version": "1.6",
+        "page_count": 15
+      },
+      "fixture_sha256": "3037fdef102c6c65c5e4d8a136b81fa13d3c28ec8eec8bf4521cb5fdb0f7d4de",
+      "max_rss_bytes": 41840640,
+      "median_seconds": 0.14597733200000107,
+      "object_statistics": {
+        "object_stream_cached": 16,
+        "object_stream_evicted": 1,
+        "object_stream_indexed": 97,
+        "object_stream_parsed": 16,
+        "page_tree_cache_hits": 0,
+        "page_tree_children_visited": 15,
+        "page_tree_complete": true,
+        "page_tree_discovered_pages": 15,
+        "page_tree_generation": 0,
+        "page_tree_lookups": 16,
+        "page_tree_nodes_visited": 1,
+        "page_tree_pending_depth": 0,
+        "registry_objects": 50,
+        "registry_objects_cache_evictions": null,
+        "registry_objects_cache_hits": null,
+        "registry_objects_cache_max_size": null,
+        "registry_objects_cache_misses": null,
+        "registry_offsets": 50,
+        "resolved_objects": 48,
+        "resolved_objects_cache_evictions": null,
+        "resolved_objects_cache_hits": null,
+        "resolved_objects_cache_max_size": null,
+        "resolved_objects_cache_misses": null,
+        "xref_compressed_entries": 196,
+        "xref_entries": 286,
+        "xref_sections": 1
+      },
+      "python_peak_bytes": 11886112,
+      "seconds": [
+        0.1545390100000006,
+        0.14437677300000118,
+        0.14597733200000107
+      ],
+      "semantic_sha256": "67f75ddd64ea289c2550cee0366dba0f9a9f2bd920fbb8837ae67ae7b13c430c"
+    },
+    "render_form": {
+      "facts": {
+        "first_page_fm9_text": "Farmworkers and Laborers, Crop, Nursery, and Greenhouse",
+        "forms": 224,
+        "images": 6,
+        "inline_images": 0,
+        "page_count": 8,
+        "strings": 11986
+      },
+      "fixture_sha256": "3d218e6d96a7c5a7875b6783588f9c4086898c37bd5807bd5510a835a69fd579",
+      "max_rss_bytes": 47742976,
+      "median_seconds": 1.4087415669999999,
+      "object_statistics": {
+        "cached_canvases": 8,
+        "cached_decoders": 30,
+        "cached_pages": 8,
+        "canvas_cache_evictions": null,
+        "canvas_cache_hits": null,
+        "canvas_cache_max_size": null,
+        "canvas_cache_misses": null,
+        "canvas_cache_size": 8,
+        "object_stream_cached": 244,
+        "object_stream_evicted": 25,
+        "object_stream_indexed": 353,
+        "object_stream_parsed": 244,
+        "page_cache_evictions": null,
+        "page_cache_hits": null,
+        "page_cache_max_size": null,
+        "page_cache_misses": null,
+        "page_cache_size": 8,
+        "page_tree_cache_hits": 0,
+        "page_tree_children_visited": 8,
+        "page_tree_complete": true,
+        "page_tree_discovered_pages": 8,
+        "page_tree_generation": 0,
+        "page_tree_lookups": 9,
+        "page_tree_nodes_visited": 1,
+        "page_tree_pending_depth": 0,
+        "registry_objects": 513,
+        "registry_objects_cache_evictions": null,
+        "registry_objects_cache_hits": null,
+        "registry_objects_cache_max_size": null,
+        "registry_objects_cache_misses": null,
+        "registry_offsets": 513,
+        "resolved_objects": 504,
+        "resolved_objects_cache_evictions": null,
+        "resolved_objects_cache_hits": null,
+        "resolved_objects_cache_max_size": null,
+        "resolved_objects_cache_misses": null,
+        "xref_compressed_entries": 383,
+        "xref_entries": 705,
+        "xref_sections": 2
+      },
+      "python_peak_bytes": 11886108,
+      "seconds": [
+        1.4087415669999999,
+        1.4058872419999986,
+        1.416244515999999
+      ],
+      "semantic_sha256": "97dd542d96c315a8d8cbacd912a4c4b6f0c20e485516e0155482710795fe824c"
+    },
+    "render_large_stream": {
+      "facts": {
+        "forms": 0,
+        "images": 0,
+        "inline_images": 0,
+        "page_count": 1,
+        "rendered_page_count": 1,
+        "strings": 0
+      },
+      "fixture_sha256": "f02658cb2f136e3d80f44d3c6e248c3a868d795538eea785bb2a17d04d5acba7",
+      "max_rss_bytes": 71077888,
+      "median_seconds": 1.5251470299999994,
+      "object_statistics": {
+        "cached_canvases": 1,
+        "cached_decoders": 0,
+        "cached_pages": 1,
+        "canvas_cache_evictions": null,
+        "canvas_cache_hits": null,
+        "canvas_cache_max_size": null,
+        "canvas_cache_misses": null,
+        "canvas_cache_size": 1,
+        "object_stream_cached": 0,
+        "object_stream_evicted": 0,
+        "object_stream_indexed": 0,
+        "object_stream_parsed": 0,
+        "page_cache_evictions": null,
+        "page_cache_hits": null,
+        "page_cache_max_size": null,
+        "page_cache_misses": null,
+        "page_cache_size": 1,
+        "page_tree_cache_hits": 0,
+        "page_tree_children_visited": 1,
+        "page_tree_complete": false,
+        "page_tree_discovered_pages": 1,
+        "page_tree_generation": 0,
+        "page_tree_lookups": 1,
+        "page_tree_nodes_visited": 1,
+        "page_tree_pending_depth": 1,
+        "registry_objects": 4,
+        "registry_objects_cache_evictions": null,
+        "registry_objects_cache_hits": null,
+        "registry_objects_cache_max_size": null,
+        "registry_objects_cache_misses": null,
+        "registry_offsets": 4,
+        "resolved_objects": 4,
+        "resolved_objects_cache_evictions": null,
+        "resolved_objects_cache_hits": null,
+        "resolved_objects_cache_max_size": null,
+        "resolved_objects_cache_misses": null,
+        "xref_compressed_entries": 0,
+        "xref_entries": 5,
+        "xref_sections": 1
+      },
+      "python_peak_bytes": 25046468,
+      "seconds": [
+        1.5251470299999994,
+        1.542675168999999,
+        1.5210315170000044
+      ],
+      "semantic_sha256": "ea2eaa0e7028afb3dc48716969216cd7167a281b94de2b086bd4568dba90ddc2"
+    },
+    "render_tutorial": {
+      "facts": {
+        "forms": 0,
+        "images": 0,
+        "inline_images": 8,
+        "page_count": 15,
+        "strings": 6111
+      },
+      "fixture_sha256": "3037fdef102c6c65c5e4d8a136b81fa13d3c28ec8eec8bf4521cb5fdb0f7d4de",
+      "max_rss_bytes": 82796544,
+      "median_seconds": 1.150583859000001,
+      "object_statistics": {
+        "cached_canvases": 15,
+        "cached_decoders": 25,
+        "cached_pages": 15,
+        "canvas_cache_evictions": null,
+        "canvas_cache_hits": null,
+        "canvas_cache_max_size": null,
+        "canvas_cache_misses": null,
+        "canvas_cache_size": 15,
+        "object_stream_cached": 141,
+        "object_stream_evicted": 22,
+        "object_stream_indexed": 196,
+        "object_stream_parsed": 141,
+        "page_cache_evictions": null,
+        "page_cache_hits": null,
+        "page_cache_max_size": null,
+        "page_cache_misses": null,
+        "page_cache_size": 15,
+        "page_tree_cache_hits": 0,
+        "page_tree_children_visited": 15,
+        "page_tree_complete": true,
+        "page_tree_discovered_pages": 15,
+        "page_tree_generation": 0,
+        "page_tree_lookups": 16,
+        "page_tree_nodes_visited": 1,
+        "page_tree_pending_depth": 0,
+        "registry_objects": 186,
+        "registry_objects_cache_evictions": null,
+        "registry_objects_cache_hits": null,
+        "registry_objects_cache_max_size": null,
+        "registry_objects_cache_misses": null,
+        "registry_offsets": 186,
+        "resolved_objects": 182,
+        "resolved_objects_cache_evictions": null,
+        "resolved_objects_cache_hits": null,
+        "resolved_objects_cache_max_size": null,
+        "resolved_objects_cache_misses": null,
+        "xref_compressed_entries": 196,
+        "xref_entries": 286,
+        "xref_sections": 1
+      },
+      "python_peak_bytes": 31165594,
+      "seconds": [
+        1.1462828949999988,
+        1.1574805800000014,
+        1.150583859000001
+      ],
+      "semantic_sha256": "d8205389260e33e0083cc4bcb9a2b4b3643e722e749e9289f8c1ff499383d4cc"
+    },
+    "resolve_bounded_object_stream": {
+      "facts": {
+        "first_ordinal": 10,
+        "last_ordinal": 265,
+        "object_stream_objects": 256,
+        "resolved_count": 256
+      },
+      "fixture_sha256": "ffce6302e38b6bfe134f27fac25fe2c618c31caae43e1a2217ee37660823b59c",
+      "max_rss_bytes": 41857024,
+      "median_seconds": 0.024737086000001796,
+      "object_statistics": {
+        "object_stream_cached": 15,
+        "object_stream_evicted": 1,
+        "object_stream_indexed": 256,
+        "object_stream_parsed": 256,
+        "page_tree_cache_hits": 0,
+        "page_tree_children_visited": 0,
+        "page_tree_complete": false,
+        "page_tree_discovered_pages": 0,
+        "page_tree_generation": 0,
+        "page_tree_lookups": 0,
+        "page_tree_nodes_visited": 0,
+        "page_tree_pending_depth": 0,
+        "registry_objects": 16,
+        "registry_objects_cache_evictions": 243,
+        "registry_objects_cache_hits": 514,
+        "registry_objects_cache_max_size": 16,
+        "registry_objects_cache_misses": 0,
+        "registry_offsets": 259,
+        "resolved_objects": 8,
+        "resolved_objects_cache_evictions": 250,
+        "resolved_objects_cache_hits": 0,
+        "resolved_objects_cache_max_size": 8,
+        "resolved_objects_cache_misses": 258,
+        "xref_compressed_entries": 256,
+        "xref_entries": 266,
+        "xref_sections": 1
+      },
+      "python_peak_bytes": 11770154,
+      "seconds": [
+        0.024737086000001796,
+        0.024654210000008447,
+        0.02526944599999581
+      ],
+      "semantic_sha256": "6556935b45f866134984250686aaf5a311bedf93ba6fc78a2a9d02546b66bfc2"
+    },
+    "resolve_full_object_stream": {
+      "facts": {
+        "first_ordinal": 10,
+        "last_ordinal": 265,
+        "object_stream_objects": 256,
+        "resolved_count": 256
+      },
+      "fixture_sha256": "ffce6302e38b6bfe134f27fac25fe2c618c31caae43e1a2217ee37660823b59c",
+      "max_rss_bytes": 42024960,
+      "median_seconds": 0.021549444000001472,
+      "object_statistics": {
+        "object_stream_cached": 256,
+        "object_stream_evicted": 1,
+        "object_stream_indexed": 256,
+        "object_stream_parsed": 256,
+        "page_tree_cache_hits": 0,
+        "page_tree_children_visited": 0,
+        "page_tree_complete": false,
+        "page_tree_discovered_pages": 0,
+        "page_tree_generation": 0,
+        "page_tree_lookups": 0,
+        "page_tree_nodes_visited": 0,
+        "page_tree_pending_depth": 0,
+        "registry_objects": 259,
+        "registry_objects_cache_evictions": null,
+        "registry_objects_cache_hits": null,
+        "registry_objects_cache_max_size": null,
+        "registry_objects_cache_misses": null,
+        "registry_offsets": 259,
+        "resolved_objects": 258,
+        "resolved_objects_cache_evictions": null,
+        "resolved_objects_cache_hits": null,
+        "resolved_objects_cache_max_size": null,
+        "resolved_objects_cache_misses": null,
+        "xref_compressed_entries": 256,
+        "xref_entries": 266,
+        "xref_sections": 1
+      },
+      "python_peak_bytes": 11770243,
+      "seconds": [
+        0.021549444000001472,
+        0.021621199999998453,
+        0.02142384299999378
+      ],
+      "semantic_sha256": "6556935b45f866134984250686aaf5a311bedf93ba6fc78a2a9d02546b66bfc2"
+    },
+    "resolve_object_stream": {
+      "facts": {
+        "object_stream_objects": 256,
+        "selected_ordinals": [
+          10,
+          137,
+          265
+        ]
+      },
+      "fixture_sha256": "ffce6302e38b6bfe134f27fac25fe2c618c31caae43e1a2217ee37660823b59c",
+      "max_rss_bytes": 41705472,
+      "median_seconds": 0.003739639999999156,
+      "object_statistics": {
+        "object_stream_cached": 3,
+        "object_stream_evicted": 1,
+        "object_stream_indexed": 256,
+        "object_stream_parsed": 3,
+        "page_tree_cache_hits": 0,
+        "page_tree_children_visited": 0,
+        "page_tree_complete": false,
+        "page_tree_discovered_pages": 0,
+        "page_tree_generation": 0,
+        "page_tree_lookups": 0,
+        "page_tree_nodes_visited": 0,
+        "page_tree_pending_depth": 0,
+        "registry_objects": 6,
+        "registry_objects_cache_evictions": null,
+        "registry_objects_cache_hits": null,
+        "registry_objects_cache_max_size": null,
+        "registry_objects_cache_misses": null,
+        "registry_offsets": 6,
+        "resolved_objects": 5,
+        "resolved_objects_cache_evictions": null,
+        "resolved_objects_cache_hits": null,
+        "resolved_objects_cache_max_size": null,
+        "resolved_objects_cache_misses": null,
+        "xref_compressed_entries": 256,
+        "xref_entries": 266,
+        "xref_sections": 1
+      },
+      "python_peak_bytes": 11770005,
+      "seconds": [
+        0.003739639999999156,
+        0.0037908629999989785,
+        0.0037357850000034887
+      ],
+      "semantic_sha256": "c14ecab705cc56d15fd7a39c069c58da712f44d91951426c2e8468b38417d1a9"
+    }
+  },
+  "configuration": {
+    "check_only": false,
+    "memory_sample": true,
+    "repeat": 3
+  },
+  "environment": {
+    "executable": "/usr/local/bin/python",
+    "external_basename": null,
+    "external_pages": null,
+    "external_random_count": null,
+    "fixture_sha256": {
+      "example-form.pdf": "3d218e6d96a7c5a7875b6783588f9c4086898c37bd5807bd5510a835a69fd579",
+      "generated-deep-page-tree.pdf": "8d16c148a312a0482f49ecc80f8104bb0c37d07c28ee60b210e3ab195af59128",
+      "generated-large-stream.pdf": "f02658cb2f136e3d80f44d3c6e248c3a868d795538eea785bb2a17d04d5acba7",
+      "generated-navigation-page-tree.pdf": "5fbd56c038a1194baeb4adaf14f0d7656c068b8b82240f67ce5baf1a22bfca1d",
+      "generated-object-stream.pdf": "ffce6302e38b6bfe134f27fac25fe2c618c31caae43e1a2217ee37660823b59c",
+      "generated-xref-heavy.pdf": "1420685c8d0ba64758ffecfefa1afc6ba8bdc8d30bba3c5721096343696749c4",
+      "tutorial-example.pdf": "3037fdef102c6c65c5e4d8a136b81fa13d3c28ec8eec8bf4521cb5fdb0f7d4de"
+    },
+    "fixture_size_bytes": {
+      "example-form.pdf": 556776,
+      "generated-deep-page-tree.pdf": 24665,
+      "generated-large-stream.pdf": 2097599,
+      "generated-navigation-page-tree.pdf": 46185,
+      "generated-object-stream.pdf": 15706,
+      "generated-xref-heavy.pdf": 869182,
+      "tutorial-example.pdf": 1106383
+    },
+    "implementation": "CPython",
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.41",
+    "python_version": "3.14.10"
+  },
+  "revision": {
+    "head_sha": "",
+    "ref": "refs/heads/master",
+    "sha": "17d3a568c3dec6a58ac1b4d6dd1a26eaae6088ee",
+    "workflow_sha": "17d3a568c3dec6a58ac1b4d6dd1a26eaae6088ee"
+  },
+  "schema_version": 2,
+  "workload": {
+    "cases": [
+      {
+        "fixture": "tutorial-example.pdf",
+        "name": "parse_tutorial",
+        "operation": "parse"
+      },
+      {
+        "fixture": "tutorial-example.pdf",
+        "name": "render_tutorial",
+        "operation": "render"
+      },
+      {
+        "fixture": "example-form.pdf",
+        "name": "parse_form",
+        "operation": "parse"
+      },
+      {
+        "fixture": "example-form.pdf",
+        "name": "render_form",
+        "operation": "render"
+      },
+      {
+        "fixture": "generated-xref-heavy.pdf",
+        "name": "initialize_xref_heavy",
+        "operation": "initialize"
+      },
+      {
+        "fixture": "generated-large-stream.pdf",
+        "name": "render_large_stream",
+        "operation": "render_selected"
+      },
+      {
+        "fixture": "generated-deep-page-tree.pdf",
+        "name": "enumerate_deep_page_tree",
+        "operation": "enumerate"
+      },
+      {
+        "fixture": "generated-navigation-page-tree.pdf",
+        "name": "navigate_deep_page_tree",
+        "operation": "navigation"
+      },
+      {
+        "fixture": "generated-object-stream.pdf",
+        "name": "resolve_object_stream",
+        "operation": "object_stream"
+      },
+      {
+        "fixture": "generated-object-stream.pdf",
+        "name": "resolve_full_object_stream",
+        "operation": "object_stream_all"
+      },
+      {
+        "fixture": "generated-object-stream.pdf",
+        "name": "resolve_bounded_object_stream",
+        "operation": "object_stream_all_bounded"
+      }
+    ],
+    "external_pages": null,
+    "external_random_count": null,
+    "measurement": "runtime-and-memory",
+    "python_hash_seed": "0",
+    "repeat": 3
+  }
+}
