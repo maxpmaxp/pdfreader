@@ -106,6 +106,10 @@ class RandomAccessInputTests(unittest.TestCase):
             self.assertEqual(256, document.root.Pages.Count)
             with self.assertRaises(ValueError):
                 document.parser.buffer.fileobj.read(-2)
+            document.parser.buffer.fileobj.seek(0)
+            self.assertEqual(
+                malformed, document.parser.buffer.fileobj.read(None)
+            )
         finally:
             document.close()
 

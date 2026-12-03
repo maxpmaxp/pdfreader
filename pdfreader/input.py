@@ -3,6 +3,7 @@
 import hashlib
 import io
 import os
+import operator
 import stat
 
 try:
@@ -29,6 +30,10 @@ class _MappedFile(object):
         self._position = 0
 
     def read(self, size=-1):
+        if size is None:
+            size = -1
+        else:
+            size = operator.index(size)
         if size < -1:
             raise ValueError("read length must be non-negative or -1")
         if self._position >= len(self._mapping):
