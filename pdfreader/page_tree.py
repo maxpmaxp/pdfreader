@@ -146,7 +146,10 @@ class PageTreeIndex(object):
 
             child_identity = self._source_identity(child_source)
             if child_identity in self._seen_nodes:
-                raise ParserException("Cyclic page tree")
+                raise ParserException(
+                    "Cyclic page tree",
+                    recovery_action="repair the page tree before navigating the PDF",
+                )
             self._seen_nodes.add(child_identity)
             self._nodes_visited += 1
             self._stack.append(self._node_frame(child_source, child))

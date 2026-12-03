@@ -4,6 +4,7 @@ log = logging.getLogger(__name__)
 from decimal import Decimal
 
 from ..constants import DEFAULT_ENCODING
+from ..exceptions import FilterException, InvalidFilterError
 from ..filters import apply_filter
 from ..utils import cached_property
 
@@ -48,7 +49,10 @@ def apply_filter_multi(filters, binary, params):
         farr = Array()
         farr.append(filters)
     else:
-        raise TypeError("Incorrect filter type: {}".format(filters))
+        raise InvalidFilterError(
+            "PDF stream filter definition has an unsupported type.",
+            recovery_action="repair the stream filter definition",
+        )
 
     filters_applied = []
     for index, fname in enumerate(farr):
@@ -59,7 +63,7 @@ def apply_filter_multi(filters, binary, params):
         try:
             binary = apply_filter(fname, binary, filter_params)
             filters_applied.append(fname)
-        except NotImplementedError:
+        except FilterException:
             log.exception("Partially decoded. Filters applied: {}".format(filters_applied))
             raise
 

@@ -1,5 +1,6 @@
 from typing import Any, Callable, Iterable, Iterator, Optional, Tuple
 
+from ..exceptions import ExtractionException
 
 UNKNOWN_GLYPH_POLICIES: Tuple[str, ...]
 
@@ -58,10 +59,10 @@ class GlyphDiagnostic:
     def code_hex(self) -> str: ...
 
 
-class UnknownGlyphError(UnicodeError):
+class UnknownGlyphError(ExtractionException, UnicodeError):
     glyph: GlyphInfo
 
-    def __init__(self, glyph: GlyphInfo) -> None: ...
+    def __init__(self, glyph: GlyphInfo, operator: Optional[str] = ...) -> None: ...
 
 
 class GlyphDiagnostics:

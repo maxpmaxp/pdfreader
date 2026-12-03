@@ -3,6 +3,8 @@ log = logging.getLogger(__name__)
 
 from collections import OrderedDict
 
+from ..exceptions import FilterException, ParseException
+
 MAX_GEN = 65535
 
 TYPE_FREE = 0
@@ -162,6 +164,20 @@ class XRef(object):
 
     @classmethod
     def from_stream(cls, stream):
+        try:
+            return cls._from_stream(stream)
+        except FilterException:
+            raise
+        except ParseException:
+            raise
+        except (AssertionError, IndexError, KeyError, TypeError, ValueError) as error:
+            raise ParseException(
+                "The PDF cross-reference stream is invalid.",
+                recovery_action="repair the cross-reference stream or use another PDF",
+            ) from error
+
+    @classmethod
+    def _from_stream(cls, stream):
         self = cls()
         self.compressed = {}
         self._stream = stream # Just for debugging, normally we don't need this.

@@ -2,9 +2,10 @@ from collections import OrderedDict
 from io import BytesIO
 import unittest
 
-from pdfreader import CacheLimits, UnknownGlyphError
+from pdfreader import CacheLimits, ExtractionException, UnknownGlyphError
 
 from .simple import SimplePDFViewer
+from ..types.content import Operator
 
 
 def _object(number, body):
@@ -242,6 +243,12 @@ class ViewerGlyphDiagnosticsTests(unittest.TestCase):
         self.assertEqual(first.canvas.strings, ["first", "first"])
         self.assertEqual(second.canvas.strings, ["second", "second"])
 
+    def test_resolver_errors_keep_application_exception_types(self):
+        viewer = self.viewer(glyph_resolver=lambda info: 42)
+
+        with self.assertRaises(TypeError):
+            viewer.render()
+
     def test_diagnose_policy_preserves_legacy_output(self):
         legacy = self.viewer()
         diagnosed = self.viewer(unknown_glyph_policy="diagnose")
@@ -324,6 +331,21 @@ class ViewerGlyphDiagnosticsTests(unittest.TestCase):
 
         self.assertEqual(observed.canvas.strings, legacy.canvas.strings)
         self.assertEqual(len(observed.glyph_diagnostics), 1)
+
+    def test_malformed_actual_text_reports_current_page(self):
+        viewer = SimplePDFViewer(
+            BytesIO(actual_text_pdf()),
+            collect_glyph_diagnostics=True,
+            unknown_glyph_policy="diagnose",
+        )
+        viewer.current_page_number = 4
+        viewer._diagnostic_page_number = None
+
+        with self.assertRaises(ExtractionException) as raised:
+            viewer.on_BDC(Operator("BDC", ["Span", {"ActualText": b"\xfe\xff\x00"}]))
+
+        self.assertEqual(raised.exception.page, 4)
+        self.assertEqual(raised.exception.operator, "BDC")
 
 
 if __name__ == "__main__":

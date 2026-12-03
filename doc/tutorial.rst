@@ -454,7 +454,8 @@ The same password works with :class:`~pdfreader.document.PDFDocument`:
    <Stream:len=1488,data=b'...'>
 
 
-An incorrect password raises :class:`ValueError`:
+An incorrect password raises
+:class:`~pdfreader.exceptions.InvalidPasswordError`:
 
 .. doctest::
 
@@ -462,9 +463,9 @@ An incorrect password raises :class:`ValueError`:
    >>> doc = PDFDocument(fd, password="wrong password")
    Traceback (most recent call last):
    ...
-   ValueError: Incorrect password
+   pdfreader.exceptions.InvalidPasswordError: The PDF password is incorrect or access is not permitted.
 
-SimplePDFViewer reports the same error:
+SimplePDFViewer reports the same focused error:
 
 .. doctest::
 
@@ -472,7 +473,7 @@ SimplePDFViewer reports the same error:
    >>> doc = SimplePDFViewer(fd, password="wrong password")
    Traceback (most recent call last):
    ...
-   ValueError: Incorrect password
+   pdfreader.exceptions.InvalidPasswordError: The PDF password is incorrect or access is not permitted.
 
 The PDF format also permits encrypted files protected by the default empty
 password. pdfreader detects and decrypts supported files of this kind

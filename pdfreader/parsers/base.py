@@ -55,8 +55,10 @@ class BasicTypesParser(object):
         stats[name] = stats.get(name, 0) + count
 
     def on_parser_error(self, message):
-        # ToDo: display parsing context here
-        raise self.exception_class(message)
+        raise self.exception_class(
+            message,
+            recovery_action="repair or replace the malformed PDF",
+        )
 
     def spaces(self):
         if self.is_whitespace:

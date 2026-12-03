@@ -7,6 +7,22 @@ from .codecs import (
     register_pdf_encodings as register_pdf_encodings,
 )
 from .document import PDFDocument as PDFDocument
+from .exceptions import (
+    EOFException as EOFException,
+    EncryptionException as EncryptionException,
+    ExtractionException as ExtractionException,
+    FilterException as FilterException,
+    InvalidEncryptionObjectError as InvalidEncryptionObjectError,
+    InvalidFilterError as InvalidFilterError,
+    InvalidPasswordError as InvalidPasswordError,
+    NavigationException as NavigationException,
+    ParseException as ParseException,
+    ParserException as ParserException,
+    PDFException as PDFException,
+    ResourceException as ResourceException,
+    UnsupportedEncryptionError as UnsupportedEncryptionError,
+    UnsupportedFilterError as UnsupportedFilterError,
+)
 from .viewer import PageDoesNotExist as PageDoesNotExist
 from .viewer import SimplePDFViewer as SimplePDFViewer
 

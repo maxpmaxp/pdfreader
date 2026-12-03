@@ -3,15 +3,33 @@ log = logging.getLogger(__name__)
 
 from ..cache import create_cache, mapping_cache_statistics, normalize_cache_limits
 from ..document import PDFDocument
+from ..exceptions import NavigationException
 from ..types.content import Operator, InlineImage
 from ..types.objects import StreamBasedObject, clear_resolved_object_caches
 from .graphicsstate import GraphicsStateStack, GraphicsState
 from .resources import Resources
 
 
-class PageDoesNotExist(ValueError):
-    """ Exception. Supposed to be raised by PDF viewers on navigation to non-existing pages.  """
-    pass
+class PageDoesNotExist(NavigationException, ValueError):
+    """Raised by viewers when navigation targets a non-existing page.
+
+    ``ValueError`` remains a base class for compatibility with existing
+    callers.
+    """
+
+    def __init__(self, page=None):
+        message = None if page is None else "Page {} does not exist.".format(page)
+        super(PageDoesNotExist, self).__init__(
+            message,
+            page=page,
+            recovery_action="choose a page number within the document",
+        )
+        self.args = () if page is None else (page,)
+
+    def __str__(self):
+        if self.page is None:
+            return ""
+        return "Page {} does not exist.".format(self.page)
 
 
 class CanvasIterator(object):

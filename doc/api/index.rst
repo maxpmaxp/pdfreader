@@ -23,6 +23,10 @@ The public API has three layers. Start with the layer that matches your task:
   Inspect the Python classes that represent catalogs, pages, streams, images,
   forms, inline images, and content operators.
 
+:doc:`exceptions`
+  Catch broad PDF failures or focused parser, filter, encryption, navigation,
+  resource, and extraction categories.
+
 See :doc:`../examples/document_vs_viewer` for a task-based comparison before
 working directly with these classes. Use :doc:`../large-files` for cache
 tuning or :doc:`../text-extraction` for unresolved font codes.
@@ -33,6 +37,7 @@ tuning or :doc:`../text-extraction` for unresolved font codes.
    document
    viewer
    types
+   exceptions
 
 Top-level imports
 -----------------
@@ -53,3 +58,7 @@ Top-level imports
 ``GlyphInfo``, ``GlyphDiagnostic``, ``GlyphDiagnostics``, and
 ``UnknownGlyphError`` are top-level aliases for the custom glyph-resolution
 API documented in :doc:`viewer`.
+
+The public exception hierarchy is also available from the top-level package;
+see :doc:`exceptions` for compatibility details and safe troubleshooting
+context.
