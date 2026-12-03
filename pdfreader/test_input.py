@@ -86,6 +86,27 @@ class RandomAccessInputTests(unittest.TestCase):
         finally:
             document.close()
 
+    def test_mapped_input_preserves_seek_past_eof_for_recovery(self):
+        self.require_mmap()
+        contents = navigation_page_tree_pdf()
+        xref = contents.index(b"xref\n")
+        entry = contents.index(
+            b"0000000015 00000 n \n", xref
+        )
+        malformed = (
+            contents[:entry]
+            + b"9999999999 00000 n \n"
+            + contents[entry + len(b"0000000015 00000 n \n"):]
+        )
+        with open(self.path, "wb") as destination:
+            destination.write(malformed)
+
+        document = PDFDocument(self.path, use_mmap=True)
+        try:
+            self.assertEqual(256, document.root.Pages.Count)
+        finally:
+            document.close()
+
     def test_unsupported_mmap_falls_back_without_affecting_reads(self):
         with mock.patch("pdfreader.input._mmap", None):
             source = RandomAccessInput(self.path, use_mmap=True)

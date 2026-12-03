@@ -1,7 +1,7 @@
 """Internal random-access input ownership and mmap support."""
 
-import io
 import hashlib
+import io
 import os
 import stat
 
@@ -26,16 +26,32 @@ class _MappedFile(object):
 
     def __init__(self, mapping):
         self._mapping = mapping
+        self._position = 0
 
     def read(self, size=-1):
-        return self._mapping.read(size)
+        if self._position >= len(self._mapping):
+            return b""
+        self._mapping.seek(self._position)
+        data = self._mapping.read(size)
+        self._position += len(data)
+        return data
 
     def seek(self, offset, whence=0):
-        self._mapping.seek(offset, whence)
-        return self._mapping.tell()
+        if whence == 0:
+            position = offset
+        elif whence == 1:
+            position = self._position + offset
+        elif whence == 2:
+            position = len(self._mapping) + offset
+        else:
+            raise ValueError("unsupported seek mode")
+        if position < 0:
+            raise OSError(22, "Invalid argument")
+        self._position = position
+        return position
 
     def tell(self):
-        return self._mapping.tell()
+        return self._position
 
     @property
     def closed(self):
