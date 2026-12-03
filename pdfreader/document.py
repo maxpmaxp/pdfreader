@@ -31,8 +31,10 @@ class PDFDocument(object):
     :param cache_limits: Optional :class:`pdfreader.CacheLimits`. Defaults to
                         unlimited caches for backward compatibility.
     :param use_mmap: If true, use a memory map for eligible local regular
-                     files. Defaults to false; ineligible inputs fall back to
-                     ordinary seek/read I/O.
+                     files. The complete file is snapshotted once into a
+                     private mapping; benchmark this tradeoff for the target
+                     workload. Defaults to false; ineligible inputs fall back
+                     to ordinary seek/read I/O.
 
     """
     #: contains PDF file header data

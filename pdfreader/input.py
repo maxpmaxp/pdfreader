@@ -39,7 +39,11 @@ class _MappedFile(object):
         return self._mapping.closed
 
 class RandomAccessInput(object):
-    """Own or borrow a seekable input and optionally map regular files."""
+    """Own or borrow a seekable input and optionally snapshot regular files.
+
+    The mapped mode copies the verified source into an anonymous mmap once so
+    later source-file changes cannot invalidate parser reads.
+    """
 
     def __init__(self, source, use_mmap=False):
         self._closed = False

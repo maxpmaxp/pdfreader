@@ -50,7 +50,10 @@ default and is skipped automatically for empty files, in-memory streams,
 pipes, unsupported platforms, or mapping failures. The ordinary seek/read path
 and its parsing behavior remain the fallback. The mapped path snapshots the
 verified file bytes into a private mapping so a later source-file truncation
-cannot invalidate parser reads::
+cannot invalidate parser reads. This means opening mapped input performs one
+full file copy and can increase open time and resident memory; use the
+benchmark results to decide whether the stable random-access tradeoff helps a
+particular workload::
 
   from pdfreader import PDFDocument, SimplePDFViewer
 

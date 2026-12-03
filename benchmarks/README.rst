@@ -24,6 +24,11 @@ bundled fixtures continue to use the safe ordinary-I/O fallback::
         --external-pages 1,100,200 --external-random-count 25 \
         --use-mmap --repeat 5 --output mapped-results.json
 
+Mapped input snapshots the complete file before measuring parser work. Compare
+the reported open time, peak memory, random navigation, traversal, and full
+extraction results with ordinary mode; the option is not assumed to improve
+every document or workload.
+
 Parser boundary scans have a separate deterministic microbenchmark so the
 malformed-stream recovery and inline-image paths can be measured without a
 large binary fixture::
