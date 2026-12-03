@@ -29,6 +29,8 @@ class _MappedFile(object):
         self._position = 0
 
     def read(self, size=-1):
+        if size < -1:
+            raise ValueError("read length must be non-negative or -1")
         if self._position >= len(self._mapping):
             return b""
         self._mapping.seek(self._position)

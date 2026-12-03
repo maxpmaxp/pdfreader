@@ -104,6 +104,8 @@ class RandomAccessInputTests(unittest.TestCase):
         document = PDFDocument(self.path, use_mmap=True)
         try:
             self.assertEqual(256, document.root.Pages.Count)
+            with self.assertRaises(ValueError):
+                document.parser.buffer.fileobj.read(-2)
         finally:
             document.close()
 
