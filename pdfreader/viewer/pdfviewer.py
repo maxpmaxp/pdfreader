@@ -230,7 +230,9 @@ class PDFViewer(ContextualViewer):
 
     operators_aliases = {}
 
-    def __init__(self, fobj, password='', cache_limits=None, index=None):
+    def __init__(
+        self, fobj, password='', cache_limits=None, index=None, use_mmap=False
+    ):
         """ Constructor method """
         self.cache_limits = normalize_cache_limits(cache_limits)
         self._pages = create_cache(self.cache_limits.pages)
@@ -240,8 +242,23 @@ class PDFViewer(ContextualViewer):
             password=password,
             cache_limits=self.cache_limits,
             index=index,
+            use_mmap=use_mmap,
         )
         super(PDFViewer, self).__init__(None, Resources(), self.graphics_state_stack_class())
+
+    def close(self):
+        """Release resources owned by the underlying document."""
+        self.doc.close()
+
+    @property
+    def closed(self):
+        return self.doc.closed
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, type, value, traceback):
+        self.close()
 
     @property
     def metadata(self):

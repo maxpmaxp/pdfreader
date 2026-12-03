@@ -41,6 +41,30 @@ the page tree. A later lookup reuses already discovered paths. Iterating
 ``document.pages()`` extends the same index rather than starting another page
 tree traversal.
 
+Opt into memory-mapped input
+----------------------------
+
+For a local regular file, pass its path and enable ``use_mmap`` to give the
+parser an independent memory-mapped random-access view. Mapping is disabled by
+default and is skipped automatically for empty files, in-memory streams,
+pipes, unsupported platforms, or mapping failures. The ordinary seek/read path
+and its parsing behavior remain the fallback::
+
+  from pdfreader import PDFDocument, SimplePDFViewer
+
+  with PDFDocument("large-document.pdf", use_mmap=True) as document:
+      page_200 = document.page(200)
+
+  with SimplePDFViewer("large-document.pdf", use_mmap=True) as viewer:
+      viewer.render()
+
+The document or viewer owns and closes a path opened this way. A caller-owned
+file-like object remains caller-owned; closing the document releases only its
+memory map. Close the document or viewer after all lazy lookups and extraction
+are complete. Use the benchmark harness with ``--use-mmap`` to compare
+initialization, traversal, random navigation, rendering, and peak memory on a
+local PDF.
+
 Bound retained objects and canvases
 -----------------------------------
 

@@ -329,6 +329,9 @@ def _comparable_workload(result):
         "measurement": workload.get("measurement"),
         "python_hash_seed": workload.get("python_hash_seed"),
         "repeat": workload.get("repeat"),
+        "use_mmap": workload.get(
+            "use_mmap", environment.get("use_mmap", False)
+        ),
     }
 
 

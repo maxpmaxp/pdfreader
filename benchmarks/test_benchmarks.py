@@ -56,6 +56,29 @@ class GeneratedFixtureTests(unittest.TestCase):
             self.assertEqual(expected[0], len(first))
             self.assertEqual(expected[1], hashlib.sha256(first).hexdigest())
 
+    def test_mmap_benchmark_reports_mapped_external_input(self):
+        case = ALL_CASES_BY_NAME["external_initialize"]
+        with tempfile.NamedTemporaryFile(suffix=".pdf") as source:
+            source.write(navigation_page_tree_pdf())
+            source.flush()
+            with open(source.name, "rb") as stream:
+                owner, unused_result, unused_summary, unused_elapsed = (
+                    benchmark_run._execute_case(
+                        case,
+                        stream,
+                        selected_pages=[1],
+                        random_count=1,
+                        use_mmap=True,
+                    )
+                )
+                try:
+                    self.assertTrue(owner._input.is_mapped)
+                    self.assertTrue(
+                        benchmark_run._document_statistics(owner)["input_mapped"]
+                    )
+                finally:
+                    owner.close()
+
     def test_object_stream_case_reports_lazy_materialization(self):
         case = ALL_CASES_BY_NAME["resolve_object_stream"]
         owner, selected, summary, unused_elapsed = benchmark_run._execute_case(

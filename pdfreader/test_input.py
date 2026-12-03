@@ -1,0 +1,154 @@
+import io
+import os
+import tempfile
+import threading
+import unittest
+from unittest import mock
+
+from benchmarks.fixtures import navigation_page_tree_pdf
+from pdfreader import PDFDocument, SimplePDFViewer
+from pdfreader.input import RandomAccessInput
+
+
+class RandomAccessInputTests(unittest.TestCase):
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.directory.name, "document.pdf")
+        with open(self.path, "wb") as destination:
+            destination.write(navigation_page_tree_pdf())
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def test_regular_path_is_mapped_only_when_opted_in(self):
+        ordinary = RandomAccessInput(self.path)
+        mapped = RandomAccessInput(self.path, use_mmap=True)
+        try:
+            self.assertFalse(ordinary.is_mapped)
+            self.assertTrue(mapped.is_mapped)
+            self.assertEqual(
+                ordinary.fileobj.seek(0, os.SEEK_END),
+                mapped.fileobj.seek(0, os.SEEK_END),
+            )
+        finally:
+            ordinary.close()
+            mapped.close()
+            self.assertTrue(ordinary.closed)
+            self.assertTrue(mapped.closed)
+
+    def test_empty_and_file_like_inputs_fall_back(self):
+        empty_path = os.path.join(self.directory.name, "empty.pdf")
+        with open(empty_path, "wb"):
+            pass
+
+        empty = RandomAccessInput(empty_path, use_mmap=True)
+        stream = RandomAccessInput(io.BytesIO(b"data"), use_mmap=True)
+        try:
+            self.assertFalse(empty.is_mapped)
+            self.assertFalse(stream.is_mapped)
+        finally:
+            empty.close()
+            stream.close()
+
+    def test_truncating_a_mapped_file_fails_before_reading_stale_pages(self):
+        document = PDFDocument(self.path, use_mmap=True)
+        try:
+            with open(self.path, "r+b") as source:
+                source.truncate(0)
+            with self.assertRaises(OSError):
+                document.parser.reset(0)
+        finally:
+            document.close()
+
+    def test_unsupported_mmap_falls_back_without_affecting_reads(self):
+        with mock.patch("pdfreader.input._mmap", None):
+            source = RandomAccessInput(self.path, use_mmap=True)
+        try:
+            self.assertFalse(source.is_mapped)
+            self.assertEqual(b"%PDF-", source.fileobj.read(5))
+        finally:
+            source.close()
+
+    def test_document_close_does_not_close_borrowed_file(self):
+        source = open(self.path, "rb")
+        document = PDFDocument(source, use_mmap=True)
+        try:
+            self.assertTrue(document._input.is_mapped)
+            self.assertFalse(source.closed)
+            document.close()
+            self.assertTrue(document.closed)
+            self.assertTrue(document._input.closed)
+            self.assertFalse(source.closed)
+            with self.assertRaises(ValueError):
+                document.parser.buffer.fileobj.read(1)
+        finally:
+            source.close()
+
+    def test_path_and_file_like_inputs_have_equivalent_navigation(self):
+        ordinary = PDFDocument(self.path)
+        mapped = PDFDocument(self.path, use_mmap=True)
+        try:
+            self.assertEqual(ordinary.header.version, mapped.header.version)
+            self.assertEqual(ordinary.root.Pages.Count, mapped.root.Pages.Count)
+            self.assertEqual(
+                ordinary.page(200).MediaBox,
+                mapped.page(200).MediaBox,
+            )
+        finally:
+            ordinary.close()
+            mapped.close()
+
+    def test_mapped_and_ordinary_viewers_extract_equivalent_output(self):
+        ordinary = SimplePDFViewer(self.path)
+        mapped = SimplePDFViewer(self.path, use_mmap=True)
+        try:
+            ordinary_output = [
+                (canvas.strings, canvas.text_content)
+                for canvas in ordinary
+            ]
+            mapped_output = [
+                (canvas.strings, canvas.text_content)
+                for canvas in mapped
+            ]
+            self.assertEqual(ordinary_output, mapped_output)
+        finally:
+            ordinary.close()
+            mapped.close()
+
+    def test_parser_error_closes_owned_input(self):
+        invalid_path = os.path.join(self.directory.name, "invalid.pdf")
+        with open(invalid_path, "wb") as destination:
+            destination.write(b"%PDF-1.4\ntruncated")
+        owned = RandomAccessInput(invalid_path, use_mmap=True)
+        with mock.patch("pdfreader.document.RandomAccessInput", return_value=owned):
+            with self.assertRaises(Exception):
+                PDFDocument(invalid_path, use_mmap=True)
+        self.assertTrue(owned.closed)
+
+    def test_concurrent_mapped_readers_have_independent_positions(self):
+        results = []
+        failures = []
+
+        def read_page():
+            try:
+                document = PDFDocument(self.path, use_mmap=True)
+                try:
+                    results.append(document.page(200).BenchmarkPage)
+                finally:
+                    document.close()
+            except Exception as error:
+                failures.append(error)
+
+        threads = [threading.Thread(target=read_page) for unused in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        self.assertEqual([], failures)
+        self.assertEqual([200] * 4, sorted(results))
+
+
+if __name__ == "__main__":
+    unittest.main()

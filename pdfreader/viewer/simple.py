@@ -370,6 +370,8 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
                                           policy. Defaults to ``\ufffd``.
         :param cache_limits: Optional :class:`pdfreader.CacheLimits`. Defaults
                             to unlimited caches for backward compatibility.
+        :param use_mmap: If true, use a memory map for eligible local regular
+                         files. Defaults to false.
 
     """
 
@@ -398,7 +400,7 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
         return self
 
     def __exit__(self, type, value, traceback):
-        return
+        self.close()
 
     def render(self):
         if self.current_page_number not in self._canvas_cache:

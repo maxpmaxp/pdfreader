@@ -42,3 +42,4 @@ continue with :doc:`viewer` or the task guide :doc:`../examples/document_vs_view
       .. automethod:: locate_object
       .. automethod:: clear_caches
       .. automethod:: save_index
+      .. automethod:: close

@@ -1,4 +1,5 @@
-from typing import Any, BinaryIO, Dict, Optional
+from os import PathLike
+from typing import Any, BinaryIO, Dict, Optional, Union
 
 from ..cache import CacheLimits
 from ..document import PDFDocument
@@ -64,11 +65,17 @@ class PDFViewer(ContextualViewer):
 
     def __init__(
         self,
-        fobj: BinaryIO,
+        fobj: Union[BinaryIO, str, PathLike],
         password: str = ...,
         cache_limits: Optional[CacheLimits] = ...,
         index: Optional[PersistentIndex] = ...,
+        use_mmap: bool = ...,
     ) -> None: ...
+
+    def close(self) -> None: ...
+
+    @property
+    def closed(self) -> bool: ...
 
     @property
     def metadata(self) -> Optional[Dict[Any, Any]]: ...
