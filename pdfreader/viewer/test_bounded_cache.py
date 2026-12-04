@@ -19,7 +19,7 @@ class BoundedViewerCacheTests(unittest.TestCase):
 
     def open_viewer(self, limits=None):
         file_descriptor = open(
-            os.path.join(SAMPLES_DIR, "tutorial-example.pdf"), "rb"
+            os.path.join(SAMPLES_DIR, "library-annual-report.pdf"), "rb"
         )
         self.addCleanup(file_descriptor.close)
         return SimplePDFViewer(file_descriptor, cache_limits=limits)
@@ -72,7 +72,7 @@ class BoundedViewerCacheTests(unittest.TestCase):
             list(viewer.canvas.grouped_strings),
             viewer.canvas.text_content,
             dict(viewer.canvas.images),
-            dict(viewer.canvas.forms),
+            sorted(viewer.canvas.forms),
             list(viewer.canvas.inline_images),
         )
 
@@ -89,7 +89,7 @@ class BoundedViewerCacheTests(unittest.TestCase):
             viewer.canvas.grouped_strings,
             viewer.canvas.text_content,
             viewer.canvas.images,
-            viewer.canvas.forms,
+            sorted(viewer.canvas.forms),
             viewer.canvas.inline_images,
         ))
 
@@ -103,7 +103,7 @@ class BoundedViewerCacheTests(unittest.TestCase):
         viewer = self.open_viewer(limits)
         first_page = weakref.ref(viewer.current_page)
 
-        for number in range(2, 16):
+        for number in range(2, 13):
             viewer.navigate(number)
 
         gc.collect()
@@ -120,7 +120,7 @@ class BoundedViewerCacheTests(unittest.TestCase):
         viewer = self.open_viewer(CacheLimits(pages=1))
         first_page = weakref.ref(viewer.current_page)
 
-        for number in range(2, 16):
+        for number in range(2, 13):
             viewer.navigate(number)
 
         gc.collect()

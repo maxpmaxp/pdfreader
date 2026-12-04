@@ -120,7 +120,7 @@ Verify the round trip on a bundled sample. The first open finds no sidecar,
 
    >>> directory = tempfile.mkdtemp()
    >>> path = os.path.join(directory, "form.pdfreader-index")
-   >>> source = os.path.join(samples_dir, "example-form.pdf")
+   >>> source = os.path.join(samples_dir, "maple-hollow-registration-packet.pdf")
    >>> index = PersistentIndex(path)
    >>> with open(source, "rb") as stream:
    ...     document = PDFDocument(stream, index=index)

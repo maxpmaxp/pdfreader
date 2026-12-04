@@ -145,15 +145,15 @@ A resolver that returns a non-string, non-``None`` value raises ``TypeError``.
 Any exception raised inside the resolver propagates to the caller unchanged;
 pdfreader does not catch it.
 
-The example PDF ``example-font.pdf`` has one unmapped code, byte ``67``, in the
-text after ``(503)648-0766``. The helper below shows what each setting emits at
+The example PDF ``lantern-lane-menu-fonts.pdf`` has one unmapped code, byte ``67`` (the lantern
+ornament), in the text after ``(555) 010-0142``. The helper below shows what each setting emits at
 that position:
 
 .. testsetup::
 
    import os.path
    from pdfreader import SimplePDFViewer, UnknownGlyphError
-   sample = os.path.join(samples_dir, "example-font.pdf")
+   sample = os.path.join(samples_dir, "lantern-lane-menu-fonts.pdf")
 
    def around(**options):
        with open(sample, "rb") as stream:
@@ -161,28 +161,28 @@ that position:
            viewer.navigate(1)
            viewer.render()
            text = "".join(viewer.canvas.strings)
-       start = text.index("0766") + 4
-       return text[start:start + 8]
+       start = text.index("0142") + 4
+       return text[start:start + 10]
 
 .. doctest::
 
    >>> print(around())
-   gFax(503
+   gFax (555)
    >>> print(around(unknown_glyph_policy="replace"))
-   �Fax(503
+   �Fax (555)
    >>> print(around(unknown_glyph_policy="replace", unknown_glyph_replacement="[?]"))
-   [?]Fax(5
+   [?]Fax (55
    >>> print(around(unknown_glyph_policy="escape"))
-   \x67Fax(
+   \x67Fax (5
    >>> print(around(glyph_resolver=lambda info: "G", unknown_glyph_policy="raise"))
-   GFax(503
+   GFax (555)
    >>> print(around(glyph_resolver=lambda info: None, unknown_glyph_policy="replace"))
-   �Fax(503
+   �Fax (555)
    >>> try:
    ...     around(unknown_glyph_policy="raise")
    ... except UnknownGlyphError as error:
    ...     print(error.glyph.code_hex, error.glyph.font_key)
-   67 object:32:0
+   67 object:6:0
    >>> try:
    ...     around(unknown_glyph_policy="warn")
    ... except ValueError as error:

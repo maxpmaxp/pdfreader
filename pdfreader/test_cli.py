@@ -40,7 +40,7 @@ class CLITests(unittest.TestCase):
 
     def test_json_report_is_versioned_and_honors_page_selection(self):
         status, output, error = self.run_cli([
-            "--json", "--pages", "2", os.path.join(SAMPLES_DIR, "tutorial-example.pdf")
+            "--json", "--pages", "2", os.path.join(SAMPLES_DIR, "library-annual-report.pdf")
         ])
 
         self.assertEqual(0, status)
@@ -48,7 +48,7 @@ class CLITests(unittest.TestCase):
         report = json.loads(output)
         self.assertEqual("pdfreader.cli", report["schema"])
         self.assertEqual(2, report["schema_version"])
-        self.assertEqual(15, report["document"]["page_count"])
+        self.assertEqual(12, report["document"]["page_count"])
         self.assertEqual([2], report["selected_pages"])
         self.assertEqual([2], [page["number"] for page in report["pages"]])
         self.assertTrue(report["pages"][0]["text"])
@@ -60,7 +60,7 @@ class CLITests(unittest.TestCase):
         try:
             status, output, error = self.run_cli([
                 "--json", "--output", output_path, "-"],
-                stdin=_sample("tutorial-example.pdf"),
+                stdin=_sample("library-annual-report.pdf"),
             )
             self.assertEqual(0, status)
             self.assertEqual("", output)
@@ -74,7 +74,7 @@ class CLITests(unittest.TestCase):
 
     def test_images_and_annotations_are_safe_summaries(self):
         status, image_output, error = self.run_cli([
-            "--json", os.path.join(SAMPLES_DIR, "example-image-xobject.pdf")
+            "--json", os.path.join(SAMPLES_DIR, "little-heron-lighthouse-images.pdf")
         ])
         self.assertEqual(0, status)
         self.assertEqual("", error)
@@ -85,7 +85,7 @@ class CLITests(unittest.TestCase):
         self.assertNotIn("stream", image)
 
         status, annotation_output, error = self.run_cli([
-            "--json", os.path.join(SAMPLES_DIR, "annot-sample.pdf")
+            "--json", os.path.join(SAMPLES_DIR, "annotated-garden-notice.pdf")
         ])
         self.assertEqual(0, status)
         self.assertEqual("", error)
@@ -100,7 +100,7 @@ class CLITests(unittest.TestCase):
     def test_form_content_is_included_without_merging_form_names(self):
         status, output, error = self.run_cli([
             "--json", "--pages", "1",
-            os.path.join(SAMPLES_DIR, "example-form.pdf"),
+            os.path.join(SAMPLES_DIR, "maple-hollow-registration-packet.pdf"),
         ])
         self.assertEqual(0, status)
         self.assertEqual("", error)
@@ -112,7 +112,7 @@ class CLITests(unittest.TestCase):
     def test_diagnostics_and_cache_statistics_are_opt_in(self):
         status, output, error = self.run_cli([
             "--json", "--diagnostics", "--cache-stats",
-            os.path.join(SAMPLES_DIR, "tutorial-example.pdf"),
+            os.path.join(SAMPLES_DIR, "library-annual-report.pdf"),
         ])
         self.assertEqual(0, status)
         self.assertEqual("", error)
@@ -124,7 +124,7 @@ class CLITests(unittest.TestCase):
     def test_invalid_page_selection_and_missing_input_are_nonzero(self):
         status, output, error = self.run_cli([
             "--json", "--pages", "0",
-            os.path.join(SAMPLES_DIR, "tutorial-example.pdf"),
+            os.path.join(SAMPLES_DIR, "library-annual-report.pdf"),
         ])
         self.assertEqual(2, status)
         self.assertEqual("", output)
@@ -139,7 +139,7 @@ class CLITests(unittest.TestCase):
         self.assertNotIn("missing-file.pdf", error)
 
     def test_output_path_cannot_replace_input_pdf(self):
-        input_path = os.path.join(SAMPLES_DIR, "tutorial-example.pdf")
+        input_path = os.path.join(SAMPLES_DIR, "library-annual-report.pdf")
         status, output, error = self.run_cli([
             "--json", "--output", input_path, input_path
         ])

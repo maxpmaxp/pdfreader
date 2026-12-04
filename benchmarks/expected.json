@@ -35,25 +35,25 @@
         "header_version": "1.7",
         "page_count": 8
       },
-      "semantic_sha256": "41e1575f884e13533165851c8ff5f32cc0c922ca67bcad27b76d2c4dbe767ee8"
+      "semantic_sha256": "8e260ba702359030003907eb6f0ab8897bbd19f3f1ae9bb481bd16507871f5cb"
     },
     "parse_tutorial": {
       "facts": {
         "header_version": "1.6",
-        "page_count": 15
+        "page_count": 12
       },
-      "semantic_sha256": "67f75ddd64ea289c2550cee0366dba0f9a9f2bd920fbb8837ae67ae7b13c430c"
+      "semantic_sha256": "8132a9465e1ce6e253bb032e3100fe13aa8b7d4edbc702acf25cd08d1381f6f9"
     },
     "render_form": {
       "facts": {
-        "first_page_fm9_text": "Farmworkers and Laborers, Crop, Nursery, and Greenhouse",
-        "forms": 224,
-        "images": 6,
-        "inline_images": 0,
+        "first_page_fm13_text": "Otter Pups, Saturday 09:00, Lane 2",
+        "forms": 181,
+        "images": 2,
+        "inline_images": 4,
         "page_count": 8,
-        "strings": 11986
+        "strings": 282
       },
-      "semantic_sha256": "97dd542d96c315a8d8cbacd912a4c4b6f0c20e485516e0155482710795fe824c"
+      "semantic_sha256": "9c0ef6461a76a4ae1dd80e2deed327fe6ab691878f8faa0799f13a86ca9bea9d"
     },
     "render_large_stream": {
       "facts": {
@@ -68,13 +68,13 @@
     },
     "render_tutorial": {
       "facts": {
-        "forms": 0,
+        "forms": 12,
         "images": 0,
-        "inline_images": 8,
-        "page_count": 15,
-        "strings": 6111
+        "inline_images": 9,
+        "page_count": 12,
+        "strings": 170
       },
-      "semantic_sha256": "d8205389260e33e0083cc4bcb9a2b4b3643e722e749e9289f8c1ff499383d4cc"
+      "semantic_sha256": "b10b835b404ad201a217cba1436f923a46f095a384ab4f2f276158e3200a2b90"
     },
     "resolve_object_stream": {
       "facts": {
@@ -106,14 +106,14 @@
     }
   },
   "fixtures": {
-    "example-form.pdf": "3d218e6d96a7c5a7875b6783588f9c4086898c37bd5807bd5510a835a69fd579",
+    "maple-hollow-registration-packet.pdf": "467cb347f471a32663e5a0744426fb5613e6d9df575fe36d4f6ce3febeef8150",
     "generated-deep-page-tree.pdf": "8d16c148a312a0482f49ecc80f8104bb0c37d07c28ee60b210e3ab195af59128",
     "generated-large-stream.pdf": "f02658cb2f136e3d80f44d3c6e248c3a868d795538eea785bb2a17d04d5acba7",
     "generated-navigation-page-tree.pdf": "5fbd56c038a1194baeb4adaf14f0d7656c068b8b82240f67ce5baf1a22bfca1d",
     "generated-object-stream.pdf": "ffce6302e38b6bfe134f27fac25fe2c618c31caae43e1a2217ee37660823b59c",
     "generated-xref-heavy.pdf": "1420685c8d0ba64758ffecfefa1afc6ba8bdc8d30bba3c5721096343696749c4",
     "generated-selective-resources.pdf": "02bbee5cefd462019d00c8963573c8538037bac5a3942230012ea1bbe860c17b",
-    "tutorial-example.pdf": "3037fdef102c6c65c5e4d8a136b81fa13d3c28ec8eec8bf4521cb5fdb0f7d4de"
+    "library-annual-report.pdf": "0bd4475648582e8b1acb9182f6920cf92f24ffbbb4029e56962a3c8616c1c128"
   },
   "schema_version": 2
 }

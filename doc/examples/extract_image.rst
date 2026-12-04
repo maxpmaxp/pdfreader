@@ -10,8 +10,8 @@
 
   from pdfreader import PDFDocument, SimplePDFViewer
   import os.path
-  file_name = os.path.join(samples_dir, 'example-image-xobject.pdf')
-  pdf_file_name = os.path.join(samples_dir, 'tutorial-example.pdf')
+  file_name = os.path.join(samples_dir, 'little-heron-lighthouse-images.pdf')
+  pdf_file_name = os.path.join(samples_dir, 'library-annual-report.pdf')
 
 
 How to extract images and image masks from a PDF in Python
@@ -30,6 +30,17 @@ Shortest answer: render the page and call ``to_Pillow()`` on each image.
   ...         pil_image = image.to_Pillow()
   ...         print(name, pil_image.mode, pil_image.size)
   img0 P (148, 200)
+  img1 RGB (96, 64)
+  img2 P (64, 64)
+  img3 1 (64, 64)
+  img4 RGB (48, 48)
+  img5 P (16, 16)
+
+The sample page holds six images: a palette logo (``img0``), an RGB badge
+(``img1``), a ``DeviceGray`` chart (``img2``, mode ``P`` because of the
+limit described in :doc:`../images`), a stencil mask (``img3``), a JPEG
+photo (``img4``) and a tiny palette image with an inline lookup table
+(``img5``).
 
 The tutorial covers :ref:`tutorial-images`. This guide focuses on image
 XObjects, the viewer's image collections, and image masks. Read
@@ -49,7 +60,7 @@ Open a sample document.
   >>> doc = PDFDocument(fd)
 
 The first page of the :download:`sample file
-<pdfs/example-image-xobject.pdf>` contains a logo:
+<pdfs/little-heron-lighthouse-images.pdf>` contains a logo:
 
 .. doctest::
 
@@ -60,9 +71,9 @@ Inspect the page's XObject resources:
 .. doctest::
 
   >>> page.Resources.XObject
-  {'img0': <IndirectReference:n=11,g=0>}
+  {'img0': <IndirectReference:n=7,g=0>, 'img1': <IndirectReference:n=9,g=0>, 'img2': <IndirectReference:n=10,g=0>, 'img3': <IndirectReference:n=11,g=0>, 'img4': <IndirectReference:n=12,g=0>, 'img5': <IndirectReference:n=8,g=0>}
 
-``img0`` is an indirect reference to object 11, generation 0. Resolve it by
+``img0`` is an indirect reference to object 7, generation 0. Resolve it by
 accessing the dictionary entry:
 
 .. doctest::
@@ -85,7 +96,7 @@ Convert it to a `Pillow image
   >>> pil_image.save("extract-logo.png")
 
 .. image:: img/example-logo.png
-   :alt: Logo image extracted from the sample PDF and saved as PNG
+   :alt: Red and white lighthouse logo extracted from the sample PDF and saved as PNG
 
 The resulting ``pil_image`` supports normal Pillow operations such as
 conversion, rotation, filtering, splitting, and merging.
@@ -123,34 +134,28 @@ An image mask is a special image that controls where another image or color is
 painted. It may not appear as a standalone picture in a PDF viewer, but it is
 available through the same image APIs.
 
-Open the :download:`tutorial sample <pdfs/tutorial-example.pdf>` and inspect its
-inline images:
+Image masks have ``ImageMask`` set to true. The sample page paints one,
+``img3``, in red. Select it from the canvas rendered above:
 
 .. doctest::
 
-  >>> from pdfreader import SimplePDFViewer
-  >>> fd = open(pdf_file_name, "rb")
-  >>> viewer = SimplePDFViewer(fd)
-
-Use the ``ImageMask`` attribute to distinguish masks from other images. Select
-the first mask on page five:
-
-.. doctest::
-
-  >>> viewer.navigate(5)
-  >>> viewer.render()
-  >>> inline_images = viewer.canvas.inline_images
-  >>> image_mask = next(img for img in inline_images if img.ImageMask)
+  >>> image_mask = next(img for img in viewer.canvas.images.values() if img.ImageMask)
 
 Convert it to a Pillow image and save it:
 
 .. doctest::
 
   >>> pil_img = image_mask.to_Pillow()
+  >>> pil_img.size
+  (64, 64)
   >>> pil_img.save("mask.png")
 
+Inline masks (``BI ... EI``) are listed in ``canvas.inline_images``;
+the :download:`tutorial sample <pdfs/library-annual-report.pdf>` has some on
+page five.
+
 .. image:: img/example-image-mask.png
-   :alt: Black and white stencil mask extracted from page five of the tutorial PDF
+   :alt: Black and white diamond-shaped stencil mask extracted from the sample PDF
 
 
 Common errors

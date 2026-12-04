@@ -18,12 +18,12 @@ inspect the objects inside the file.
 
   >>> import os.path
   >>> from pdfreader import PDFDocument, SimplePDFViewer
-  >>> path = os.path.join(samples_dir, "example-text-crash-report.pdf")
+  >>> path = os.path.join(samples_dir, "example-text-service-desk.pdf")
   >>> with open(path, "rb") as fd:
   ...     viewer = SimplePDFViewer(fd)    # page content: text, images
   ...     viewer.render()
-  ...     "".join(viewer.canvas.strings)[:17]
-  'LOCAL INFORMATION'
+  ...     "".join(viewer.canvas.strings)[:25]
+  'Weekly Service Desk Summa'
   >>> with open(path, "rb") as fd:
   ...     document = PDFDocument(fd)      # structure: catalog, fonts, streams
   ...     document.root.Type

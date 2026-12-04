@@ -7,15 +7,15 @@ on:
     paths:
       - ".github/workflows/benchmarks.yml"
       - "benchmarks/**"
-      - "doc/examples/pdfs/example-form.pdf"
-      - "doc/examples/pdfs/tutorial-example.pdf"
+      - "doc/examples/pdfs/maple-hollow-registration-packet.pdf"
+      - "doc/examples/pdfs/library-annual-report.pdf"
       - "pdfreader/**"
   pull_request:
     paths:
       - ".github/workflows/benchmarks.yml"
       - "benchmarks/**"
-      - "doc/examples/pdfs/example-form.pdf"
-      - "doc/examples/pdfs/tutorial-example.pdf"
+      - "doc/examples/pdfs/maple-hollow-registration-packet.pdf"
+      - "doc/examples/pdfs/library-annual-report.pdf"
       - "pdfreader/**"
 
 permissions:

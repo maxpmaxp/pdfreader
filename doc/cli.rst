@@ -21,8 +21,8 @@ more specific, use the Python API (:doc:`tutorial`).
 
 The examples on this page were run against the sample files in
 ``doc/examples/pdfs`` of the repository. In the commands below,
-``annot-sample.pdf`` is a one-page file with three links, and
-``tutorial-example.pdf`` has 15 pages.
+``annotated-garden-notice.pdf`` is a one-page notice with three links, and
+``library-annual-report.pdf`` has 12 pages.
 
 Install and run
 ---------------
@@ -74,35 +74,35 @@ Read a file
 
 .. code-block:: console
 
-  $ pdfreader annot-sample.pdf
+  $ pdfreader annotated-garden-notice.pdf
   pdfreader report
   PDF version: 1.3
   Pages: 1
   Selected pages: 1
   Metadata:
-    CreationDate: 2020-09-11T16:04:54+00:00
-    Creator: Pages
-    ModDate: 2020-09-11T16:04:54+00:00
-    Producer: macOS Version 10.15.5 (Build 19F101) Quartz PDFContext
-    Title: annot-sample
+    CreationDate: 2023-03-14T09:15:00+00:00
+    Creator: Gardenpress
+    ModDate: 2023-03-14T09:15:00+00:00
+    Producer: Fictional OS Version 12.1 (Build 12A100) PDFContext
+    Title: Marrowfield spring planting notice
 
   Page 1:
   Text:
-  What is Lorem Ipsum?Lorem ipsum dolor sit amet, consectetur adipiscing elit, ...
+  Ready for Spring Planting?Marrowﬁeld Society invites every neighbour to the spring ...
   Images:
     none
   Inline images:
     none
   Annotations:
-    Link -> http://www.apple.com
+    Link -> http://www.example.org/marrowfield
     Link -> http://example.com
-    Link -> mailto:example@example.com
+    Link -> mailto:plots@example.org
 
 The text of the page was shortened above; the real output contains all of it.
 The text report is meant for people. Parse the JSON report in scripts.
 
 Text fragments are joined as the content stream yields them, without added
-spaces or newlines, so adjacent words can run together (``Ipsum?Lorem``
+spaces or newlines, so adjacent words can run together (``Planting?Marrowﬁeld``
 above). See :doc:`text-extraction` for how text is assembled and what the
 library cannot do.
 
@@ -115,22 +115,22 @@ duplicates, whatever order you write them in.
 
 .. code-block:: console
 
-  $ pdfreader --json --pages 4,1,3-4 tutorial-example.pdf | jq -c '.selected_pages, .document.page_count'
+  $ pdfreader --json --pages 4,1,3-4 library-annual-report.pdf | jq -c '.selected_pages, .document.page_count'
   [1,3,4]
-  15
+  12
 
 ``document.page_count`` is always the size of the whole document, not the
 number of selected pages. Rejected specifications exit with status 2:
 
 .. code-block:: console
 
-  $ pdfreader --pages 0 annot-sample.pdf
+  $ pdfreader --pages 0 annotated-garden-notice.pdf
   pdfreader: invalid page selection '0'; page numbers start at 1
-  $ pdfreader --pages 3-1 annot-sample.pdf
+  $ pdfreader --pages 3-1 annotated-garden-notice.pdf
   pdfreader: invalid page selection '3-1'; ranges must be ascending and positive
-  $ pdfreader --pages 1- annot-sample.pdf
+  $ pdfreader --pages 1- annotated-garden-notice.pdf
   pdfreader: invalid page selection '1-'; use one-based ranges such as 3-5
-  $ pdfreader --pages 5 annot-sample.pdf
+  $ pdfreader --pages 5 annotated-garden-notice.pdf
   pdfreader: page 5 does not exist (document has 1 page)
 
 Open-ended ranges such as ``2-`` and negative numbers are not supported.
@@ -144,7 +144,7 @@ not suited to very large files (see :doc:`large-files`). The report records
 
 .. code-block:: console
 
-  $ cat annot-sample.pdf | pdfreader --json - | jq -c .input
+  $ cat annotated-garden-notice.pdf | pdfreader --json - | jq -c .input
   {"kind":"stdin"}
 
 ``-o`` writes the report to a file, encoded as UTF-8 with ``\n`` line endings.
@@ -153,8 +153,8 @@ does not leave a partial report. The output path must not be the input file:
 
 .. code-block:: console
 
-  $ pdfreader --json -o report.json annot-sample.pdf
-  $ pdfreader -o annot-sample.pdf annot-sample.pdf
+  $ pdfreader --json -o report.json annotated-garden-notice.pdf
+  $ pdfreader -o annotated-garden-notice.pdf annotated-garden-notice.pdf
   pdfreader: output path must differ from the input PDF
 
 Exit statuses
@@ -195,9 +195,9 @@ read :doc:`malformed-pdfs`.
   pdfreader: opening input file does not exist          # exit 2
   $ pdfreader empty.pdf
   pdfreader: unable to read PDF input; check the PDF format and retry   # exit 1
-  $ pdfreader encrypted-with-qwerty.pdf
+  $ pdfreader encrypted-board-memo.pdf
   pdfreader: unable to read PDF input; check the PDF format and retry   # exit 1
-  $ pdfreader --bogus annot-sample.pdf
+  $ pdfreader --bogus annotated-garden-notice.pdf
   usage: pdfreader [-h] [--json] [--pages SPEC] [--diagnostics] [--cache-stats]
                    [-o PATH] [--version]
                    [input]
@@ -210,7 +210,7 @@ call from Python and which accepts an argument list:
 
   >>> import contextlib, io, json
   >>> from pdfreader.cli import main
-  >>> path = os.path.join(samples_dir, 'annot-sample.pdf')
+  >>> path = os.path.join(samples_dir, 'annotated-garden-notice.pdf')
   >>> with contextlib.redirect_stdout(io.StringIO()) as out:
   ...     status = main(['--json', path])
   >>> status
@@ -242,7 +242,7 @@ to tell a wrong password from other failures:
 .. doctest::
 
   >>> from pdfreader.exceptions import InvalidPasswordError
-  >>> path = os.path.join(samples_dir, 'encrypted-with-qwerty.pdf')
+  >>> path = os.path.join(samples_dir, 'encrypted-board-memo.pdf')
   >>> try:
   ...     with open(path, 'rb') as stream:
   ...         PDFDocument(stream)
@@ -302,21 +302,21 @@ Number encoding
 
 PDF integers are written as JSON integers. PDF real numbers are parsed as
 :class:`decimal.Decimal` and written as JSON **strings**, so exact decimal
-values survive. A single array can mix both. In ``annot-sample.pdf`` the link
+values survive. A single array can mix both. In ``annotated-garden-notice.pdf`` the link
 rectangles are:
 
 .. code-block:: console
 
-  $ pdfreader --json annot-sample.pdf | jq -c '.pages[0].annotations[0].rect'
-  [72,645,"155.375",662]
+  $ pdfreader --json annotated-garden-notice.pdf | jq -c '.pages[0].annotations[0].rect'
+  [72,"644.6397","210.88","658.9997"]
 
 Convert before doing arithmetic. With ``jq``, ``map(tonumber)`` accepts both
 forms because ``tonumber`` leaves numbers unchanged:
 
 .. code-block:: console
 
-  $ pdfreader --json annot-sample.pdf | jq -c '.pages[0].annotations[0].rect | map(tonumber)'
-  [72,645,155.375,662]
+  $ pdfreader --json annotated-garden-notice.pdf | jq -c '.pages[0].annotations[0].rect | map(tonumber)'
+  [72,644.6397,210.88,658.9997]
 
 In Python, use ``float(x)`` or ``Decimal(str(x))`` for each element. The same
 rule applies to any other numeric PDF value in the report, such as image
@@ -334,31 +334,31 @@ Count pages:
 
 .. code-block:: console
 
-  $ pdfreader --json tutorial-example.pdf | jq '.document.page_count'
-  15
+  $ pdfreader --json library-annual-report.pdf | jq '.document.page_count'
+  12
 
 Extract the text of page 1 only:
 
 .. code-block:: console
 
-  $ pdfreader --json --pages 1 annot-sample.pdf | jq -r '.pages[0].text'
-  What is Lorem Ipsum?Lorem ipsum dolor sit amet, ...
+  $ pdfreader --json --pages 1 annotated-garden-notice.pdf | jq -r '.pages[0].text'
+  Ready for Spring Planting?Marrowﬁeld Society invites every neighbour ...
 
 Read the document title:
 
 .. code-block:: console
 
-  $ pdfreader --json annot-sample.pdf | jq -r '.document.metadata.Title'
-  annot-sample
+  $ pdfreader --json annotated-garden-notice.pdf | jq -r '.document.metadata.Title'
+  Marrowfield spring planting notice
 
 List every link target on every page:
 
 .. code-block:: console
 
-  $ pdfreader --json annot-sample.pdf | jq -r '.pages[].annotations[].action.uri // empty'
-  http://www.apple.com
+  $ pdfreader --json annotated-garden-notice.pdf | jq -r '.pages[].annotations[].action.uri // empty'
+  http://www.example.org/marrowfield
   http://example.com
-  mailto:example@example.com
+  mailto:plots@example.org
 
 Extract all text into a file, one file per PDF:
 
@@ -387,7 +387,7 @@ Checking a single file by status alone:
 
 .. code-block:: console
 
-  $ pdfreader --json -o /dev/null annot-sample.pdf; echo "exit=$?"
+  $ pdfreader --json -o /dev/null annotated-garden-notice.pdf; echo "exit=$?"
   exit=0
   $ pdfreader --json -o /dev/null empty.pdf; echo "exit=$?"
   pdfreader: unable to read PDF input; check the PDF format and retry
@@ -400,13 +400,13 @@ Diagnostics and cache statistics
 --------------------------------
 
 Unresolved-glyph records are collected only on request, so default extraction
-keeps the library's normal cost. ``example-font.pdf`` uses a font whose
+keeps the library's normal cost. ``lantern-lane-menu-fonts.pdf`` uses a font whose
 character code cannot be mapped to Unicode:
 
 .. code-block:: console
 
-  $ pdfreader --json --diagnostics example-font.pdf | jq -c '.diagnostics[] | {font_name, code_hex, count, page_numbers}'
-  {"font_name":"SMBQSO+WP-IconicSymbolsA","code_hex":"67","count":3,"page_numbers":[1,2,3]}
+  $ pdfreader --json --diagnostics lantern-lane-menu-fonts.pdf | jq -c '.diagnostics[] | {font_name, code_hex, count, page_numbers}'
+  {"font_name":"BBBBBB+LanternOrnaments","code_hex":"67","count":3,"page_numbers":[1,2,3]}
 
 Each record also has ``font_key``, ``font_subtype``, ``font_encoding``,
 ``cid``, ``gid``, ``resource_names`` and ``contexts_truncated``. A non-empty
@@ -417,7 +417,7 @@ Cache counters come from the viewer's cache API:
 
 .. code-block:: console
 
-  $ pdfreader --json --cache-stats example-font.pdf | jq -c '.cache_statistics | keys'
+  $ pdfreader --json --cache-stats lantern-lane-menu-fonts.pdf | jq -c '.cache_statistics | keys'
   ["canvases","decoder","document","pages"]
 
 .. _cli-stderr:
@@ -432,7 +432,7 @@ standard error or change what a pipe sees:
   module. Some filters log with ``exception`` when a stream cannot be decoded
   and then carry on, and Python prints those records to standard error even
   though no handler is configured. The command then exits 0 with that page's
-  text empty or incomplete. With a copy of ``annot-sample.pdf`` in which ten
+  text empty or incomplete. With a copy of ``annotated-garden-notice.pdf`` in which ten
   bytes of the page content stream were overwritten:
 
   .. code-block:: console
@@ -456,7 +456,7 @@ standard error or change what a pipe sees:
 
   .. code-block:: console
 
-    $ pdfreader --json tutorial-example.pdf | head -c 20
+    $ pdfreader --json library-annual-report.pdf | head -c 20
     {
       "cache_statistic
     pdfreader: writing standard output failed: Broken pipe

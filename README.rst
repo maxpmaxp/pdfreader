@@ -35,9 +35,9 @@ Use ``SimplePDFViewer`` to decode text fragments from every page::
           print(text)
           print()
 
-For the sample PDF ``doc/examples/pdfs/tutorial-example.pdf`` in the source
-repository, page 1 starts with ``Plaintiff’s Complaint Page 1 of 3`` and the
-document has 15 pages. Text rendered inside a form XObject is available in the
+For the sample PDF ``doc/examples/pdfs/library-annual-report.pdf`` in the source
+repository, page 1 starts with ``Alderbrook Community Library`` and the
+document has 12 pages. Text rendered inside a form XObject is available in the
 nested canvases under ``canvas.forms``.
 
 Use pdfreader or something else?

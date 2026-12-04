@@ -86,7 +86,7 @@ Troubleshoot by symptom
 The table maps what you observe to the exception to catch. Every class below
 is a subclass of :class:`~pdfreader.exceptions.PDFException` unless noted.
 The "Observed" column was produced by damaging a copy of the bundled
-``annot-sample.pdf`` as described.
+``annotated-garden-notice.pdf`` as described.
 
 .. list-table::
    :header-rows: 1
@@ -148,7 +148,7 @@ sample PDF in memory and prints the exception class and message:
   >>> import io
   >>> from pdfreader import PDFDocument
   >>> from pdfreader.exceptions import PDFException
-  >>> sample = os.path.join(samples_dir, 'annot-sample.pdf')
+  >>> sample = os.path.join(samples_dir, 'annotated-garden-notice.pdf')
   >>> with open(sample, 'rb') as stream:
   ...     good = stream.read()
   >>> cases = {
