@@ -15,10 +15,13 @@ the active font and the mappings embedded in that PDF. When a document omits
 or corrupts those mappings, extracted text can contain unexpected characters
 even though the page looks correct in a visual PDF reader.
 
-pdfreader first uses reliable PDF information such as ``ActualText``,
-``ToUnicode``, standard encodings, and encoding ``Differences``. Its opt-in
-glyph tools cover the remaining unresolved codes without changing the default
-extraction behavior. They do not reconstruct visual layout or perform OCR.
+pdfreader decodes text with the font's ``ToUnicode`` map, its ``/Encoding``
+(including ``Differences``), or the default encoding of a non-embedded
+standard Latin font. Its opt-in glyph tools cover the remaining unresolved
+codes without changing the default extraction behavior. ``ActualText`` is
+honored only when you opt in with a ``glyph_resolver`` or an
+``unknown_glyph_policy`` other than ``legacy`` (see below). None of this
+reconstructs visual layout or performs OCR.
 
 If a page is a scan with no usable text layer, inspect the page images and use
 an OCR workflow outside pdfreader. See :doc:`images` for the image boundary.
@@ -27,8 +30,14 @@ Confirm the text-extraction boundary
 ------------------------------------
 
 :attr:`~pdfreader.viewer.SimpleCanvas.strings` contains decoded fragments in
-PDF content-stream order. It does not reconstruct visual paragraphs, columns,
-tables, or reading order. Before adding a custom mapping, check whether the
+PDF content-stream order: the order the producing application wrote it, which
+can differ from the visual order. There are no text positions, line breaks, or
+reading-order guarantees on the canvas. Layout-aware extraction is not
+implemented yet; see `issue #187
+<https://github.com/maxpmaxp/pdfreader/issues/187>`_. As a workaround,
+``canvas.text_content`` keeps the positioning operators (``Td``, ``Tm``,
+``TL``) next to the decoded strings, so you can track the text matrix
+yourself. Before adding a custom mapping, check whether the
 problem is an unresolved character code or a layout-reconstruction task. See
 :doc:`examples/extract_page_text` for the available text representations.
 
@@ -77,7 +86,9 @@ Diagnostics limits:
 * The collection is a plain ordered dictionary with no locking. It is not
   thread-safe: use one viewer (and one diagnostics object) per thread.
 
-``font_key`` is a stable identity within the current document. ``font_name``
+Each record also carries ``font_name``, ``font_subtype``, ``font_encoding``,
+``resource_names`` and ``page_numbers`` (see :class:`~pdfreader.GlyphInfo` and
+:class:`~pdfreader.GlyphDiagnostic`). ``font_key`` is a stable identity within the current document. ``font_name``
 is display metadata and may be missing or duplicated. ``raw_code`` contains
 the original bytes; ``code_hex`` is the same value formatted as uppercase
 hexadecimal. ``cid`` and ``gid`` are populated only when the PDF provides a
@@ -96,10 +107,19 @@ an unresolved :class:`~pdfreader.GlyphInfo` to a Unicode string::
       }
       return replacements.get((info.font_key, info.code_hex))
 
+  from pdfreader import SimplePDFViewer
+
   with open("document.pdf", "rb") as stream:
       viewer = SimplePDFViewer(stream, glyph_resolver=resolve_glyph)
       viewer.render()
       text = "".join(viewer.canvas.strings)
+
+Passing ``glyph_resolver``, or any ``unknown_glyph_policy`` other than
+``legacy``, also switches on ``ActualText`` handling: text inside
+a ``/Span <</ActualText (...)>> BDC ... EMC`` block is replaced by the
+``ActualText`` string (once per block; later strings in the block decode to
+``""``). With the default ``legacy`` policy and no resolver, ``ActualText`` is
+ignored and the font codes are decoded as usual.
 
 Return a string to replace the unresolved code, an empty string to omit it, or
 ``None`` to continue to the configured fallback policy. A resolver is scoped
@@ -146,6 +166,13 @@ specification does not define, or a CID font whose CMap only maps codes to
 CIDs): every code of such a font is unresolved, because pdfreader's historical
 Latin-1 guess is not a reliable mapping, so ``replace`` and ``escape`` apply to
 the whole string. Use ``glyph_resolver`` to supply the mapping for those fonts.
+
+The standard Symbol and ZapfDingbats fonts are in this group: without
+``ToUnicode`` or ``/Encoding`` their codes are decoded with the Latin-1 guess
+(a Symbol ``a`` comes out as ``a``, not alpha), and ``diagnose`` reports every
+code. Non-embedded standard Latin fonts (Helvetica, Times, Courier and their
+variants) and non-symbolic TrueType fonts without ``/Encoding`` have a defined
+default encoding, so their codes are never reported as unknown.
 
 There is deliberately no ``warn`` policy. A warning has no useful default
 destination in a library, and a once-per-code warning needs the same
@@ -216,6 +243,8 @@ that position:
 
 For pipelines that must never silently accept an unresolved character::
 
+  from pdfreader import SimplePDFViewer
+
   viewer = SimplePDFViewer(
       stream,
       glyph_resolver=resolve_glyph,
@@ -223,6 +252,8 @@ For pipelines that must never silently accept an unresolved character::
   )
 
 For searchable output where a visible placeholder is more useful::
+
+  from pdfreader import SimplePDFViewer
 
   viewer = SimplePDFViewer(
       stream,
