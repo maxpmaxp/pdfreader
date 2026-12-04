@@ -184,7 +184,7 @@ setup(name="pdfreader",
           ],
           'typing': [
               'mypy==0.971; python_version < "3.8"',
-              'mypy>=1.13,<2; python_version >= "3.8"',
+              'mypy>=1.13,<3; python_version >= "3.8"',
           ],
           'docs': [
               'sphinx>=4.5,<5; python_version < "3.8"',
