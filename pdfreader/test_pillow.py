@@ -1,3 +1,4 @@
+import tracemalloc
 import unittest
 import zlib
 from base64 import a85encode
@@ -7,6 +8,7 @@ from io import BytesIO
 from PIL import Image
 
 from pdfreader import PDFDocument, SimplePDFViewer
+from pdfreader.exceptions import ImageConversionError
 from pdfreader.types.objects import Image as PdfImage
 
 
@@ -248,6 +250,102 @@ class TestCmykJpeg(unittest.TestCase):
             b"/Width 1 /Height 1 /ColorSpace /DeviceCMYK /BitsPerComponent 8"
             b" /Filter [/ASCIIHexDecode /DCTDecode]", hexlify(data) + b">")
         self.assertEqual(image.to_Pillow().getpixel((0, 0)), (200, 100, 50, 10))
+
+
+class TestDeclaredSizeGuard(unittest.TestCase):
+    """ A declared size the decoded data cannot back is rejected before any
+        allocation proportional to it. """
+
+    PEAK_LIMIT = 8 * 1024 * 1024
+
+    def assert_rejected(self, image_dict, data=b"\x00\x01\x02", message="3 bytes"):
+        image = xobject_image(image_dict, data)
+        tracemalloc.start()
+        try:
+            with self.assertRaises(ImageConversionError) as context:
+                image.to_Pillow()
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertLess(peak, self.PEAK_LIMIT)
+        self.assertIn("recovery_action", str(context.exception))
+        self.assertIn(message, str(context.exception))
+        self.assertIsInstance(context.exception, ValueError)
+
+    def test_huge_gray_is_rejected_with_sizes(self):
+        self.assert_rejected(
+            b"/Width 100000 /Height 100000 /ColorSpace /DeviceGray /BitsPerComponent 8", message="pixels")
+        self.assert_rejected(
+            b"/Width 8000 /Height 8000 /ColorSpace /DeviceGray /BitsPerComponent 8",
+            message="needs 64000000 bytes but only 3 bytes")
+
+    def test_huge_rgb_and_cmyk_are_rejected(self):
+        self.assert_rejected(b"/Width 5000 /Height 5000 /ColorSpace /DeviceRGB /BitsPerComponent 8")
+        self.assert_rejected(b"/Width 5000 /Height 5000 /ColorSpace /DeviceCMYK /BitsPerComponent 8")
+
+    def test_huge_low_bit_depths_are_rejected(self):
+        for bits in (1, 2, 4, 16):
+            self.assert_rejected(
+                b"/Width 8000 /Height 8000 /ColorSpace /DeviceGray /BitsPerComponent %d" % bits)
+
+    def test_odd_bits_per_component_is_rejected(self):
+        self.assert_rejected(
+            b"/Width 8000 /Height 8000 /ColorSpace /DeviceGray /BitsPerComponent 3")
+
+    def test_huge_indexed_is_rejected(self):
+        for bits in (4, 8):
+            self.assert_rejected(
+                b"/Width 8000 /Height 8000 /BitsPerComponent %d"
+                b" /ColorSpace [/Indexed /DeviceRGB 1 <FF000000FF00>]" % bits)
+
+    def test_huge_image_mask_is_rejected(self):
+        self.assert_rejected(
+            b"/Width 100000 /Height 100000 /ImageMask true /BitsPerComponent 1", message="pixels")
+        self.assert_rejected(b"/Width 8000 /Height 8000 /ImageMask true /BitsPerComponent 1")
+
+    def test_pillow_pixel_limit_is_an_image_conversion_error(self):
+        original = Image.MAX_IMAGE_PIXELS
+        Image.MAX_IMAGE_PIXELS = 100
+        try:
+            self.assert_rejected(
+                b"/Width 100 /Height 100 /ColorSpace /DeviceGray /BitsPerComponent 8",
+                bytes(10000), message="limit")
+            # within the limit the image is converted
+            pil = xobject_image(
+                b"/Width 10 /Height 10 /ColorSpace /DeviceGray /BitsPerComponent 8",
+                bytes(100)).to_Pillow()
+            self.assertEqual(pil.size, (10, 10))
+        finally:
+            Image.MAX_IMAGE_PIXELS = original
+
+    def test_decompression_bomb_error_is_wrapped(self):
+        original = Image.MAX_IMAGE_PIXELS
+        Image.MAX_IMAGE_PIXELS = 1
+        try:
+            image = xobject_image(
+                b"/Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",
+                RGB_JPEG)
+            with self.assertRaises(ImageConversionError):
+                image.to_Pillow()
+        finally:
+            Image.MAX_IMAGE_PIXELS = original
+
+    def test_truncated_data_is_still_converted(self):
+        pil = xobject_image(
+            b"/Width 100 /Height 100 /ColorSpace /DeviceRGB /BitsPerComponent 8",
+            bytes(range(200)) * 10).to_Pillow()
+        self.assertEqual(pil.size, (100, 100))
+        self.assertEqual(pil.tobytes()[:2000], (bytes(range(200)) * 10))
+        self.assertEqual(pil.tobytes()[2000:], bytes(30000 - 2000))
+        pil = xobject_image(
+            b"/Width 100 /Height 100 /ColorSpace /DeviceGray /BitsPerComponent 4", bytes(10)).to_Pillow()
+        self.assertEqual(pil.size, (100, 100))
+
+    def test_oversized_data_is_truncated(self):
+        pil = xobject_image(
+            b"/Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8",
+            bytes([1, 2, 3, 4])).to_Pillow()
+        self.assertEqual(list(pil.tobytes()), [1, 2])
 
 
 if __name__ == "__main__":

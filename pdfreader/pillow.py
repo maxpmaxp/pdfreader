@@ -20,6 +20,11 @@ INLINE_COLORSPACES = {
 DCT_JPX_FILTERS = ('DCTDecode', 'DCT', 'JPXDecode')
 CCITT_FILTERS = ('CCITTFaxDecode', 'CCF')
 GRAY_INVERT_TABLE = tuple(range(255, -1, -1))
+# Missing image data is padded with zeros (broken images are still converted),
+# but only up to this many bytes or to the size of the data that is present,
+# whichever is larger. A declared size that needs more padding is rejected
+# before anything proportional to it is allocated.
+MAX_PADDING = 1 << 20
 
 
 class PILImageMixin(object):
@@ -91,6 +96,34 @@ class PILImageMixin(object):
             raw = apply_filter_multi(Array(filters[:-1]), raw, params)
         return raw
 
+    @staticmethod
+    def _check_declared_size(size, expected_size, available):
+        """ Rejects a declared image size that the decoded data cannot back, before anything
+            proportional to the declared size is allocated.
+
+            expected_size is the number of bytes the declared Width, Height, components and bit
+            depth need, available is the number of bytes decoded from the stream. Shortage up to
+            max(MAX_PADDING, available) is tolerated and padded with zeros by the callers. """
+        width, height = size
+        if not (isinstance(width, int) and isinstance(height, int)):
+            return
+        if width < 0 or height < 0:
+            raise ImageConversionError(
+                "Invalid image size {}x{}; recovery_action: skip the image".format(width, height)
+            )
+        limit = Image.MAX_IMAGE_PIXELS
+        if limit is not None and width * height > 2 * limit:
+            raise ImageConversionError(
+                "Declared image size {}x{} ({} pixels) exceeds the Pillow limit of {} pixels; "
+                "recovery_action: skip the image or raise PIL.Image.MAX_IMAGE_PIXELS".format(
+                    width, height, width * height, 2 * limit)
+            )
+        if expected_size - available > max(MAX_PADDING, available):
+            raise ImageConversionError(
+                "Declared image size {}x{} needs {} bytes but only {} bytes are available; "
+                "recovery_action: skip the image".format(width, height, expected_size, available)
+            )
+
     def _samples_8bit(self, size, bits, scale):
         """ Decoded samples of a single component as one byte per sample.
 
@@ -101,6 +134,7 @@ class PILImageMixin(object):
         width, height = size
         row_bytes = (width * bits + 7) // 8
         expected_size = row_bytes * height
+        self._check_declared_size(size, expected_size, len(self.filtered))
         raw = bytes(self.filtered)[:expected_size]
         raw += bytes(expected_size - len(raw))
         if bits == 16:
@@ -124,7 +158,19 @@ class PILImageMixin(object):
         """ Converts image into PIL.Image object.
 
             :return:  PIL.Image instance
+            :raises ImageConversionError: if the image cannot be converted, for example when its
+                declared size is far larger than the data of the stream or exceeds the Pillow
+                decompression bomb limit
         """
+        try:
+            return self._to_pillow()
+        except Image.DecompressionBombError as error:
+            raise ImageConversionError(
+                "Image is too large for Pillow: {}; recovery_action: skip the image or raise "
+                "PIL.Image.MAX_IMAGE_PIXELS".format(error)
+            ) from error
+
+    def _to_pillow(self):
         size = self.Width, self.Height
         filters = self.Filter
         if not isinstance(filters, Array):
@@ -136,6 +182,8 @@ class PILImageMixin(object):
         if filter in DCT_JPX_FILTERS:
             img = Image.open(BytesIO(self._jpeg_data(filters)))
         elif filter in CCITT_FILTERS or self.ImageMask:
+            if isinstance(size[0], int) and isinstance(size[1], int):
+                self._check_declared_size(size, (size[0] + 7) // 8 * size[1], len(self.filtered))
             img = Image.frombytes("1", size, bitarray(self.decoded).tobytes())
         elif isinstance(colorspace, Array) and colorspace[0] == 'Indexed':
             # FlateDecode and others
@@ -149,6 +197,7 @@ class PILImageMixin(object):
             if bpc in (1, 2, 4):
                 img = Image.frombytes("P", size, self._samples_8bit(size, bpc, False))
             else:
+                self._check_declared_size(size, size[0] * size[1], len(self.filtered))
                 img = Image.new("P", size)
                 img.frombytes(self.filtered)
             palette_mode = self.get_pil_colorspace(base_cs)
@@ -175,6 +224,8 @@ class PILImageMixin(object):
 
     def _recover_broken_image_if_necessary(self, cs, size, raw):
         n_pixels = size[0] * size[1]
+        n_components = {'RGB': 3, 'CMYK': 4}.get(cs, 1)
+        self._check_declared_size(size, n_pixels * n_components, len(raw))
         if cs == 'RGB':
             expected_size = n_pixels * 3
         elif cs == 'CMYK':

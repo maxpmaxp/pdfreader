@@ -45,6 +45,11 @@ Fixes
   ``endstream`` instead of raising ``TypeError`` or ``BufferReadError``, a
   missing ``/Length`` no longer drops the stream, and a reference with the wrong
   generation or a huge length no longer hangs the parser
+- make ``to_Pillow()`` raise ``ImageConversionError`` before allocating when
+  the declared ``/Width`` and ``/Height`` need far more data than the stream
+  holds (more than 1 MiB and more than the decoded data) or exceed Pillow's
+  ``Image.MAX_IMAGE_PIXELS`` limit, instead of allocating gigabytes or leaking
+  ``DecompressionBombError``; slightly truncated images are still padded
 
 Features
 ~~~~~~~~
@@ -75,6 +80,8 @@ Packaging and tests
   distribution so its tests run, and leave test modules out of the wheel
 - run test discovery relative to the package and fail when nothing is found
   (``pdfreader.filters`` tests were also running twice)
+- add type stubs for the public ``pdfreader.types`` package and check them
+  with ``mypy.stubtest``
 - run ``mypy.stubtest`` from ``scripts/check_stubs.py`` and fix stub drift
 - raise the coverage floor to 86 percent and add a mutation-based contract
   test for the exceptions that malformed input may raise
