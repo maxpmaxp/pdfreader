@@ -25,4 +25,6 @@ prune venv
 prune .venv
 prune doc/_build
 prune dist
+prune fuzz
+prune .clusterfuzzlite
 exclude example-text-content.txt extract-logo.png fax-from-p8.png mask.png sample-cmap.txt sample-font.type1

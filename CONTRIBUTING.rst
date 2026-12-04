@@ -60,7 +60,7 @@ Run it whenever you change the public API, and update the stubs together with th
 
 flake8 (the first command is blocking in CI, the second is advisory)::
 
-    flake8 pdfreader benchmarks setup.py doc/conf.py --count --select=E9,F63,F7,F82 --show-source --statistics
+    flake8 pdfreader benchmarks fuzz setup.py doc/conf.py --count --select=E9,F63,F7,F82 --show-source --statistics
     flake8 pdfreader benchmarks setup.py doc/conf.py --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
 
 Benchmark harness tests, and a check that the generated example PDFs are
@@ -70,6 +70,24 @@ byte-identical to the checked-in ones (needs ``python -m pip install -r requirem
     python scripts/check_example_pdfs.py
 
 Every bug fix needs a focused regression test.
+
+Fuzzing
+=======
+
+``fuzz/`` holds `Atheris <https://github.com/google/atheris>`_ fuzz targets for the
+parser (``fuzz_document.py``) and the stream filters (``fuzz_filters.py``). They run
+in CI with `ClusterFuzzLite <https://google.github.io/clusterfuzzlite/>`_ (a short
+run on pull requests that touch the library, a longer weekly batch run). Malformed
+input must raise only ``PDFException`` subclasses; the document target also
+tolerates the built-in exceptions listed in ``pdfreader/test_mutation_contract.py``
+unless ``PDFREADER_STRICT_CONTRACT=1`` is set. To run a target on Linux, with
+``pip install atheris`` and pdfreader installed, from the repository root::
+
+    mkdir -p /tmp/corpus && cp doc/examples/pdfs/*.pdf /tmp/corpus
+    python fuzz/fuzz_document.py /tmp/corpus -dict=fuzz/pdf.dict -timeout=30 -max_total_time=60
+
+A crash or timeout writes the offending input to the current directory; re-run the
+target with that file as its only argument to reproduce it.
 
 Building the documentation
 ==========================

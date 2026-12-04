@@ -73,6 +73,9 @@ Packaging and tests
 - run ``mypy.stubtest`` from ``scripts/check_stubs.py`` and fix stub drift
 - raise the coverage floor to 86 percent and add a mutation-based contract
   test for the exceptions that malformed input may raise
+- add ClusterFuzzLite fuzzing (Atheris targets for the parser and the stream
+  filters) that runs on pull requests and weekly; it is not part of the
+  source distribution
 
 Documentation
 ~~~~~~~~~~~~~
