@@ -8,6 +8,7 @@ from .codecs import (
 )
 from .document import PDFDocument as PDFDocument
 from .exceptions import (
+    BufferReadError as BufferReadError,
     EOFException as EOFException,
     EncryptionException as EncryptionException,
     ExtractionException as ExtractionException,

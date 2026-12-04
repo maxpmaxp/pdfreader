@@ -274,5 +274,28 @@ class ExceptionHierarchyTests(unittest.TestCase):
         self.assertIsInstance(raised.exception.__cause__, ValueError)
 
 
+class BufferReadErrorTests(unittest.TestCase):
+    """Reading past the input is a PDFException and still a TypeError."""
+
+    def assert_malformed(self, data):
+        from io import BytesIO
+        from pdfreader import BufferReadError, PDFDocument, PDFException
+
+        with self.assertRaises(PDFException) as raised:
+            PDFDocument(BytesIO(data))
+        self.assertIsInstance(raised.exception, TypeError)
+        self.assertIsInstance(raised.exception, BufferReadError)
+        self.assertTrue(raised.exception.recovery_action)
+
+    def test_empty_input(self):
+        self.assert_malformed(b"")
+
+    def test_non_pdf_input(self):
+        self.assert_malformed(b"notapdf\n")
+
+    def test_header_only_input(self):
+        self.assert_malformed(b"%PDF-1.4\n")
+
+
 if __name__ == "__main__":
     unittest.main()

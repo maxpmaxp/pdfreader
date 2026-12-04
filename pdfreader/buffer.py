@@ -1,7 +1,7 @@
 import os
 from io import BytesIO
 
-from .exceptions import EOFException
+from .exceptions import BufferReadError, EOFException
 
 
 # ``Buffer.current`` is on the hot path for every parser token.  Reusing these
@@ -304,11 +304,17 @@ class Buffer(object):
     def _raise_forward_read_error(self, remaining, message):
         for _ in range(remaining):
             self.next()
-        raise TypeError(message)
+        raise BufferReadError(
+            message,
+            recovery_action="check that the input is a complete, valid PDF",
+        )
 
     def _raise_backward_read_error(self, message):
         self.prev()
-        raise TypeError(message)
+        raise BufferReadError(
+            message,
+            recovery_action="check that the input is a complete, valid PDF",
+        )
 
     def read(self, n):
         chunks = []

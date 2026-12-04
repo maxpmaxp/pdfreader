@@ -38,6 +38,9 @@ The focused categories are:
   existing :class:`~pdfreader.exceptions.ParserException` remains the parser
   syntax exception, while :class:`~pdfreader.exceptions.EOFException` covers
   truncated input and remains a separate legacy type.
+* :class:`~pdfreader.exceptions.BufferReadError` when a parser read runs past
+  the start or end of the input, for example an empty or non-PDF file. It is a
+  ``ParseException`` and remains a ``TypeError`` for compatibility.
 * :class:`~pdfreader.exceptions.FilterException` for stream-filter failures.
   It remains a ``ValueError`` for compatibility with decoder failures.
   :class:`~pdfreader.exceptions.UnsupportedFilterError` also remains a
@@ -80,6 +83,7 @@ as ``error.__cause__``.
 .. autoclass:: pdfreader.exceptions.PDFException
 .. autoclass:: pdfreader.exceptions.ParseException
 .. autoclass:: pdfreader.exceptions.ParserException
+.. autoclass:: pdfreader.exceptions.BufferReadError
 .. autoclass:: pdfreader.exceptions.EOFException
 .. autoclass:: pdfreader.exceptions.FilterException
 .. autoclass:: pdfreader.exceptions.UnsupportedFilterError

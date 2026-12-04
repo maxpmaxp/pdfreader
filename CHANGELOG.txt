@@ -1,3 +1,33 @@
+pdfreader 0.2.1.dev0 (unreleased)
+---------------------------------
+
+Fixes
+~~~~~
+
+- stop the opt-in ``replace``, ``escape``, and ``raise`` unknown-glyph
+  policies, and glyph diagnostics, from treating every byte of a non-embedded
+  standard-14 or nonsymbolic TrueType font without ``/Encoding`` as an unknown
+  glyph; these fonts decode as before and are no longer reported
+- raise the new ``BufferReadError`` (a ``PDFException`` that is still a
+  ``TypeError``) instead of a bare ``TypeError`` when the parser reads past the
+  start or end of the input, such as for an empty or non-PDF file
+- raise ``ParserException`` for a malformed page-tree ``Kids`` entry without
+  advancing traversal state, so a retry no longer silently skips the entry
+- skip the ``use_mmap`` in-memory snapshot for files over 256 MiB and use
+  ordinary reads instead
+
+Documentation
+~~~~~~~~~~~~~
+
+- state that ``use_mmap`` is an in-memory snapshot that does not reduce memory
+- fix the manifest-runner recipe to write exactly one result per entry, reject
+  duplicate ids, and add error handling to the search-index and JSON Lines
+  recipes
+
+Changes since 0.2.0 also include the command-line interface, type stubs, the
+public exception hierarchy, optional memory-mapped input, persistent indexes,
+selective resource resolution, and page-at-a-time streaming extraction.
+
 pdfreader 0.2.0
 ---------------
 

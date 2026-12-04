@@ -32,8 +32,9 @@ class PDFDocument(object):
                         unlimited caches for backward compatibility.
     :param use_mmap: If true, use a memory map for eligible local regular
                      files. The complete file is snapshotted once into a
-                     private mapping; benchmark this tradeoff for the target
-                     workload. Defaults to false; ineligible inputs fall back
+                     private in-memory mapping (it does not reduce memory;
+                     files over 256 MiB are not snapshotted); benchmark this
+                     tradeoff for the target workload. Defaults to false; ineligible inputs fall back
                      to ordinary seek/read I/O.
 
     """

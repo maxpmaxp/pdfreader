@@ -71,11 +71,19 @@ class _MappedFile(object):
         return self._mapping.closed
 
 
+#: Largest regular file ``use_mmap=True`` will snapshot. Larger files fall back
+#: to ordinary seek/read input instead of risking an out-of-memory failure.
+MAX_SNAPSHOT_BYTES = 256 * 1024 * 1024
+
+
 class RandomAccessInput(object):
     """Own or borrow a seekable input and optionally snapshot regular files.
 
-    The mapped mode copies the verified source into an anonymous mmap once so
-    later source-file changes cannot invalidate parser reads.
+    The mapped mode is an in-memory snapshot, not a file-backed mapping: it
+    copies the verified source into an anonymous mmap once so later
+    source-file changes cannot invalidate parser reads. It therefore costs
+    memory and open time proportional to the file size and does not reduce
+    peak memory. Files above ``MAX_SNAPSHOT_BYTES`` use ordinary reads.
     """
 
     def __init__(self, source, use_mmap=False):
@@ -122,6 +130,8 @@ class RandomAccessInput(object):
             descriptor = source.fileno()
             before = os.fstat(descriptor)
             if not stat.S_ISREG(before.st_mode) or before.st_size <= 0:
+                return None
+            if before.st_size > MAX_SNAPSHOT_BYTES:
                 return None
 
             mapping = _mmap.mmap(

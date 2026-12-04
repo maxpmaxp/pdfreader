@@ -400,7 +400,7 @@ application-level input validation:
           viewer.navigate(1)
           viewer.render()
           print(viewer.canvas.strings)
-  except (PDFException, KeyError, TypeError, ValueError) as error:
+  except (PDFException, AttributeError, KeyError, TypeError, ValueError) as error:
       print("Could not read PDF: {}".format(error))
 
 Best-effort object lookup is not repair, validation, sanitization, or a

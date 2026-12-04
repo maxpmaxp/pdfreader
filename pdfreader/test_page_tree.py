@@ -284,5 +284,23 @@ class PageTreeIndexTest(unittest.TestCase):
         self.assertEqual(1, index.statistics()["generation"])
 
 
+class MalformedKidTest(unittest.TestCase):
+    def make_index(self):
+        document = FakeDocument.__new__(FakeDocument)
+        good = page(document, 1)
+        leaf = node(document, [good, None])
+        root = node(document, [leaf])
+        FakeDocument.__init__(document, root)
+        return PageTreeIndex(document)
+
+    def test_malformed_kid_raises_parser_exception_and_can_be_retried(self):
+        index = self.make_index()
+
+        self.assertEqual(1, index.page(1).Number)
+        for _ in range(2):
+            with self.assertRaisesRegex(ParserException, "Malformed page tree"):
+                index.page(2)
+
+
 if __name__ == "__main__":
     unittest.main()

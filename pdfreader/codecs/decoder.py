@@ -291,7 +291,13 @@ class EncodingDecoder(BaseDecoder):
             except LookupError:
                 log.debug("Unsupported encoding {}. Using default {}".format(self.encoding, DEFAULT_ENCODING))
                 codec = codecs.lookup(DEFAULT_ENCODING)
-                reliable_encoding = False
+                # A guessed name for a font whose default encoding the spec
+                # defines (e.g. non-embedded Helvetica) still decodes Latin
+                # text correctly, so its codes are not unknown glyphs.
+                reliable_encoding = (
+                    self._font.get("Encoding") is None
+                    and _has_spec_default_encoding(self._font)
+                )
         elif isinstance(self.encoding, DictBasedObject):
             # Encoding object - See PDF spec PDF32000_2008.pdf p.255 sec 9.6.1
             # Base encoding with differences
@@ -334,6 +340,46 @@ class UnmappedSimpleFontDecoder(EncodingDecoder):
 
 
 default_decoder = EncodingDecoder(dict(Encoding="latin1"))
+
+
+_STANDARD_14_LATIN = frozenset([
+    "Helvetica", "Helvetica-Bold", "Helvetica-Oblique",
+    "Helvetica-BoldOblique", "Times-Roman", "Times-Bold", "Times-Italic",
+    "Times-BoldItalic", "Courier", "Courier-Bold", "Courier-Oblique",
+    "Courier-BoldOblique",
+])
+_FONT_FILE_KEYS = ("FontFile", "FontFile2", "FontFile3")
+_FLAG_SYMBOLIC = 4
+_FLAG_NONSYMBOLIC = 32
+
+
+def _has_spec_default_encoding(font):
+    """Return whether a simple font without ``/Encoding`` has a defined base.
+
+    Non-embedded standard-14 Latin fonts and nonsymbolic TrueType fonts use a
+    Latin base encoding when no ``/Encoding`` is given, so their codes are
+    resolvable and must not be reported as unknown glyphs. Fonts that rely on
+    an embedded font program's built-in encoding stay reportable.
+    """
+    try:
+        descriptor = font.get("FontDescriptor")
+        embedded = descriptor is not None and any(
+            descriptor.get(key) is not None for key in _FONT_FILE_KEYS
+        )
+        base_font = str(font.get("BaseFont") or "")
+        if len(base_font) > 7 and base_font[6] == "+" \
+                and base_font[:6].isalpha() and base_font[:6].isupper():
+            base_font = base_font[7:]
+        if not embedded and base_font in _STANDARD_14_LATIN:
+            return True
+        if font.get("Subtype") == "TrueType" and descriptor is not None:
+            flags = descriptor.get("Flags")
+            return isinstance(flags, int) \
+                and bool(flags & _FLAG_NONSYMBOLIC) \
+                and not flags & _FLAG_SYMBOLIC
+    except (AttributeError, TypeError):
+        return False
+    return False
 
 
 class DecoderCache(object):
@@ -420,7 +466,8 @@ class DecoderCache(object):
         decoder = _build_decoder(font, cmap_resolver=self.get_cmap)
         if decoder is default_decoder \
                 and self.handles_unmapped \
-                and font.get("Subtype") != "Type0":
+                and font.get("Subtype") != "Type0" \
+                and not _has_spec_default_encoding(font):
             decoder = UnmappedSimpleFontDecoder(
                 dict(Encoding="latin1")
             )
