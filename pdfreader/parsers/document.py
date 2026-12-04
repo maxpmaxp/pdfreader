@@ -518,20 +518,32 @@ class RegistryPDFParser(PDFParser):
             self._decrypt_nested_strings(handler, obj, value)
         return obj
 
+    @staticmethod
+    def _is_signature_dictionary(value):
+        """ Signature dictionaries (ISO 32000-1, 12.8.1) may omit /Type, so /ByteRange counts too """
+        return isinstance(value, dict) and (
+            value.get("Type") in ("Sig", "DocTimeStamp") or "ByteRange" in value
+        )
+
     def _decrypt_nested_strings(self, handler, obj, container):
         """ Decrypts, in place, strings nested in dictionaries and arrays of an indirect object
-            with the key of that object (ISO 32000-1, 7.6.1). Undecryptable strings stay unchanged.
+            with the key of that object (ISO 32000-1, 7.6.1). The /Contents of a signature
+            dictionary is not encrypted. Undecryptable strings stay unchanged.
+            Decrypted strings are always bytes (:class:`String`), also for hex string input.
         """
         stack = [container]
         while stack:
             current = stack.pop()
             items = current.items() if isinstance(current, dict) else enumerate(current)
+            skip_contents = self._is_signature_dictionary(current)
             for key, item in list(items):
                 if isinstance(item, (String, HexString)):
+                    if skip_contents and key == "Contents":
+                        continue
                     try:
                         current[key] = handler.decrypt(IndirectObject(obj.num, obj.gen, item))
                     except EncryptionException:
-                        log.debug("Cannot decrypt a string nested in object %s", obj.id)
+                        log.debug("Cannot decrypt a string nested in object %s, left unchanged", obj.id)
                 elif isinstance(item, (dict, list)):
                     stack.append(item)
 

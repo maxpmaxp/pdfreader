@@ -158,7 +158,7 @@ class EncryptedStringsTests(unittest.TestCase):
                 "Creator": "example generator",
             })
 
-    def build_pdf(self):
+    def build_pdf(self, extra_info=""):
         """Encrypted PDF with xref and object streams, built with the sample's key material."""
         with open(SAMPLE, "rb") as stream:
             handler = PDFDocument(stream, password=USER_PASSWORD).parser.security_handler
@@ -180,8 +180,9 @@ class EncryptedStringsTests(unittest.TestCase):
         bodies = {
             1: "<< /Type /Catalog /Pages 2 0 R /Meta 6 0 R >>",
             2: "<< /Type /Pages /Kids [] /Count 0 >>",
-            3: "<< /Title %s /Nested << /List [ %s << /Deep %s >> ] >> >>" % (
-                hexs(3, b"Top"), hexs(3, b"In array"), hexs(3, b"Deep value")),
+            3: "<< /Title %s /Nested << /List [ %s << /Deep %s >> ] >> %s >>" % (
+                hexs(3, b"Top"), hexs(3, b"In array"), hexs(3, b"Deep value"),
+                extra_info.replace("@", hexs(3, b"Reason text"))),
             4: "<< /Filter /Standard /V 4 /R 4 /Length 128 "
                "/CF << /StdCF << /AuthEvent /DocOpen /CFM /AESV2 /Length 16 >> >> "
                "/StmF /StdCF /StrF /StdCF /O <%s> /U <%s> /P %d >>" % (
@@ -207,8 +208,26 @@ class EncryptedStringsTests(unittest.TestCase):
                 b"\nendstream\nendobj\nstartxref\n%d\n%%%%EOF\n" % xref_at)
         return bytes(out)
 
-    def open_built(self):
-        return PDFDocument(io.BytesIO(self.build_pdf()), password=USER_PASSWORD)
+    def open_built(self, extra_info=""):
+        return PDFDocument(io.BytesIO(self.build_pdf(extra_info)), password=USER_PASSWORD)
+
+    def test_signature_contents_is_not_decrypted(self):
+        raw = "<00112233445566778899AABBCCDDEEFF00112233445566778899AABBCCDDEEFF>"
+        for head in ("/Type /Sig /ByteRange [0 1 2 3]", "/Type /Sig", "/Type /DocTimeStamp",
+                     "/ByteRange [0 1 2 3]"):
+            sig = "/Sig << %s /Contents %s /Reason @ >>" % (head, raw)
+            info = self.open_built(sig).parser.locate_object(3, 0)
+            self.assertEqual(info["Sig"]["Contents"], HexString(raw[1:-1]), head)
+            self.assertIsInstance(info["Sig"]["Contents"], HexString)
+            self.assertEqual(info["Sig"]["Reason"], b"Reason text", head)
+
+    def test_contents_of_other_dictionaries_is_decrypted(self):
+        info = self.open_built("/Other << /Contents @ >>").parser.locate_object(3, 0)
+        self.assertEqual(info["Other"]["Contents"], b"Reason text")
+
+    def test_undecryptable_hex_string_is_left_unchanged(self):
+        info = self.open_built("/Odd <ABC>").parser.locate_object(3, 0)
+        self.assertEqual(info["Odd"], HexString("ABC0"))
 
     def test_nested_strings_use_the_key_of_their_indirect_object(self):
         doc = self.open_built()
