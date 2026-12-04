@@ -29,7 +29,7 @@ jobs:
     steps:
     - uses: actions/checkout@v7
     - name: Cache pip downloads
-      uses: actions/cache@v5
+      uses: actions/cache@v6
       with:
         path: /tmp/pip-cache
         key: pip-test-${{ matrix.python-version }}-${{ hashFiles('setup.py', 'pyproject.toml', 'requirements.txt') }}
@@ -65,7 +65,7 @@ jobs:
     - name: Check release version consistency
       run: python scripts/check_release_version.py
     - name: Cache pip downloads
-      uses: actions/cache@v5
+      uses: actions/cache@v6
       with:
         path: /tmp/pip-cache
         key: pip-package-3.14-${{ hashFiles('setup.py', 'pyproject.toml', 'requirements.txt') }}
@@ -96,7 +96,7 @@ jobs:
     steps:
     - uses: actions/checkout@v7
     - name: Cache pip downloads
-      uses: actions/cache@v5
+      uses: actions/cache@v6
       with:
         path: /tmp/pip-cache
         key: pip-docs-3.12-${{ hashFiles('doc/requirements.txt', 'requirements.txt') }}
@@ -136,7 +136,7 @@ jobs:
     steps:
     - uses: actions/checkout@v7
     - name: Cache pip downloads
-      uses: actions/cache@v5
+      uses: actions/cache@v6
       with:
         path: /tmp/pip-cache
         key: pip-docs-3.12-${{ hashFiles('doc/requirements.txt', 'requirements.txt') }}
