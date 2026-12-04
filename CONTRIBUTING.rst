@@ -36,12 +36,21 @@ Unit tests with branch coverage::
     python -m coverage run -m pdfreader.tests
     python -m coverage report
 
-``python -m pdfreader.tests`` alone runs the suite without coverage.
+``python -m pdfreader.tests`` alone runs the suite without coverage. It finds the
+tests relative to the installed package, so it works from any directory, and it
+fails if it discovers none. The test modules and their fixtures (``benchmarks/``,
+``scripts/``, ``doc/examples/pdfs``) are part of the source distribution (sdist) but
+not of the wheel, so run the suite from a clone or an unpacked sdist, not from an
+installed wheel.
 
-The coverage floor is ``fail_under`` in ``pyproject.toml`` (currently 82). It is a
+The coverage floor is ``fail_under`` in ``pyproject.toml`` (currently 86; measured
+coverage was 88.6% with coverage 7 on Python 3.10, branch coverage on). It is a
 fixed minimum, not a ratchet: ``coverage report`` fails below it, and nothing
-forces it upwards automatically. New code should still come with tests; do not
-lower the floor to make a change pass.
+forces it upwards automatically. It sits a couple of points below the measurement
+because older interpreters (CI also runs Python 3.6 with coverage 5.x) execute
+version-specific compatibility branches and can report slightly lower. If you
+raise it, re-measure on the oldest and newest supported Pythons first. New code
+should still come with tests; do not lower the floor to make a change pass.
 
 Public type stubs (``*.pyi``) and API examples::
 
@@ -54,6 +63,12 @@ flake8 (the first command is blocking in CI, the second is advisory)::
     flake8 pdfreader benchmarks setup.py doc/conf.py --count --select=E9,F63,F7,F82 --show-source --statistics
     flake8 pdfreader benchmarks setup.py doc/conf.py --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
 
+Benchmark harness tests, and a check that the generated example PDFs are
+byte-identical to the checked-in ones (needs ``python -m pip install -r requirements.txt``)::
+
+    python -m unittest benchmarks.test_benchmarks benchmarks.test_boundary_scans benchmarks.test_report
+    python scripts/check_example_pdfs.py
+
 Every bug fix needs a focused regression test.
 
 Building the documentation
@@ -64,6 +79,11 @@ From the repository root::
     python -m sphinx -W --keep-going -E -b html doc doc/_build/html
     python -m sphinx -E -b doctest doc doc/_build/doctest
     python -m sphinx -E -b linkcheck doc doc/_build/linkcheck
+
+Check page titles and descriptions (one H1 per page, meta description of at most
+160 characters, every ``llms.txt`` link resolves to a built page) after the HTML build::
+
+    python scripts/check_docs_metadata.py doc/_build/html
 
 The HTML build must be warning-free (``-W`` turns warnings into errors) and the
 doctest build must report 0 failures; both are enforced in CI and on Read the Docs.
