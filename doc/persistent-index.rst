@@ -10,8 +10,10 @@ Persistent indexes for repeated opens
 
 A persistent index is an opt-in sidecar file that stores a PDF's xref locations
 and page locations so a later open can skip xref parsing and page-tree
-discovery. It does not help every workload: every indexed open still reads the
-whole PDF to compute a SHA-256 digest. See `When it helps and when it does not`_
+discovery. It does not help every workload: by default every indexed open still
+reads the whole PDF to compute a SHA-256 digest, and an opt-in ``verify="fast"``
+mode trades that cost for a weaker identity check. See
+`When it helps and when it does not`_ and `Choosing a verification mode`_
 before adopting it.
 
 Applications that open the same PDF repeatedly can opt into a sidecar index.
@@ -38,9 +40,11 @@ Validation and invalidation
 ---------------------------
 
 Before an index is used, pdfreader checks the format version, parser version,
-sidecar integrity digest, device and inode when available, byte size,
-nanosecond modification time when available, and a SHA-256 digest of the
-complete PDF contents. A changed file, symlink replacement, truncation,
+sidecar integrity digest, and the PDF identity selected by the ``verify`` mode
+(by default the device and inode when available, byte size, nanosecond
+modification time when available, and a SHA-256 digest of the complete PDF
+contents). Sidecars written by an older format version are rejected and
+ordinary parsing is used until the application saves a new one. A changed file, symlink replacement, truncation,
 metadata mismatch, incompatible parser, corrupt JSON, oversized sidecar, or
 partial publication falls back to ordinary parsing. A source change detected
 while an index is being loaded or built aborts use or publication. Callers
@@ -48,8 +52,8 @@ should keep the PDF stable during indexed parsing and subsequent lookups.
 Encrypted PDFs currently fall back to ordinary parsing because the persistent
 index does not load encryption trailer state.
 
-The content digest is deliberately complete rather than a sampled fingerprint:
-an index must not return objects from a different PDF. The sidecar stores
+The default content digest is deliberately complete rather than a sampled
+fingerprint: an index must not return objects from a different PDF. The sidecar stores
 trailer metadata, which may include PDF identifiers and therefore should be
 kept with the same privacy controls as the application cache. It does not
 store the source path or PDF stream bytes.
@@ -69,7 +73,7 @@ authentication. It is unkeyed, so anyone who can write the index directory can
 produce a sidecar with a valid digest. Pdfreader still rejects a sidecar unless
 its recorded PDF hash matches the file being opened and range-checks xref
 offsets against the file size, but a forged sidecar for a matching PDF could
-still steer object lookups to other offsets inside that file. Keep the index
+still steer object lookups to other offsets inside that file. With ``verify="fast"`` the recorded identity is the sampled hash and modification time, which a forger who can write the sidecar can also compute, so the protection against a forged sidecar is weaker still. Keep the index
 directory writable only by the application.
 
 After the application no longer needs the sidecar, it can remove it
@@ -80,10 +84,13 @@ explicitly::
 When it helps and when it does not
 ----------------------------------
 
-Every indexed open computes a SHA-256 over the complete PDF, twice: once before
-the sidecar is read and once after it is validated, to detect a file that
-changed during loading. The cost of that hashing grows with file size. The
-index saves only xref parsing and page-tree discovery.
+In the default ``"full"`` and in ``"content"`` mode every indexed open computes
+a SHA-256 over the complete PDF once, before the sidecar is read. For a source
+with a file descriptor, a change during loading is detected by comparing the
+file's size, inode, modification time and change time before and after instead
+of hashing again; an in-memory source is hashed again. The cost of the hash
+grows with file size. The index saves only xref parsing and page-tree
+discovery.
 
 * It can help when open time is dominated by xref parsing or a deep page tree,
   for example a PDF with many xref entries, and the file is opened many times.
@@ -101,12 +108,80 @@ reports the ratio of indexed to ordinary open time for four fixtures:
 
    python benchmarks/repeat_open.py --repeat 15 --output repeat-open-results.json
 
-Two local runs of that command produced indexed/ordinary median ratios between
-roughly 0.5 and 1.0 for the bundled form and tutorial PDFs and the generated
-xref-heavy and deep-page-tree fixtures, with the larger fixtures close to 1.0
-(no gain beyond noise). Absolute timings depend on the machine and are not
-quoted here. The benchmark also reports index build and save cost and fails if
+Use ``--source file`` to open from a real file (required for ``verify="fast"``
+to apply) and ``--verify`` to pick the mode. Absolute timings depend on the
+machine and are not quoted here; the table in the next section gives ratios. The benchmark also reports index build and save cost and fails if
 indexed output differs from ordinary parsing; timings are advisory.
+
+Choosing a verification mode
+----------------------------
+
+``PersistentIndex(path, verify=...)`` selects how the sidecar is tied to the
+PDF. Build and load with the same mode; a sidecar written by another mode is
+ignored.
+
+* ``"full"`` (default): SHA-256 of the whole file plus size, device, inode and
+  modification time. Safest, but copying, restoring or touching the PDF makes
+  the sidecar miss.
+* ``"content"``: SHA-256 of the whole file and its size only. The same safety
+  as ``"full"`` for the content, and the sidecar survives a copy, ``rsync`` or
+  ``touch``. Cost still grows with file size.
+* ``"fast"``: size, modification time and a SHA-256 of sampled blocks (the
+  first and last 32 KiB and 32 evenly spaced 4 KiB blocks; the whole file when
+  it is at most 256 KiB). Cost does not grow with file size. It cannot see an
+  edit that keeps both the size and the modification time and touches no
+  sampled block, for example a deliberate same-size patch followed by
+  restoring the timestamp. Treat the sidecar like any other cache keyed by
+  modification time. In-memory sources have no modification time and use
+  ``"content"``.
+
+The relative cost below is the median indexed open divided by the median
+ordinary open (lower is better; above 1.0 the index is slower) from one local
+run of ``python benchmarks/repeat_open.py --repeat 15 --source file --verify
+<mode>``. Treat differences of about 0.05 as noise.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Fixture
+     - Size
+     - ``full``
+     - ``content``
+     - ``fast``
+   * - bundled form
+     - 62 KB
+     - 0.33
+     - 0.32
+     - 0.35
+   * - bundled tutorial
+     - 10 KB
+     - 0.59
+     - 0.58
+     - 0.59
+   * - generated deep page tree
+     - 24 KB
+     - 0.79
+     - 0.78
+     - 0.79
+   * - generated xref-heavy
+     - 870 KB
+     - 0.97
+     - 0.98
+     - 0.97
+   * - generated large stream
+     - 2 MB
+     - 4.7
+     - 4.7
+     - 2.0
+
+Two conclusions follow. For small files the choice of mode does not matter and
+the index pays off only where page-tree discovery is expensive. For a file whose
+ordinary open is cheap (here a large stream that the open never reads) the
+full-file hash dominates and the ratio grows with file size; ``"fast"`` removes
+that growth but still does not beat ordinary parsing because loading and
+validating the sidecar has its own fixed cost. Do not expect a gain when the
+ordinary open is already fast, as for the xref-heavy fixture where decoding a
+large index costs about as much as parsing the xref table.
 
 Verify the round trip on a bundled sample. The first open finds no sidecar,
 ``save_index`` publishes one, and the next open loads it:
