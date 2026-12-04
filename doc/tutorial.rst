@@ -30,18 +30,20 @@ Quickstart: extract text from one page
 Install pdfreader as described in :doc:`installation`, open the file in binary
 mode, render a page, and read decoded string fragments from the canvas:
 
-.. code-block:: python
+.. doctest::
 
-  from pdfreader import SimplePDFViewer
+  >>> from pdfreader import SimplePDFViewer
+  >>> with open(file_name, "rb") as stream:
+  ...     viewer = SimplePDFViewer(stream)
+  ...     viewer.navigate(1)
+  ...     viewer.render()
+  ...     text = "".join(viewer.canvas.strings)
+  >>> text.strip()[:33]
+  'Plaintiff’s Complaint Page 1 of 3'
 
-  file_name = "tutorial-example.pdf"
-  with open(file_name, "rb") as stream:
-      viewer = SimplePDFViewer(stream)
-      viewer.navigate(1)
-      viewer.render()
-      text = "".join(viewer.canvas.strings)
-
-  assert text
+Here ``file_name`` is the path to the sample PDF; use your own path.
+``viewer.navigate(1)`` selects the first page and ``viewer.render()``
+interprets it. Moving to another page resets ``viewer.canvas``.
 
 The viewer does not reconstruct visual paragraphs, columns, or tables. The
 strings appear in PDF content-stream order. For lower-level object access or
