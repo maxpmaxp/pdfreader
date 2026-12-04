@@ -6,7 +6,7 @@ from ..exceptions import EncryptionException, ParseException, ParserException
 from ..types import *
 from ..types.xref import TYPE_FREE, TYPE_IN_USE
 
-from .base import BasicTypesParser
+from .base import BasicTypesParser, _UNSET
 
 log = logging.getLogger(__name__)
 
@@ -477,6 +477,9 @@ class RegistryPDFParser(PDFParser):
     _skip_length_lookup = False  # parse the current object without resolving its /Length
     _bf_parsing = False  # an object is being parsed by a brute-force scan
     _brute_force_exhausted = False  # a scan already reached the end of the usable input
+    # (num, gen) -> stream dictionaries parsed by a scan before their /Length object was seen
+    _pending_lengths = None
+    _PENDING_LENGTHS_LIMIT = 100000
 
     def __init__(
         self, fileobj, registry, security_handler=None, index_data=None
@@ -513,6 +516,8 @@ class RegistryPDFParser(PDFParser):
             raise ValueError("Security handler already set")
 
     def on_parsed_indirect_object(self, obj):
+        if self._pending_lengths and isinstance(obj.val, int) and not isinstance(obj.val, bool):
+            self._complete_pending_lengths(obj)
         offsets = getattr(self, '_parsed_indirect_object_offsets', (None, None))
         self.registry.register(
             obj, b_offset=offsets[0], e_offset=offsets[1]
@@ -897,7 +902,9 @@ class RegistryPDFParser(PDFParser):
             d['Length'] = value
 
     def _stream(self, d):
-        length = d.get('Length')
+        declared = d.get('Length')
+        length = declared
+        awaiting_length_object = False
         if isinstance(length, IndirectReference):
             if not self._skip_length_lookup:
                 try:
@@ -907,7 +914,7 @@ class RegistryPDFParser(PDFParser):
                 if value is not None:
                     self.record_boundary_scan('length_fast_path')
                     d['Length'] = value
-                    return super(RegistryPDFParser, self)._stream(d)
+                    return super(RegistryPDFParser, self)._stream(d, declared)
                 self.record_boundary_scan('length_full_lookup')
             # Stream length may come as an indirect object.
             # See https://stackoverflow.com/questions/50325459/how-to-parse-a-binary-pdf-stream-of-unknown-length/50334477#50334477
@@ -934,8 +941,10 @@ class RegistryPDFParser(PDFParser):
                         found, value = True, None
                     if found:
                         self._set_resolved_length(d, value)
-                    elif not self._skip_length_lookup:
-                        raise BruteForceRecursion((length.num, length.gen))
+                    else:
+                        awaiting_length_object = True
+                        if not self._skip_length_lookup:
+                            raise BruteForceRecursion((length.num, length.gen))
                 else:
                     self._set_resolved_length(d, self.locate_object(length.num, length.gen))
             except (ParseException, RecursionError):
@@ -943,7 +952,29 @@ class RegistryPDFParser(PDFParser):
                     length.num, length.gen))
             finally:
                 self.set_state(buffer_state)
-        return super(RegistryPDFParser, self)._stream(d)
+        result = super(RegistryPDFParser, self)._stream(d, declared)
+        if awaiting_length_object:
+            self._await_length_object(declared, d)
+        return result
+
+    def _await_length_object(self, reference, d):
+        """Remembers a stream dictionary whose /Length object has not been scanned yet.
+
+        When the scan reaches that object later and it is an integer, the dictionary
+        entry is completed (see :meth:`on_parsed_indirect_object`), so ``/Length`` ends up
+        the same as when the object had been known in the first place.
+        """
+        if self._pending_lengths is None:
+            self._pending_lengths = {}
+        elif len(self._pending_lengths) >= self._PENDING_LENGTHS_LIMIT:
+            return
+        self._pending_lengths.setdefault((reference.num, reference.gen), []).append(d)
+
+    def _complete_pending_lengths(self, obj):
+        pending = self._pending_lengths.pop((obj.num, obj.gen), ())
+        for d in pending:
+            if isinstance(d.get('Length'), IndirectReference):
+                d['Length'] = obj.val
 
     def indirect_object(self):
         if not self._record_indirect_object_offsets:

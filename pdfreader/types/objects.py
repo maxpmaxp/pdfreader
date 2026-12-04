@@ -75,7 +75,8 @@ class StreamBasedObject(Stream):
         Automatically resolves indirect references on attributes access """
 
     def __init__(self, doc, stream):
-        super(StreamBasedObject, self).__init__(stream.dictionary, stream.stream)
+        super(StreamBasedObject, self).__init__(
+            stream.dictionary, stream.stream, stream.declared_length)
         self.doc = doc
         self._cache = {}
 

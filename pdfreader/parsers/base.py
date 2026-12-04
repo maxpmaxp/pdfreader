@@ -3,6 +3,9 @@ from ..constants import WHITESPACES, EOL, DELIMITERS, CR, LF, STRING_ESCAPED, DE
 from ..types import *
 from ..exceptions import BufferReadError, ParserException
 
+# Tells a parser's _stream() to read the declared /Length from the dictionary itself.
+_UNSET = object()
+
 
 class BasicTypesParser(object):
     """ can parse basic PDF types  """
@@ -457,7 +460,7 @@ class BasicTypesParser(object):
             return None
         return length
 
-    def _stream(self, d):
+    def _stream(self, d, declared_length=_UNSET):
         """
         Parses binary data which is part of Stream object itself
 
@@ -488,6 +491,8 @@ class BasicTypesParser(object):
         >>> BasicTypesParser(s, 0)._stream(d).stream
         b'***data***'
         """
+        if declared_length is _UNSET:
+            declared_length = d.get('Length')
         length = self._stream_length(d)
         token = self.read(6)
         if token != b'stream':
@@ -535,7 +540,7 @@ class BasicTypesParser(object):
         if 'Length' not in d:
             # Stream requires /Length. A missing entry is filled with the real data length.
             d['Length'] = len(data)
-        return Stream(d, data)
+        return Stream(d, data, declared_length)
 
     def hexstring(self):
         """
