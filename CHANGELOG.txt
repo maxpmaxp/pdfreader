@@ -33,9 +33,10 @@ Fixes
 - support the LZW ``/EarlyChange 0`` parameter, return the data decoded before
   damage in a broken LZW stream instead of an empty result, and decode CCITT
   Group 3 two-dimensional (``K > 0``) streams instead of returning raw bytes
-- bound the CCITT decoders (``Columns`` up to 131072, up to 2**28 pixels, and
-  ``/Rows`` for Group 4), make their per-row work proportional to the number of
-  runs, and leave the ``/Contents`` of signature dictionaries undecrypted
+- bound the CCITT decoders (``Columns`` up to 131072, up to 1048576 rows and
+  2**30 pixels, and ``/Rows`` for Group 4), keep decoded rows in one buffer,
+  make their per-row work proportional to the number of runs, and leave the
+  ``/Contents`` of signature dictionaries undecrypted
 - keep decrypted strings in encrypted files as byte strings, and choose the end
   of an inline image using the image dictionary length and the surrounding
   content stream structure when the terminator is glued to the data
