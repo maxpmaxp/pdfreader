@@ -42,6 +42,9 @@ The focused categories are:
   ``ParseException`` and therefore also a ``PDFException`` and a
   ``ValueError``. Code that wraps parsing in ``except ValueError`` now also
   catches truncated input, while ``except ParserException`` never did.
+* :class:`~pdfreader.exceptions.TokenNotFound` is a ``ParserException``
+  subclass; the library does not currently raise it, so catching
+  ``ParserException`` or ``ParseException`` covers every parsing failure.
 * :class:`~pdfreader.exceptions.BufferReadError` when a parser read runs past
   the start or end of the input, for example an empty or non-PDF file. It is a
   ``ParseException`` and remains a ``TypeError`` for compatibility.
@@ -114,6 +117,7 @@ as ``error.__cause__``.
 .. autoclass:: pdfreader.exceptions.PDFException
 .. autoclass:: pdfreader.exceptions.ParseException
 .. autoclass:: pdfreader.exceptions.ParserException
+.. autoclass:: pdfreader.exceptions.TokenNotFound
 .. autoclass:: pdfreader.exceptions.BufferReadError
 .. autoclass:: pdfreader.exceptions.EOFException
 .. autoclass:: pdfreader.exceptions.FilterException
