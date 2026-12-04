@@ -1,7 +1,7 @@
 .. meta::
-   :description: Extract decoded strings, text-operation groups, or content-stream text from PDF pages with SimplePDFViewer.
+   :description: How to extract text from a PDF page in Python with pdfreader: decoded strings, grouped text operations, and content-stream text, with tested examples.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
-   :og:title: Extract text from a PDF page
+   :og:title: How to extract text from a PDF page in Python
    :og:description: Compare decoded string fragments, grouped text operations, and content-stream text.
    :og:site_name: pdfreader documentation
    :og:type: article
@@ -15,8 +15,25 @@
 
 .. _examples-parse-texts:
 
-Extract text from a PDF page
-============================
+How to extract text from a PDF page in Python
+=============================================
+
+The shortest answer is to render the page and join the decoded strings:
+
+.. doctest::
+
+  >>> from pdfreader import SimplePDFViewer
+  >>> with open(file_name, "rb") as fd:
+  ...     viewer = SimplePDFViewer(fd)
+  ...     viewer.render()
+  ...     text = "".join(viewer.canvas.strings)
+  >>> text[:25]
+  'LOCAL INFORMATIONP1901030'
+
+``strings`` keeps content-stream order and PDF producers often split words
+into several fragments, so join with ``""`` and expect to add your own
+separators. The output is not in visual reading order; see
+:doc:`../faq`.
 
 The tutorial introduces :ref:`tutorial-texts`. This guide compares the canvas
 text representations and uses ``text_content`` for field extraction.
@@ -29,6 +46,8 @@ The example reads the first page of a :download:`traffic crash report
 * crash severity.
 
 .. image:: img/example-text-crash-report.png
+   :alt: First page of the sample Ohio traffic crash report PDF
+   :width: 60%
 
 Open the document and render its first page:
 
@@ -117,8 +136,52 @@ or an application-specific parser:
   >>> crash_severity
   '1'
 
+Common errors
+-------------
+
+``InvalidPasswordError``
+  The PDF is encrypted and no password, or a wrong one, was supplied. Open the
+  file with ``SimplePDFViewer(fd, password="...")``. The bundled
+  ``encrypted-with-qwerty.pdf`` raises this error without a password and
+  renders with ``password="qwerty"``.
+
+``PageDoesNotExist``
+  ``viewer.navigate(n)`` was called with a page number outside the document.
+  Pages are numbered from 1.
+
+Empty ``strings`` on a page that shows text
+  The text may be an image (a scanned page) or live inside a form XObject. See
+  :doc:`extract_image` and :doc:`extract_form_text`.
+
+Missing or odd characters
+  The font has no usable Unicode mapping. See :doc:`../text-extraction`.
+
+You can reproduce the first two errors with the bundled samples:
+
+.. doctest::
+
+  >>> from pdfreader.exceptions import InvalidPasswordError
+  >>> encrypted = os.path.join(samples_dir, "encrypted-with-qwerty.pdf")
+  >>> try:
+  ...     SimplePDFViewer(open(encrypted, "rb")).render()
+  ... except InvalidPasswordError as error:
+  ...     print(error)
+  The PDF password is incorrect or access is not permitted.
+  >>> protected = SimplePDFViewer(open(encrypted, "rb"), password="qwerty")
+  >>> protected.render()
+  >>> "".join(protected.canvas.strings)[:6]
+  'Sed ut'
+  >>> from pdfreader import PageDoesNotExist
+  >>> try:
+  ...     protected.navigate(99)
+  ... except PageDoesNotExist as error:
+  ...     print(type(error).__name__, error)
+  PageDoesNotExist Page 99 does not exist.
+
 Useful links
 ------------
+
+* :doc:`task-recipes` for other extraction tasks.
 
 * `PDF 1.7 text (section 9) <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=237>`_
 * `PDF 1.7 graphics state (section 8.4) <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=121>`_
