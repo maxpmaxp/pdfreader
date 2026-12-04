@@ -62,6 +62,10 @@ Choose a starting point
   Diagnose parser failures and decide when to preserve, reject, or route a PDF
   to another tool.
 
+:doc:`faq`
+  Quick answers: scanned PDFs, reading order, passwords, memory use, and
+  garbled text.
+
 :doc:`comparison`
   Choose between pdfreader, pypdf, pdfplumber, and PyMuPDF.
 
@@ -119,6 +123,7 @@ Table of contents
    streaming
    persistent-index
    malformed-pdfs
+   faq
    comparison
    pdf-compatibility
    examples/index

@@ -1,3 +1,10 @@
+.. meta::
+   :description: Save and reuse a read-only sidecar index to speed up repeated opens of the same large PDF with pdfreader. Covers validation, invalidation, and safety.
+   :og:title: Persistent indexes for repeated PDF opens in pdfreader
+   :og:description: Opt in to a versioned, pickle-free sidecar index that skips xref and page-tree scanning when the same PDF is opened again.
+   :og:site_name: pdfreader documentation
+   :og:type: article
+
 Persistent indexes for repeated opens
 =====================================
 

@@ -100,7 +100,11 @@ html_theme_options = {
 }
 
 # Additional static files.
-html_static_path = ['examples/img', 'examples/downloads', 'examples/pdfs']
+html_static_path = ['examples/img', 'examples/pdfs']
+# Canonical URL base: lets Sphinx emit <link rel="canonical"> on every page.
+html_baseurl = 'https://pdfreader.readthedocs.io/en/latest/'
+# Files copied verbatim to the site root (robots.txt, llms.txt).
+html_extra_path = ['_extra']
 
 # The name for this set of Sphinx documents.  If None, it defaults to
 # "<project> v<release> documentation".

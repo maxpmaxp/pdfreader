@@ -1,3 +1,2 @@
 sphinx
--e git+https://github.com/snide/sphinx_rtd_theme.git#egg=sphinx_rtd_theme
 -r ../requirements.txt
