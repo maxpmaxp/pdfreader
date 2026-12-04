@@ -344,6 +344,44 @@ class RandomAccessInputTests(unittest.TestCase):
         self.assertEqual([200] * 4, sorted(results))
 
 
+class SnapshotVerificationTests(unittest.TestCase):
+    def test_copy_that_differs_from_the_source_is_not_used(self):
+        if input_module._mmap is None:
+            self.skipTest("mmap is unavailable")
+
+        class CorruptingMap(input_module._mmap.mmap):
+            def __setitem__(self, key, value):
+                # Simulates the source changing while it was being copied.
+                super().__setitem__(key, bytes(len(value)))
+
+        with tempfile.NamedTemporaryFile(suffix=".pdf") as handle:
+            handle.write(b"abcdefgh" * 16)
+            handle.flush()
+            with mock.patch.object(
+                input_module._mmap, "mmap", CorruptingMap
+            ):
+                source = RandomAccessInput(handle.name, use_mmap=True)
+            try:
+                self.assertFalse(source.is_mapped)
+                self.assertEqual(b"abc", source.fileobj.read(3))
+            finally:
+                source.close()
+
+    def test_matching_copy_is_used(self):
+        if input_module._mmap is None:
+            self.skipTest("mmap is unavailable")
+        payload = b"0123456789" * (300 * 1024)
+        with tempfile.NamedTemporaryFile(suffix=".pdf") as handle:
+            handle.write(payload)
+            handle.flush()
+            source = RandomAccessInput(handle.name, use_mmap=True)
+            try:
+                self.assertTrue(source.is_mapped)
+                self.assertEqual(payload, source.fileobj.read())
+            finally:
+                source.close()
+
+
 class SnapshotSizeCapTests(unittest.TestCase):
     def test_files_over_the_cap_use_ordinary_reads(self):
         if input_module._mmap is None:
