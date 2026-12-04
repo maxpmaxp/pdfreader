@@ -11,7 +11,7 @@ stubs are new in this release and are not upgrade concerns.
 - the exception hierarchy is richer: ``ParserException`` is now a
   ``PDFException`` and malformed input that used to surface as a bare
   ``TypeError``, ``AttributeError``, ``KeyError`` or ``OSError`` (empty or
-  non-PDF input, damaged catalogs and page trees, PDFs shorter than 1024 bytes
+  header-only input, damaged catalogs and page trees, PDFs shorter than 1024 bytes
   opened from disk, an unterminated string, a ``startxref`` that points at a
   stream without ``/Type``) now raises a ``PDFException`` subclass; code that
   caught the built-in type keeps working where the new exception still derives
@@ -31,6 +31,16 @@ stubs are new in this release and are not upgrade concerns.
   not ``str``, ``bytes`` or ``None`` raises ``TypeError``
 - ``PDFViewer.annotations`` emits a ``DeprecationWarning``; it stays available
   throughout the 0.3.x series
+- ``to_Pillow()`` returns mode ``L``, not a palette (``P``) image, for
+  ``DeviceGray`` images and also converts 1, 2, 4 and 16-bit gray and low-bit
+  Indexed images; check code that tests ``image.mode == "P"`` or reads the
+  palette of a gray image
+- encrypted documents return different data than 0.2.0: AES-128 and AES-256
+  decrypted strings and streams have their PKCS#7 padding removed, strings
+  nested in dictionaries and arrays (for example ``/Info``) are decrypted
+  instead of coming back as ciphertext, and a wrong password raises
+  ``InvalidPasswordError`` (still a ``ValueError``) instead of a bare
+  ``ValueError``
 
 Fixes
 ~~~~~
