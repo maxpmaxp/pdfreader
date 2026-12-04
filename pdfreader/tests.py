@@ -1,12 +1,29 @@
-import unittest
 import doctest
+import os
+import unittest
 
 import pdfreader.buffer, pdfreader.cache, pdfreader.document, pdfreader.utils
 
+PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
+TOP_LEVEL_DIR = os.path.dirname(PACKAGE_DIR)
+
+
+def discover_tests(start_dir=PACKAGE_DIR, top_level_dir=TOP_LEVEL_DIR):
+    """Discover unit tests relative to the package, not the current directory.
+
+    Raises ``RuntimeError`` when nothing is found, so that a broken layout
+    can never be reported as a successful (empty) run.
+    """
+    tests = unittest.TestLoader().discover(
+        start_dir, pattern='test*.py', top_level_dir=top_level_dir)
+    if tests.countTestCases() == 0:
+        raise RuntimeError(
+            'no tests discovered under {!r}'.format(start_dir))
+    return tests
+
 
 def suite():
-    loader = unittest.TestLoader()
-    suite = loader.discover('.')
+    suite = discover_tests()
     suite.addTests(doctest.DocTestSuite(pdfreader.buffer))
     suite.addTests(doctest.DocTestSuite(pdfreader.cache))
     suite.addTests(doctest.DocTestSuite(pdfreader.document))
