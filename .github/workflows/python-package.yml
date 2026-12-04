@@ -57,3 +57,45 @@ jobs:
         name: pdfreader-${{ github.sha }}
         path: dist/*
         if-no-files-found: error
+
+  docs:
+    runs-on: ubuntu-latest
+    container: python:3.12
+    steps:
+    - uses: actions/checkout@v7
+    - name: Install documentation dependencies
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install -r doc/requirements.txt
+    - name: Build HTML documentation (warnings are errors)
+      run: python -m sphinx -W --keep-going -E -b html doc doc/_build/html
+    - name: Check JSON-LD structured data
+      run: |
+        python - <<'PY'
+        import glob, json, re
+        pages = glob.glob("doc/_build/html/**/*.html", recursive=True)
+        assert pages, "no HTML pages were built"
+        for path in pages:
+            blocks = re.findall(
+                r'<script type="application/ld\+json">(.*?)</script>',
+                open(path, encoding="utf-8").read(),
+                re.S,
+            )
+            assert len(blocks) == 1, path
+            assert json.loads(blocks[0])["@type"] == "SoftwareSourceCode", path
+        print("JSON-LD ok on {} pages".format(len(pages)))
+        PY
+
+  linkcheck:
+    # Informational only: external sites can be down or rate-limit CI runners.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    container: python:3.12
+    steps:
+    - uses: actions/checkout@v7
+    - name: Install documentation dependencies
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install -r doc/requirements.txt
+    - name: Check external links
+      run: python -m sphinx -E -b linkcheck doc doc/_build/linkcheck

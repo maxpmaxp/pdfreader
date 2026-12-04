@@ -15,13 +15,13 @@ sphinx:
   configuration: doc/conf.py
   # You can configure Sphinx to use a different builder, for instance use the dirhtml builder for simpler URLs
   # builder: "dirhtml"
-  # Fail on all warnings to avoid broken references
-  # fail_on_warning: true
+  # Fail on all warnings to avoid broken references. The strict build
+  # (sphinx -W --keep-going) is warning-free; CI runs the same check.
+  fail_on_warning: true
 
-# Optionally build your docs in additional formats such as PDF and ePub
-# formats:
-#   - pdf
-#   - epub
+# Additional formats are intentionally not enabled: the epub builder warns about
+# the bundled sample PDFs (unknown mimetype), which would fail the strict build,
+# and the PDF (LaTeX) build has not been verified.
 
 # Optional but recommended, declare the Python requirements required
 # to build your documentation
