@@ -15,6 +15,11 @@ Fixes
   advancing traversal state, so a retry no longer silently skips the entry
 - skip the ``use_mmap`` in-memory snapshot for files over 256 MiB and use
   ordinary reads instead
+- treat a stream's ``/Length`` as a hint: a missing, negative, oversized,
+  non-integer, dangling or cyclic ``/Length`` now falls back to scanning for
+  ``endstream`` instead of raising ``TypeError`` or ``BufferReadError``, a
+  missing ``/Length`` no longer drops the stream, and a reference with the wrong
+  generation or a huge length no longer hangs the parser
 
 Documentation
 ~~~~~~~~~~~~~
