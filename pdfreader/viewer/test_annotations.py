@@ -20,13 +20,13 @@ class CanvasAnnotationsTestCase(unittest.TestCase):
         return SimplePDFViewer(file_descriptor)
 
     def test_current_page_annotations_are_available_on_canvas(self):
-        viewer = self.open_viewer("annot-sample.pdf")
+        viewer = self.open_viewer("annotated-garden-notice.pdf")
 
         self.assertEqual(len(viewer.canvas.annotations), 3)
         self.assertIs(viewer.annotations, viewer.canvas.annotations)
 
     def test_page_without_annotations_uses_none(self):
-        viewer = self.open_viewer("tutorial-example.pdf")
+        viewer = self.open_viewer("library-annual-report.pdf")
 
         self.assertIsNone(viewer.canvas.annotations)
         self.assertIsNone(viewer.annotations)
@@ -34,7 +34,7 @@ class CanvasAnnotationsTestCase(unittest.TestCase):
         self.assertIsNone(viewer.canvas.annotations)
 
     def test_cached_canvases_retain_their_page_annotations(self):
-        viewer = self.open_viewer("tutorial-example.pdf")
+        viewer = self.open_viewer("library-annual-report.pdf")
         viewer.current_page["Annots"] = ["page one"]
         viewer.navigate(1)
         viewer.render()

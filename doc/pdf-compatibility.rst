@@ -45,7 +45,7 @@ features the producer may have used, not a guarantee:
 
 .. doctest::
 
-  >>> with open(os.path.join(samples_dir, 'annot-sample.pdf'), 'rb') as stream:
+  >>> with open(os.path.join(samples_dir, 'annotated-garden-notice.pdf'), 'rb') as stream:
   ...     PDFDocument(stream).header.version
   '1.3'
 
@@ -100,7 +100,7 @@ AES-256 ``AESV3``). Any other version or revision raises
 raises :class:`~pdfreader.exceptions.InvalidPasswordError`. Revision 6, which
 some newer writers use for AES-256, is not in the list of supported revisions.
 This list comes from reading the source; the only encrypted file exercised
-in these docs is the bundled ``encrypted-with-qwerty.pdf`` (:doc:`tutorial`). The command-line tool
+in these docs is the bundled ``encrypted-board-memo.pdf`` (:doc:`tutorial`). The command-line tool
 cannot pass a password (:ref:`cli-encrypted`); use the Python API.
 
 Report a PDF 2.0 problem

@@ -280,7 +280,7 @@ class StreamingViewerTests(unittest.TestCase):
             None if canvas.annotations is None else list(canvas.annotations),
         )
 
-    def open_viewer(self, filename="tutorial-example.pdf"):
+    def open_viewer(self, filename="library-annual-report.pdf"):
         file_descriptor = open(os.path.join(SAMPLES_DIR, filename), "rb")
         self.addCleanup(file_descriptor.close)
         return SimplePDFViewer(file_descriptor)
@@ -564,7 +564,7 @@ class StreamingViewerTests(unittest.TestCase):
         )
 
     def test_annotations_mode_does_not_decode_page_content(self):
-        viewer = self.open_viewer("annot-sample.pdf")
+        viewer = self.open_viewer("annotated-garden-notice.pdf")
 
         pages = viewer.stream_pages(ExtractionCategories.ANNOTATIONS)
         page = next(pages)
@@ -636,11 +636,11 @@ class StreamingViewerTests(unittest.TestCase):
             viewer.render()
 
     def test_full_rendering_stream_matches_default_rendering(self):
-        expected_viewer = self.open_viewer("example-image-xobject.pdf")
+        expected_viewer = self.open_viewer("little-heron-lighthouse-images.pdf")
         expected_viewer.render()
         expected = self.canvas_facts(expected_viewer.canvas)
 
-        viewer = self.open_viewer("example-image-xobject.pdf")
+        viewer = self.open_viewer("little-heron-lighthouse-images.pdf")
         page = next(viewer.stream_pages(ExtractionCategories.FULL_RENDERING))
 
         self.assertEqual(
@@ -649,7 +649,7 @@ class StreamingViewerTests(unittest.TestCase):
         )
 
     def test_categories_are_selected_and_default_records_are_json_safe(self):
-        viewer = self.open_viewer("example-image-xobject.pdf")
+        viewer = self.open_viewer("little-heron-lighthouse-images.pdf")
         page = next(viewer.stream_pages((
             ExtractionCategories.TEXT,
             ExtractionCategories.IMAGES,
@@ -669,7 +669,7 @@ class StreamingViewerTests(unittest.TestCase):
         json.dumps(page)
 
     def test_forms_and_metadata_are_plain_records(self):
-        viewer = self.open_viewer("example-form.pdf")
+        viewer = self.open_viewer("maple-hollow-registration-packet.pdf")
         page = next(viewer.stream_pages((
             ExtractionCategories.FORMS,
             ExtractionCategories.METADATA,

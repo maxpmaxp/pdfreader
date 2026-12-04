@@ -13,12 +13,12 @@ Extract PDF content: quickstart and tutorial
 
   from pdfreader import PDFDocument
   import os.path
-  file_name = os.path.join(samples_dir, 'tutorial-example.pdf')
-  protected_file_name = os.path.join(samples_dir, 'encrypted-with-qwerty.pdf')
-  annotations_file_name = os.path.join(samples_dir, 'annot-sample.pdf')
+  file_name = os.path.join(samples_dir, 'library-annual-report.pdf')
+  protected_file_name = os.path.join(samples_dir, 'encrypted-board-memo.pdf')
+  annotations_file_name = os.path.join(samples_dir, 'annotated-garden-notice.pdf')
 
 
-This guide uses a :download:`sample PDF <examples/pdfs/tutorial-example.pdf>`
+This guide uses a :download:`sample PDF <examples/pdfs/library-annual-report.pdf>`
 to show two workflows: inspect PDF structure with
 :class:`~pdfreader.document.PDFDocument`, or interpret page content with
 :class:`~pdfreader.viewer.SimplePDFViewer` and read the resulting
@@ -38,8 +38,8 @@ mode, render a page, and read decoded string fragments from the canvas:
   ...     viewer.navigate(1)
   ...     viewer.render()
   ...     text = "".join(viewer.canvas.strings)
-  >>> text.strip()[:33]
-  'Plaintiff’s Complaint Page 1 of 3'
+  >>> text.strip()[:28]
+  'Alderbrook Community Library'
 
 Here ``file_name`` is the path to the sample PDF; use your own path.
 ``viewer.navigate(1)`` selects the first page and ``viewer.render()``
@@ -108,7 +108,7 @@ Read the PDF version and document metadata:
   >>> doc.header.version
   '1.6'
   >>> doc.metadata
-  {'CreationDate': datetime.datetime(2019, 10, 29, ... 'Producer': 'SAMBox 1.1.19 (www.sejda.org)'}
+  {'Title': 'Alderbrook Community Library Annual Report 2025', ... 'Producer': 'pdfreader example generator', ...}
 
 
 Next, inspect the document catalog and page tree.
@@ -129,7 +129,7 @@ document-level objects.
   >>> doc.root.Metadata.Subtype
   'XML'
   >>> doc.root.Outlines.First['Title']
-  b'Start of Document'
+  b'Cover'
 
 
 For the complete list of catalog entries, see PDF 1.7
@@ -152,7 +152,7 @@ Materialize the generator when the complete page list is useful:
 
   >>> all_pages = [p for p in doc.pages()]
   >>> len(all_pages)
-  15
+  12
 
 Use :meth:`~pdfreader.document.PDFDocument.page` for one-based random access.
 The document progressively indexes the page tree, so later lookups reuse pages
@@ -180,8 +180,6 @@ Page objects expose their PDF dictionary entries as attributes:
 
 .. doctest::
 
-  >>> page_six.MediaBox
-  [0, 0, 612, 792]
   >>> page_six.Annots[0].Subj
   b'Text Box'
 
@@ -193,12 +191,21 @@ Its ``Kids`` contain the child page or page-tree objects:
   >>> page_six.Parent.Type
   'Pages'
   >>> page_six.Parent.Count
-  15
+  4
   >>> len(page_six.Parent.Kids)
-  15
+  4
 
-This sample has one page-tree node. Other PDFs may contain multiple nested
-nodes.
+This sample has a three-level page tree: the root node has two children, and
+one of those has a nested node that holds pages 6 to 9. Page attributes may be
+inherited from ancestors. The page size is stored once, on the root node, so
+the page itself has no ``MediaBox`` of its own:
+
+.. doctest::
+
+  >>> page_six.MediaBox is None
+  True
+  >>> page_six.Parent.Parent.Parent.MediaBox
+  [0, 0, 612, 792]
 
 For the complete Page and Pages dictionaries, see PDF 1.7
 `sections 7.7.3.2-7.7.3.3 <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=76>`_
@@ -223,7 +230,7 @@ Document metadata is also available from the viewer:
 .. doctest::
 
   >>> viewer.metadata
-  {'CreationDate': datetime.datetime(2019, 10, 29, ... 'Producer': 'SAMBox 1.1.19 (www.sejda.org)'}
+  {'Title': 'Alderbrook Community Library Annual Report 2025', ... 'Producer': 'pdfreader example generator', ...}
 
 
 Iterating over the viewer renders from its current page through the final page
@@ -273,7 +280,7 @@ They are represented by :class:`~pdfreader.types.objects.Image` and
 :class:`~pdfreader.types.content.InlineImage`, respectively.
 
 The eighth page of the :download:`sample PDF
-<examples/pdfs/tutorial-example.pdf>` contains a fax as an inline image. It is
+<examples/pdfs/library-annual-report.pdf>` contains a scanned pledge form as an inline image. It is
 available from :attr:`~pdfreader.viewer.SimpleCanvas.inline_images`:
 
 .. doctest::
@@ -282,9 +289,9 @@ available from :attr:`~pdfreader.viewer.SimpleCanvas.inline_images`:
   1
   >>> fax_image = viewer.canvas.inline_images[0]
   >>> fax_image.Filter
-  'CCITTFaxDecode'
+  ['A85', 'CCF']
   >>> fax_image.Width, fax_image.Height
-  (1800, 3113)
+  (408, 528)
 
 Convert the extracted object to a `Pillow image
 <https://pillow.readthedocs.io/en/stable/reference/Image.html>`_ and save it:
@@ -309,7 +316,7 @@ Text is available through :attr:`~pdfreader.viewer.SimpleCanvas.strings`,
 :attr:`~pdfreader.viewer.SimpleCanvas.grouped_strings`, and
 :attr:`~pdfreader.viewer.SimpleCanvas.text_content`.
 
-Let's go to the previous page (:download:`#7 <examples/pdfs/tutorial-example.pdf>`) and extract some data.
+Let's go to the previous page (:download:`#7 <examples/pdfs/library-annual-report.pdf>`) and extract some data.
 
 .. doctest::
 
@@ -337,26 +344,27 @@ Render the page before reading its text:
 .. doctest::
 
   >>> viewer.render()
-  >>> viewer.canvas.strings
-  ['P', 'E', 'R', 'S', 'O', 'N', 'A', 'L', ... '2', '0', '1', '7']
+  >>> viewer.canvas.strings[:14]
+  ['C', 'O', 'L', 'L', 'E', 'C', 'T', 'I', 'O', 'N', 'S', ' ', 'A', 'T']
 
-In this page's content stream, most characters are separate string fragments.
+The heading of this page is letter-spaced, so each of its characters is a
+separate string fragment.
 
-Now render the :download:`first page <examples/pdfs/tutorial-example.pdf>`:
+Now render the :download:`first page <examples/pdfs/library-annual-report.pdf>`:
 
 .. doctest::
 
   >>> viewer.navigate(1)
   >>> viewer.render()
   >>> viewer.canvas.strings
-  [' ', 'P', 'l', 'a', 'i', 'nt', 'i', 'f', 'f', ... '10/28/2019 1:49 PM', '19CV47031']
+  ['A', 'lderbrook Community Library', 'Annual Report 2025', ... 'Questions about this report: reports@example.org, 555-0100.']
 
 The decoded content stream is also available:
 
 .. doctest::
 
   >>> viewer.canvas.text_content
-  "\n BT\n0 0 0 rg\n/GS0 gs... ET"
+  '\n BT\n/F4 30 Tf\n72 640 Td... Q'
 
 
 Write that content to a text file for inspection:
@@ -365,7 +373,7 @@ Write that content to a text file for inspection:
 
   >>> with open("tutorial-sample-content-stream-p1.txt", "w") as f:
   ...     f.write(viewer.canvas.text_content)
-  19339
+  918
 
 
 pdfreader decodes the streams, character encodings, CMaps, and fonts needed for
@@ -377,7 +385,7 @@ add a document-local custom font mapping without changing global behavior.
 Extract hyperlinks and annotations
 ----------------------------------
 
-Open the :download:`annotation sample <examples/pdfs/annot-sample.pdf>`:
+Open the :download:`annotation sample <examples/pdfs/annotated-garden-notice.pdf>`:
 
 .. doctest::
 
@@ -424,7 +432,7 @@ Hyperlink annotations have a ``Subtype`` of ``Link``. Extract their URIs:
   >>> links = [annot.A.URI for annot in viewer.canvas.annotations
   ...          if annot.Subtype == 'Link']
   >>> links
-  [b'http://www.apple.com', b'http://example.com', b'mailto:example@example.com']
+  [b'http://www.example.org/marrowfield', b'http://example.com', b'mailto:plots@example.org']
 
 
 Open an encrypted PDF
@@ -433,8 +441,10 @@ Open an encrypted PDF
 Pass the password when creating :class:`~pdfreader.document.PDFDocument` or
 :class:`~pdfreader.viewer.SimplePDFViewer`.
 
-This :download:`encrypted sample <examples/pdfs/encrypted-with-qwerty.pdf>`
-uses the password ``qwerty``:
+This :download:`encrypted sample <examples/pdfs/encrypted-board-memo.pdf>`
+is a short, fictional board memo protected with AES-128. It uses the password
+``qwerty``. The viewer returns the text in many small fragments, which the
+example joins without separators:
 
 .. doctest::
 
@@ -442,8 +452,10 @@ uses the password ``qwerty``:
    >>> viewer = SimplePDFViewer(fd, password="qwerty")
    >>> viewer.render()
    >>> text = "".join(viewer.canvas.strings)
-   >>> text
-   'Sed ut perspiciatis unde omnis iste ... vel illum qui dolorem eum fugiat quo voluptas nulla pariatur?'
+   >>> text[:41]
+   'Harbourlight Community Garden Cooperative'
+   >>> text[-10:]
+   'by Friday.'
 
 The same password works with :class:`~pdfreader.document.PDFDocument`:
 
@@ -453,7 +465,7 @@ The same password works with :class:`~pdfreader.document.PDFDocument`:
    >>> doc = PDFDocument(fd, password="qwerty")
    >>> page_one = next(doc.pages())
    >>> page_one.Contents
-   <Stream:len=1488,data=b'...'>
+   <Stream:len=576,data=b'...'>
 
 
 An incorrect password raises

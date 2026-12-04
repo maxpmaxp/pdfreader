@@ -156,15 +156,16 @@ class XRefStreamPredictorTest(unittest.TestCase):
             / 'doc'
             / 'examples'
             / 'pdfs'
-            / 'tutorial-example.pdf'
+            / 'library-annual-report.pdf'
         )
 
+        self.assertIn(b'/Predictor 12', fixture.read_bytes())
         with fixture.open('rb') as source:
             xref = PDFParser(source).pdf_trailer().xrefs[0]
 
-        self.assertIn(24, xref.free)
-        self.assertIn(26, xref.compressed)
-        self.assertIn(27, xref.in_use)
+        self.assertIn(54, xref.free)
+        self.assertIn(5, xref.compressed)
+        self.assertIn(4, xref.in_use)
         self.assertFalse(xref.unknown)
 
 

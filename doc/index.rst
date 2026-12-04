@@ -28,11 +28,11 @@ Quick start: extract text in Python
 .. testsetup::
 
   import os.path
-  sample = os.path.join(samples_dir, 'tutorial-example.pdf')
+  sample = os.path.join(samples_dir, 'library-annual-report.pdf')
 
 Install with ``python -m pip install pdfreader``, then render a page and read
 its decoded text fragments (the example uses the bundled
-:download:`sample PDF <examples/pdfs/tutorial-example.pdf>`):
+:download:`sample PDF <examples/pdfs/library-annual-report.pdf>`):
 
 .. doctest::
 
@@ -42,10 +42,11 @@ its decoded text fragments (the example uses the bundled
   ...     viewer.navigate(1)
   ...     viewer.render()
   ...     text = "".join(viewer.canvas.strings)
-  >>> text.strip()[:33]
-  'Plaintiff’s Complaint Page 1 of 3'
-  >>> len(list(viewer.doc.pages()))
-  15
+  ...     page_count = len(list(viewer.doc.pages()))
+  >>> text.strip()[:28]
+  'Alderbrook Community Library'
+  >>> page_count
+  12
 
 ``viewer.canvas.strings`` holds the text fragments of the rendered page in PDF
 content-stream order. The :doc:`tutorial` explains each step, and

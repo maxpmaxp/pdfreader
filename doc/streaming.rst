@@ -36,7 +36,7 @@ manager:
    import json
    import os.path
    from pdfreader import SimplePDFViewer
-   file_name = os.path.join(samples_dir, "annot-sample.pdf")
+   file_name = os.path.join(samples_dir, "annotated-garden-notice.pdf")
 
 .. doctest::
 
@@ -48,7 +48,7 @@ manager:
    ...                   len(page["annotations"]))
    ...             print(sorted(page))
    ...             print(isinstance(json.dumps(page), str))
-   1 ['W', 'h', 'a'] 3
+   1 ['Re', 'a', 'dy'] 3
    ['annotations', 'categories', 'page_number', 'text']
    True
 
@@ -114,7 +114,7 @@ Verify the single-iterator rule and early stop:
 
 .. doctest::
 
-   >>> with open(os.path.join(samples_dir, "tutorial-example.pdf"), "rb") as stream:
+   >>> with open(os.path.join(samples_dir, "library-annual-report.pdf"), "rb") as stream:
    ...     viewer = SimplePDFViewer(stream)
    ...     first = viewer.stream_pages(categories="text")
    ...     try:
@@ -127,10 +127,10 @@ Verify the single-iterator rule and early stop:
    only one active streaming iterator is supported per viewer
    1
    True []
-   >>> with open(os.path.join(samples_dir, "tutorial-example.pdf"), "rb") as stream:
+   >>> with open(os.path.join(samples_dir, "library-annual-report.pdf"), "rb") as stream:
    ...     viewer = SimplePDFViewer(stream)
-   ...     print([page["page_number"] for page in viewer.stream_pages(start_page=14)])
-   [14, 15]
+   ...     print([page["page_number"] for page in viewer.stream_pages(start_page=11)])
+   [11, 12]
 
 Closing and errors
 ------------------

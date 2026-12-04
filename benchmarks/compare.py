@@ -17,10 +17,10 @@ ENVIRONMENT_KEYS = (
     "python_version",
 )
 LEGACY_CASE_FIXTURES = {
-    "parse_form": "example-form.pdf",
-    "parse_tutorial": "tutorial-example.pdf",
-    "render_form": "example-form.pdf",
-    "render_tutorial": "tutorial-example.pdf",
+    "parse_form": "maple-hollow-registration-packet.pdf",
+    "parse_tutorial": "library-annual-report.pdf",
+    "render_form": "maple-hollow-registration-packet.pdf",
+    "render_tutorial": "library-annual-report.pdf",
 }
 
 

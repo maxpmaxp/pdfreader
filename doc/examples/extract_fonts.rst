@@ -10,7 +10,7 @@
 
   from pdfreader import PDFDocument
   import os.path
-  file_name = os.path.join(samples_dir, 'example-font.pdf')
+  file_name = os.path.join(samples_dir, 'lantern-lane-menu-fonts.pdf')
 
 How to extract an embedded font from a PDF in Python
 ====================================================
@@ -25,7 +25,7 @@ A PDF can embed a font program under one of three keys of the
 ``FontFile3`` (CFF and OpenType). The example uses ``FontFile``; check the
 other two for other font types.
 
-Open the :download:`sample document <pdfs/example-font.pdf>`:
+Open the :download:`sample document <pdfs/lantern-lane-menu-fonts.pdf>`:
 
 .. doctest::
 
@@ -50,9 +50,9 @@ Resolve ``T1_0`` and inspect its PDF font properties:
 
   >>> font = page.Resources.Font['T1_0']
   >>> font.Subtype, font.BaseFont, font.Encoding
-  ('Type1', 'SCMYNU+TimesNewRomanPSMT', 'WinAnsiEncoding')
+  ('Type1', 'AAAAAA+LanternBlock', 'WinAnsiEncoding')
 
-This is a PostScript Type 1 font based on Times New Roman. Its
+This is the PostScript Type 1 block-capital face used for the menu title. Its
 ``WinAnsiEncoding`` is closely related to Python's ``cp1252`` codec.
 
 The font's ``FontDescriptor`` references the embedded font stream:
@@ -78,7 +78,7 @@ write the bytes to a file:
   >>> data = font_file.filtered
   >>> with open("sample-font.type1", "wb") as f:
   ...     f.write(data)
-  16831
+  2055
 
 The example writes 16,831 bytes to ``sample-font.type1``.
 
@@ -102,7 +102,7 @@ Limits
 ------
 
 The saved bytes are the raw font program as stored in the PDF. Subset fonts
-(names like ``SCMYNU+TimesNewRomanPSMT``) contain only the glyphs used in the
+(names like ``AAAAAA+LanternBlock``) contain only the glyphs used in the
 document, and the file is not wrapped as an installable ``.ttf`` or ``.otf``.
 Use a font tool to inspect or convert it. For the character-to-Unicode map of a
 font, see :doc:`extract_cmap`; for text with unreadable characters, see

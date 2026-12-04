@@ -550,8 +550,8 @@ class ComparisonTests(unittest.TestCase):
 
     def test_legacy_case_requires_its_expected_fixture(self):
         fixtures = {
-            "example-form.pdf": "form",
-            "tutorial-example.pdf": "tutorial",
+            "maple-hollow-registration-packet.pdf": "form",
+            "library-annual-report.pdf": "tutorial",
         }
         base = self._result(
             {"parse_tutorial": {"facts": {}, "semantic_sha256": "same"}},
@@ -888,17 +888,17 @@ class ExternalBenchmarkTests(unittest.TestCase):
                 ALL_CASES_BY_NAME["parse_tutorial"],
                 ALL_CASES_BY_NAME["external_initialize"],
             ],
-            external_path="/tmp/tutorial-example.pdf",
+            external_path="/tmp/library-annual-report.pdf",
             external_sha256="external-digest",
             external_size=123,
             external_pages=[1, 5],
             external_random_count=8,
         )
-        self.assertEqual("tutorial-example.pdf", environment["external_basename"])
+        self.assertEqual("library-annual-report.pdf", environment["external_basename"])
         self.assertEqual([1, 5], environment["external_pages"])
         self.assertEqual(8, environment["external_random_count"])
         self.assertEqual(
-            {"external", "tutorial-example.pdf"},
+            {"external", "library-annual-report.pdf"},
             set(environment["fixture_sha256"]),
         )
         self.assertEqual(

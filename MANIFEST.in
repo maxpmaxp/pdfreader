@@ -17,4 +17,4 @@ prune venv
 prune .venv
 prune doc/_build
 prune dist
-exclude example-crash-markdown.txt extract-logo.png fax-from-p8.png mask.png sample-cmap.txt sample-font.type1
+exclude example-text-content.txt extract-logo.png fax-from-p8.png mask.png sample-cmap.txt sample-font.type1

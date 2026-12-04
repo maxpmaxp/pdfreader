@@ -10,8 +10,8 @@
   import os.path
   from pdfreader import PDFDocument, SimplePDFViewer
   from pdfreader.viewer.resources import Resources
-  crash_report = os.path.join(samples_dir, 'example-text-crash-report.pdf')
-  tutorial = os.path.join(samples_dir, 'tutorial-example.pdf')
+  service_desk = os.path.join(samples_dir, 'example-text-service-desk.pdf')
+  tutorial = os.path.join(samples_dir, 'library-annual-report.pdf')
 
 How to extract images from a PDF in Python with pdfreader
 =========================================================
@@ -31,20 +31,20 @@ difference, and :doc:`examples/extract_image` for more worked examples.
 The shortest answer: save every top-level image on page 1
 ---------------------------------------------------------
 
-The first page of the sample :download:`traffic crash report
-<examples/pdfs/example-text-crash-report.pdf>` has two image XObjects.
+The first page of the sample :download:`service desk summary
+<examples/pdfs/example-text-service-desk.pdf>` has two image XObjects.
 
 .. doctest::
 
-  >>> with open(crash_report, "rb") as fd:
+  >>> with open(service_desk, "rb") as fd:
   ...     viewer = SimplePDFViewer(fd)
   ...     viewer.render()
   ...     for name, image in viewer.canvas.images.items():
   ...         pil_image = image.to_Pillow()
   ...         print(name, image.Filter, pil_image.mode, pil_image.size)
   ...         pil_image.save("page1-{}.png".format(name))
-  Im5 FlateDecode RGB (225, 51)
-  Im8 DCTDecode RGB (1050, 714)
+  Im1 FlateDecode RGB (200, 48)
+  Im2 DCTDecode RGB (320, 180)
 
 ``viewer.canvas.images`` maps the resource name used on the page to an
 :class:`~pdfreader.types.objects.Image`. ``viewer.canvas.inline_images`` is a
@@ -148,12 +148,12 @@ JPEG data with Pillow. The helper below does that and falls back to
   ...     pil_image = PillowImage.open(BytesIO(data))
   ...     pil_image.load()
   ...     return pil_image
-  >>> with open(crash_report, "rb") as fd:
+  >>> with open(service_desk, "rb") as fd:
   ...     viewer = SimplePDFViewer(fd)
   ...     viewer.render()
-  ...     photo = to_pillow(viewer.canvas.images["Im8"])
+  ...     photo = to_pillow(viewer.canvas.images["Im2"])
   >>> photo.format, photo.mode, photo.size
-  ('JPEG', 'RGB', (1050, 714))
+  ('JPEG', 'RGB', (320, 180))
 
 The sample file has a plain single-filter JPEG, so this run does not exercise
 the filter-chain branch. No repository sample covers that branch.
@@ -176,13 +176,13 @@ resources inherited from the page tree:
   ...             yield name, xobject
   ...         elif getattr(xobject, "Subtype", None) == "Form" and xobject.Resources:
   ...             yield from image_xobjects(Resources(**xobject.Resources))
-  >>> with open(crash_report, "rb") as fd:
+  >>> with open(service_desk, "rb") as fd:
   ...     document = PDFDocument(fd)
   ...     page = document.page(1)
   ...     for name, image in image_xobjects(Resources.from_page(page)):
   ...         print(name, image.Width, image.Height)
-  Im5 225 51
-  Im8 1050 714
+  Im1 200 48
+  Im2 320 180
 
 The walk does not apply the form matrix, so it tells you which images exist,
 not where they are drawn. The sample has no forms, so the form branch is not
@@ -194,7 +194,7 @@ Extract image masks and inline images
 An image with ``ImageMask`` true is a stencil: it controls where a colour is
 painted and may not look like a picture on its own. Inline images, including
 masks, are in ``canvas.inline_images``. On page 5 of the :download:`tutorial
-sample <examples/pdfs/tutorial-example.pdf>`:
+sample <examples/pdfs/library-annual-report.pdf>`:
 
 .. doctest::
 
@@ -203,8 +203,8 @@ sample <examples/pdfs/tutorial-example.pdf>`:
   ...     viewer.navigate(5)
   ...     viewer.render()
   ...     masks = [img for img in viewer.canvas.inline_images if img.ImageMask]
-  >>> [(m.Width, m.Height, m.to_Pillow().mode) for m in masks[:2]]
-  [(128, 128, '1'), (488, 145, '1')]
+  >>> [(m.Width, m.Height, m.to_Pillow().mode) for m in masks[-2:]]
+  [(16, 16, '1'), (64, 48, '1')]
 
 Common errors
 -------------

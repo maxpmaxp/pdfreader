@@ -11,7 +11,7 @@
 
   import os.path
   from pdfreader import PDFDocument
-  file_name = os.path.join(samples_dir, 'tutorial-example.pdf')
+  file_name = os.path.join(samples_dir, 'library-annual-report.pdf')
 
 
 How to read raw PDF objects in Python
@@ -27,7 +27,7 @@ identified by number and generation. The shortest answer:
   ...     doc = PDFDocument(fd)
   ...     page = doc.page(1)
   ...     print(doc.root.Type, page.Type, len(list(doc.pages())))
-  Catalog Page 15
+  Catalog Page 12
 
 Dictionary keys are attributes, objects load on first access, and
 ``doc.pages()`` iterates every page. Read this page's sections for streams and
@@ -74,15 +74,18 @@ Attribute names are case-sensitive. Missing attributes return ``None``:
   >>> catalog.Metadata.UnkNown_AttriBute is None
   True
 
-Access array objects by index:
+Access array objects by index. This sample has a nested page tree: the root's
+first kid is another ``Pages`` node, and its first kid is the first page:
 
 .. doctest::
 
-  >>> first_page = pages_tree_root.Kids[0]
+  >>> pages_tree_root.Kids[0].Type
+  'Pages'
+  >>> first_page = pages_tree_root.Kids[0].Kids[0]
   >>> first_page.Type
   'Page'
   >>> first_page.Contents.Length
-  3890
+  471
 
 For a stream object, ``stream`` contains the encoded bytes:
 
@@ -100,8 +103,8 @@ The ``filtered`` property contains the decoded bytes:
 
   >>> decoded_content = first_page.Contents.filtered
   >>> len(decoded_content)
-  18428
-  >>> decoded_content.startswith(b'BT\n0 0 0 rg\n/GS0 gs')
+  893
+  >>> decoded_content.startswith(b'BT /F4 30 Tf')
   True
 
 Object resolution is lazy: pdfreader reads an object when it is first accessed.
@@ -114,7 +117,7 @@ values to locate an object:
 
 .. doctest::
 
-  >>> num, gen = 2, 0
+  >>> num, gen = 52, 0
   >>> raw_obj = doc.locate_object(num, gen)
   >>> obj = doc.build(raw_obj)
   >>> obj.Type

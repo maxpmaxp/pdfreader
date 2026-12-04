@@ -26,10 +26,10 @@ from pdfreader.types.native import IndirectReference  # noqa: E402
 
 
 CASES = {
-    "form": ("example-form.pdf", False),
+    "form": ("maple-hollow-registration-packet.pdf", False),
     "xref-heavy": ("generated-xref-heavy.pdf", False),
     "deep-pages": ("generated-deep-page-tree.pdf", True),
-    "tutorial": ("tutorial-example.pdf", True),
+    "tutorial": ("library-annual-report.pdf", True),
 }
 
 

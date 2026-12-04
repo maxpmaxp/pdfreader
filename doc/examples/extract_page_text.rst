@@ -11,7 +11,7 @@
 
   from pdfreader import SimplePDFViewer
   import os.path
-  file_name = os.path.join(samples_dir, 'example-text-crash-report.pdf')
+  file_name = os.path.join(samples_dir, 'example-text-service-desk.pdf')
 
 .. _examples-parse-texts:
 
@@ -28,7 +28,7 @@ The shortest answer is to render the page and join the decoded strings:
   ...     viewer.render()
   ...     text = "".join(viewer.canvas.strings)
   >>> text[:25]
-  'LOCAL INFORMATIONP1901030'
+  'Weekly Service Desk Summa'
 
 ``strings`` keeps content-stream order and PDF producers often split words
 into several fragments, so join with ``""`` and expect to add your own
@@ -38,15 +38,15 @@ separators. The output is not in visual reading order; see
 The tutorial introduces :ref:`tutorial-texts`. This guide compares the canvas
 text representations and uses ``text_content`` for field extraction.
 
-The example reads the first page of a :download:`traffic crash report
-<pdfs/example-text-crash-report.pdf>` and extracts:
+The example reads the first page of a fictional :download:`weekly service desk
+summary <pdfs/example-text-service-desk.pdf>` and extracts:
 
-* local report number;
-* reporting agency name; and
-* crash severity.
+* the report number;
+* the reporting team; and
+* the overall status code.
 
-.. image:: img/example-text-crash-report.png
-   :alt: First page of the sample Ohio traffic crash report PDF
+.. image:: img/example-text-service-desk.png
+   :alt: First page of the sample weekly service desk summary PDF: a title, report fields, a bar chart of tickets per day, short highlights and a branch checklist
    :width: 60%
 
 Open the document and render its first page:
@@ -71,14 +71,27 @@ the relevant operators and encodings so the canvas can expose decoded strings.
 
   >>> markdown = viewer.canvas.text_content
   >>> markdown
-  "... BT\n/F3 6.0 Tf\n0 0 0 rg\n314.172 TL\n168.624 759.384 Td\n(LOCAL INFORMATION) Tj\n ..."
+  "... BT\n/F1 6 Tf\n0.35 0.35 0.35 rg\n314.172 TL\n40 617 Td\n(REPORT NUMBER *) Tj\n ..."
 
 This content includes font and positioning operators plus a decoded string.
 
 .. doctest::
 
   >>> viewer.canvas.strings
-  ['LOCAL INFORMATION', 'P19010300000457', ...]
+  ['W', 'eekly ', 'Ser', 'vice ', 'Desk ', 'Summary', 'W', 'EEK ', ...]
+
+The title is drawn by one ``TJ`` operator with kerning numbers, so
+``strings`` holds its pieces and ``grouped_strings`` joins them back:
+
+.. doctest::
+
+  >>> viewer.canvas.grouped_strings[:2]
+  ['Weekly Service Desk Summary', 'W']
+
+The small-caps subtitle ("Week Seven Report") is drawn as separate runs
+(``'W'``, ``'EEK '``, ``'S'``, ...). Join fragments with ``""`` and add your
+own separators where a producer positions each run itself and emits no space
+character between them.
 
 The text-related :class:`~pdfreader.viewer.SimpleCanvas` attributes are:
 
@@ -114,27 +127,27 @@ Save it as a text file for inspection:
 
 .. doctest::
 
-  >>> with open("example-crash-markdown.txt", "w") as f:
+  >>> with open("example-text-content.txt", "w") as f:
   ...     f.write(markdown)
-  52643
+  5232
 
-The example writes ``example-crash-markdown.txt`` in the current directory.
+The example writes ``example-text-content.txt`` in the current directory.
 The content can then be processed with string operations, regular expressions,
 or an application-specific parser:
 
 .. doctest::
 
-  >>> reporting_agency = markdown.split('(REPORTING AGENCY NAME *)', 1)[1].split('(', 1)[1].split(')',1)[0]
-  >>> reporting_agency
-  'Ohio State Highway Patrol'
+  >>> reporting_team = markdown.split('(REPORTING TEAM *)', 1)[1].split('(', 1)[1].split(')',1)[0]
+  >>> reporting_team
+  'Branch Systems Team'
 
-  >>> local_report_number = markdown.split('(LOCAL REPORT NUMBER *)', 1)[1].split('(', 1)[1].split(')',1)[0]
-  >>> local_report_number
-  '02-0005-02'
+  >>> report_number = markdown.split('(REPORT NUMBER *)', 1)[1].split('(', 1)[1].split(')',1)[0]
+  >>> report_number
+  'WK-2031-07'
 
-  >>> crash_severity = markdown.split('( ERROR)', 1)[1].split('(', 1)[1].split(')',1)[0]
-  >>> crash_severity
-  '1'
+  >>> overall_status = markdown.split('(OVERALL STATUS CODE)', 1)[1].split('(', 1)[1].split(')',1)[0]
+  >>> overall_status
+  '2'
 
 Common errors
 -------------
@@ -142,7 +155,7 @@ Common errors
 ``InvalidPasswordError``
   The PDF is encrypted and no password, or a wrong one, was supplied. Open the
   file with ``SimplePDFViewer(fd, password="...")``. The bundled
-  ``encrypted-with-qwerty.pdf`` raises this error without a password and
+  ``encrypted-board-memo.pdf`` raises this error without a password and
   renders with ``password="qwerty"``.
 
 ``PageDoesNotExist``
@@ -161,7 +174,7 @@ You can reproduce the first two errors with the bundled samples:
 .. doctest::
 
   >>> from pdfreader.exceptions import InvalidPasswordError
-  >>> encrypted = os.path.join(samples_dir, "encrypted-with-qwerty.pdf")
+  >>> encrypted = os.path.join(samples_dir, "encrypted-board-memo.pdf")
   >>> try:
   ...     SimplePDFViewer(open(encrypted, "rb")).render()
   ... except InvalidPasswordError as error:
@@ -169,8 +182,8 @@ You can reproduce the first two errors with the bundled samples:
   The PDF password is incorrect or access is not permitted.
   >>> protected = SimplePDFViewer(open(encrypted, "rb"), password="qwerty")
   >>> protected.render()
-  >>> "".join(protected.canvas.strings)[:6]
-  'Sed ut'
+  >>> "".join(protected.canvas.strings)[:12]
+  'Harbourlight'
   >>> from pdfreader import PageDoesNotExist
   >>> try:
   ...     protected.navigate(99)

@@ -41,10 +41,10 @@ if PROJECT_ROOT not in sys.path:
 
 Case = namedtuple("Case", "name fixture operation")
 CASES = (
-    Case("parse_tutorial", "tutorial-example.pdf", "parse"),
-    Case("render_tutorial", "tutorial-example.pdf", "render"),
-    Case("parse_form", "example-form.pdf", "parse"),
-    Case("render_form", "example-form.pdf", "render"),
+    Case("parse_tutorial", "library-annual-report.pdf", "parse"),
+    Case("render_tutorial", "library-annual-report.pdf", "render"),
+    Case("parse_form", "maple-hollow-registration-packet.pdf", "parse"),
+    Case("render_form", "maple-hollow-registration-packet.pdf", "render"),
     Case("initialize_xref_heavy", "generated-xref-heavy.pdf", "initialize"),
     Case("render_large_stream", "generated-large-stream.pdf", "render_selected"),
     Case("enumerate_deep_page_tree", "generated-deep-page-tree.pdf", "enumerate"),
@@ -301,8 +301,8 @@ def _facts(case, result, summary):
         totals["page_count"] = summary["page_count"]
         totals["rendered_page_count"] = len(result)
     if case.name == "render_form":
-        totals["first_page_fm9_text"] = "".join(
-            result[0].forms["Fm9"].strings
+        totals["first_page_fm13_text"] = "".join(
+            result[0].forms["Fm13"].strings
         )
     return totals
 

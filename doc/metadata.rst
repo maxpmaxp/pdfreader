@@ -19,21 +19,21 @@ Read the Info dictionary
 ------------------------
 
 Keep the binary file open while the document is in use. This example reads
-the bundled ``annot-sample.pdf``:
+the bundled ``annotated-garden-notice.pdf``:
 
 .. doctest::
 
   >>> from pdfreader import PDFDocument
-  >>> with open(os.path.join(samples_dir, 'annot-sample.pdf'), 'rb') as stream:
+  >>> with open(os.path.join(samples_dir, 'annotated-garden-notice.pdf'), 'rb') as stream:
   ...     document = PDFDocument(stream)
   ...     info = document.metadata or {}
   ...     for key, value in sorted(info.items()):
   ...         print("{}: {}".format(key, value))
-  CreationDate: 2020-09-11 16:04:54+00:00
-  Creator: Pages
-  ModDate: 2020-09-11 16:04:54+00:00
-  Producer: macOS Version 10.15.5 (Build 19F101) Quartz PDFContext
-  Title: annot-sample
+  CreationDate: 2023-03-14 09:15:00+00:00
+  Creator: Gardenpress
+  ModDate: 2023-03-14 09:15:00+00:00
+  Producer: Fictional OS Version 12.1 (Build 12A100) PDFContext
+  Title: Marrowfield spring planting notice
 
 The keys depend on the source PDF. Common entries include ``Title``,
 ``Author``, ``Subject``, ``Creator``, ``Producer``, ``CreationDate``, and
@@ -45,16 +45,16 @@ Dates: datetime or original string
 
 A date that matches the full PDF date format becomes a
 :class:`datetime.datetime`. Anything else is left as the original string, so
-one file can mix both. ``example-font.pdf`` has a ``CreationDate`` without a
+one file can mix both. ``lantern-lane-menu-fonts.pdf`` has a ``CreationDate`` without a
 time zone offset and a complete ``ModDate``:
 
 .. doctest::
 
-  >>> with open(os.path.join(samples_dir, 'example-font.pdf'), 'rb') as stream:
+  >>> with open(os.path.join(samples_dir, 'lantern-lane-menu-fonts.pdf'), 'rb') as stream:
   ...     info = PDFDocument(stream).metadata
   ...     print(repr(info['CreationDate']))
   ...     print(type(info['ModDate']).__name__)
-  'D:20191106183329Z'
+  'D:20240312091500Z'
   datetime
 
 Test with ``isinstance(value, datetime.datetime)`` before using a date.
@@ -65,10 +65,10 @@ The viewer exposes the same document-level metadata through
 .. doctest::
 
   >>> from pdfreader import SimplePDFViewer
-  >>> with open(os.path.join(samples_dir, 'annot-sample.pdf'), 'rb') as stream:
+  >>> with open(os.path.join(samples_dir, 'annotated-garden-notice.pdf'), 'rb') as stream:
   ...     viewer = SimplePDFViewer(stream)
   ...     viewer.metadata['Title']
-  'annot-sample'
+  'Marrowfield spring planting notice'
 
 Read metadata from the command line
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -80,20 +80,20 @@ objects with a length and SHA-256 digest instead of their content:
 
 .. code-block:: console
 
-  $ pdfreader --json annot-sample.pdf | jq -c '.document.metadata'
-  {"CreationDate":"2020-09-11T16:04:54+00:00","Creator":"Pages","ModDate":"2020-09-11T16:04:54+00:00","Producer":"macOS Version 10.15.5 (Build 19F101) Quartz PDFContext","Title":"annot-sample"}
+  $ pdfreader --json annotated-garden-notice.pdf | jq -c '.document.metadata'
+  {"CreationDate":"2023-03-14T09:15:00+00:00","Creator":"Gardenpress","ModDate":"2023-03-14T09:15:00+00:00","Producer":"Fictional OS Version 12.1 (Build 12A100) PDFContext","Title":"Marrowfield spring planting notice"}
 
 Access a raw catalog metadata stream
 -------------------------------------
 
 The ``metadata`` property is not an XMP parser. If the catalog contains a
 metadata stream, inspect its PDF object separately. ``root.Metadata`` is
-``None`` when the catalog has none (as in ``annot-sample.pdf``); ``example-font.pdf``
+``None`` when the catalog has none (as in ``annotated-garden-notice.pdf``); ``lantern-lane-menu-fonts.pdf``
 has one:
 
 .. doctest::
 
-  >>> with open(os.path.join(samples_dir, 'example-font.pdf'), 'rb') as stream:
+  >>> with open(os.path.join(samples_dir, 'lantern-lane-menu-fonts.pdf'), 'rb') as stream:
   ...     document = PDFDocument(stream)
   ...     metadata_stream = document.root.Metadata
   ...     if metadata_stream is not None:

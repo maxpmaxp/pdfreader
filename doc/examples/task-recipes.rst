@@ -10,9 +10,9 @@
 
   import os.path
   from pdfreader import PDFDocument, SimplePDFViewer
-  text_file_name = os.path.join(samples_dir, 'example-text-crash-report.pdf')
-  annotation_file_name = os.path.join(samples_dir, 'annot-sample.pdf')
-  encrypted_file_name = os.path.join(samples_dir, 'encrypted-with-qwerty.pdf')
+  text_file_name = os.path.join(samples_dir, 'example-text-service-desk.pdf')
+  annotation_file_name = os.path.join(samples_dir, 'annotated-garden-notice.pdf')
+  encrypted_file_name = os.path.join(samples_dir, 'encrypted-board-memo.pdf')
 
 
 Task-oriented PDF extraction recipes
@@ -31,9 +31,9 @@ page's content stream. It does not rasterize a complete page, infer visual
 layout, run OCR, or edit the source PDF.
 
 The doctests use repository-owned samples that can also be downloaded from the
-individual example pages: :download:`text sample <pdfs/example-text-crash-report.pdf>`,
-:download:`annotation sample <pdfs/annot-sample.pdf>`, and
-:download:`encrypted sample <pdfs/encrypted-with-qwerty.pdf>`.
+individual example pages: :download:`text sample <pdfs/example-text-service-desk.pdf>`,
+:download:`annotation sample <pdfs/annotated-garden-notice.pdf>`, and
+:download:`encrypted sample <pdfs/encrypted-board-memo.pdf>`.
 
 
 Extract invoice or key-value text
@@ -50,9 +50,9 @@ these values is a line-oriented or coordinate-oriented document model.
   >>> with open(text_file_name, "rb") as stream:
   ...     viewer = SimplePDFViewer(stream)
   ...     viewer.render()
-  >>> "LOCAL INFORMATION" in viewer.canvas.grouped_strings
+  >>> "Weekly Service Desk Summary" in viewer.canvas.grouped_strings
   True
-  >>> "P19010300000457" in viewer.canvas.strings
+  >>> "WK-2031-07" in viewer.canvas.strings
   True
 
 A label-aware application parser can inspect grouped fragments and define its
@@ -170,7 +170,7 @@ is deprecated in the 0.2.x series.
   ...         if action is not None and action.URI is not None:
   ...             links.append(action.URI)
   ...     links
-  [b'http://www.apple.com', b'http://example.com', b'mailto:example@example.com']
+  [b'http://www.example.org/marrowfield', b'http://example.com', b'mailto:plots@example.org']
 
 Annotation dictionaries and values remain PDF objects; URIs can be byte
 strings, and not every annotation has an ``A.URI`` entry. pdfreader does not
