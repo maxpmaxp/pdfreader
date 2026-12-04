@@ -1,16 +1,33 @@
 .. meta::
-   :description: Choose PDFDocument for raw PDF structure or SimplePDFViewer and SimpleCanvas for decoded page content.
+   :description: PDFDocument or SimplePDFViewer? How to choose between raw PDF objects and decoded page content in pdfreader, with a task-to-API decision table.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
    :og:title: PDFDocument or SimplePDFViewer: choose the right API
    :og:description: Understand how pdfreader document navigation, page rendering, canvases, and extracted data fit together.
    :og:site_name: pdfreader documentation
    :og:type: article
 
-Choose between PDFDocument and SimplePDFViewer
-==============================================
+Should I use PDFDocument or SimplePDFViewer?
+============================================
 
 pdfreader separates file structure from page-content interpretation. Both
-interfaces are read-only, but they answer different questions.
+interfaces are read-only, but they answer different questions. In short: use
+``SimplePDFViewer`` to get text and images from pages, and ``PDFDocument`` to
+inspect the objects inside the file.
+
+.. doctest::
+
+  >>> import os.path
+  >>> from pdfreader import PDFDocument, SimplePDFViewer
+  >>> path = os.path.join(samples_dir, "example-text-crash-report.pdf")
+  >>> with open(path, "rb") as fd:
+  ...     viewer = SimplePDFViewer(fd)    # page content: text, images
+  ...     viewer.render()
+  ...     "".join(viewer.canvas.strings)[:17]
+  'LOCAL INFORMATION'
+  >>> with open(path, "rb") as fd:
+  ...     document = PDFDocument(fd)      # structure: catalog, fonts, streams
+  ...     document.root.Type
+  'Catalog'
 
 Use PDFDocument for structure
 -----------------------------
@@ -57,6 +74,10 @@ Extract decoded page text        ``SimplePDFViewer`` and ``SimpleCanvas``
 Extract displayed images/forms   ``SimplePDFViewer`` and ``SimpleCanvas``
 Reconstruct visual layout        Canvas data plus application-specific logic
 ===============================  ===========================================
+
+Both classes accept the same ``password`` argument for encrypted files. Both
+read from a binary file object, so open files with ``"rb"`` and keep them
+open while you use the object.
 
 For missing Unicode mappings, continue with :doc:`../text-extraction`. For
 large files or long-running services, see :doc:`../large-files`. Otherwise,

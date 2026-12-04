@@ -1,7 +1,7 @@
 .. meta::
-   :description: Locate and save an embedded font stream from a PDF with PDFDocument.
+   :description: How to extract an embedded font from a PDF in Python with pdfreader: find the font file stream, decode it, and save it. Tested example with limits.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
-   :og:title: Extract an embedded font from a PDF
+   :og:title: How to extract an embedded font from a PDF in Python
    :og:description: Use PDFDocument to locate an embedded font stream and save its decoded data.
    :og:site_name: pdfreader documentation
    :og:type: article
@@ -12,10 +12,18 @@
   import os.path
   file_name = os.path.join(samples_dir, 'example-font.pdf')
 
-Extract an embedded font from a PDF
-===================================
+How to extract an embedded font from a PDF in Python
+====================================================
 
-This example locates an embedded font stream and saves its decoded bytes.
+Problem: you need the font program (for example a Type 1 file) that a PDF
+embeds. Answer: find the font in the page resources, follow
+``FontDescriptor`` to its ``FontFile`` stream, and write ``filtered`` to disk.
+The steps below do exactly that and print the results.
+
+A PDF can embed a font program under one of three keys of the
+``FontDescriptor``: ``FontFile`` (Type 1), ``FontFile2`` (TrueType) or
+``FontFile3`` (CFF and OpenType). The example uses ``FontFile``; check the
+other two for other font types.
 
 Open the :download:`sample document <pdfs/example-font.pdf>`:
 
@@ -73,3 +81,29 @@ write the bytes to a file:
   16831
 
 The example writes 16,831 bytes to ``sample-font.type1``.
+
+Not every font is embedded
+--------------------------
+
+A PDF may reference a font without including it, in which case the viewer
+substitutes a font of its own. In the same sample, ``TT0`` is a TrueType font
+whose descriptor has none of the three font-file keys:
+
+.. doctest::
+
+  >>> descriptor = page.Resources.Font['TT0'].FontDescriptor
+  >>> descriptor.FontFile, descriptor.FontFile2, descriptor.FontFile3
+  (None, None, None)
+
+Missing attributes return ``None``, so test for ``None`` before reading
+``filtered``.
+
+Limits
+------
+
+The saved bytes are the raw font program as stored in the PDF. Subset fonts
+(names like ``SCMYNU+TimesNewRomanPSMT``) contain only the glyphs used in the
+document, and the file is not wrapped as an installable ``.ttf`` or ``.otf``.
+Use a font tool to inspect or convert it. For the character-to-Unicode map of a
+font, see :doc:`extract_cmap`; for text with unreadable characters, see
+:doc:`../text-extraction`. Other tasks are listed in :doc:`index`.

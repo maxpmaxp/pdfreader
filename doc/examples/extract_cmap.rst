@@ -1,7 +1,7 @@
 .. meta::
-   :description: Extract a font CMap from a PDF with PDFDocument and inspect or save its decoded mapping data.
+   :description: How to extract a font ToUnicode CMap from a PDF in Python with pdfreader, decode it, and save it. Tested example, with limits for fonts that have no CMap.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
-   :og:title: Extract a font CMap from a PDF
+   :og:title: How to extract a font CMap from a PDF in Python
    :og:description: Use PDFDocument to locate, decode, inspect, and save a PDF font CMap.
    :og:site_name: pdfreader documentation
    :og:type: article
@@ -13,10 +13,13 @@
   file_name = os.path.join(samples_dir, 'tutorial-example.pdf')
 
 
-Extract a font CMap from a PDF
-==============================
+How to extract a font CMap (ToUnicode) from a PDF in Python
+===========================================================
 
-This example extracts the ``ToUnicode`` CMap associated with a PDF font.
+Problem: text extracted from a PDF has wrong or missing characters, and you
+want to see the font's own character-to-Unicode table. Answer: read the font's
+``ToUnicode`` stream and decode it with ``filtered``. The example below does
+this and prints the result.
 
 CMaps (character maps) map character codes to character identifiers or Unicode
 values. PDF shares this format with PostScript.
@@ -84,3 +87,19 @@ write the resulting bytes:
   229
 
 The example writes 229 bytes to ``sample-cmap.txt`` in the current directory.
+
+Fonts without a ToUnicode CMap
+------------------------------
+
+``ToUnicode`` is optional. When a font has none, the attribute is ``None`` and
+Unicode text can only be derived from the font's ``Encoding``, or not at all.
+Check before reading:
+
+.. doctest::
+
+  >>> sorted(name for name, ref in page.Resources.Font.items() if ref.ToUnicode is None)
+  ['R11', 'R13', 'R15', 'R17', 'R19', 'R30', 'R9']
+
+For fonts whose mapping is missing or wrong, :doc:`../text-extraction` shows how
+to add a document-local resolver. This page only reads the stored CMap; it
+does not parse its ranges. See :doc:`index` for other tasks.

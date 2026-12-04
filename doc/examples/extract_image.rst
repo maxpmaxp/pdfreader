@@ -1,7 +1,7 @@
 .. meta::
-   :description: Extract image XObjects, inline images, and image masks from PDFs with SimplePDFViewer and Pillow.
+   :description: How to extract images and image masks from a PDF in Python with pdfreader and save them with Pillow. Tested examples for XObjects and inline images.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
-   :og:title: Extract images and image masks from PDFs
+   :og:title: How to extract images and image masks from a PDF in Python
    :og:description: Working examples for PDF image XObjects, inline images, masks, and Pillow conversion.
    :og:site_name: pdfreader documentation
    :og:type: article
@@ -14,11 +14,28 @@
   pdf_file_name = os.path.join(samples_dir, 'tutorial-example.pdf')
 
 
-Extract images and image masks from PDFs
-========================================
+How to extract images and image masks from a PDF in Python
+==========================================================
+
+Problem: you have a PDF and want its embedded pictures as PNG or JPEG files.
+
+Shortest answer: render the page and call ``to_Pillow()`` on each image.
+
+.. doctest::
+
+  >>> with open(file_name, "rb") as fd:
+  ...     viewer = SimplePDFViewer(fd)
+  ...     viewer.render()
+  ...     for name, image in viewer.canvas.images.items():
+  ...         pil_image = image.to_Pillow()
+  ...         print(name, pil_image.mode, pil_image.size)
+  img0 P (148, 200)
 
 The tutorial covers :ref:`tutorial-images`. This guide focuses on image
-XObjects, the viewer's image collections, and image masks.
+XObjects, the viewer's image collections, and image masks. Read
+:doc:`../images` before relying on ``to_Pillow()`` for other files: it lists
+the colour spaces and filters that are converted, and the cases (for example
+``DeviceGray`` images and filter chains ending in ``DCTDecode``) that are not.
 
 Extract an image XObject
 ------------------------
@@ -68,6 +85,7 @@ Convert it to a `Pillow image
   >>> pil_image.save("extract-logo.png")
 
 .. image:: img/example-logo.png
+   :alt: Logo image extracted from the sample PDF and saved as PNG
 
 The resulting ``pil_image`` supports normal Pillow operations such as
 conversion, rotation, filtering, splitting, and merging.
@@ -132,7 +150,23 @@ Convert it to a Pillow image and save it:
   >>> pil_img.save("mask.png")
 
 .. image:: img/example-image-mask.png
+   :alt: Black and white stencil mask extracted from page five of the tutorial PDF
 
+
+Common errors
+-------------
+
+``KeyError: 'img0'`` or an empty ``canvas.images``
+  Resource names differ per file and per page, and the canvas is reset by
+  ``navigate()``. Iterate ``canvas.images.items()`` instead of hard-coding a
+  name, and call ``render()`` after ``navigate()``.
+
+Wrong colours, or an exception from ``to_Pillow()``
+  See the limits in :doc:`../images`.
+
+Nothing to extract from a scanned PDF page
+  If a page has no image, the scan may be inside a form XObject; see
+  :doc:`extract_form_text` and :doc:`../images`.
 
 Useful links
 ------------
