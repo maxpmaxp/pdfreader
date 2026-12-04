@@ -1,5 +1,5 @@
 bitarray==3.12.4
 pillow==13.0.0
-pycryptodome==4.7.0
-python-dateutil==4.0.0
+pycryptodome==3.24.1
+python-dateutil==2.9.0.post0
 tzdata==2026.6

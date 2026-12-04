@@ -1,7 +1,7 @@
 bitarray>=2.9.2,<3; python_version < "3.7"
 bitarray>=2.9.2; python_version >= "3.7"
 pillow>=7.1.0
-pycryptodome==3.19.1
-python-dateutil==2.8.1
+pycryptodome==3.24.1
+python-dateutil==2.9.0.post0
 importlib_resources>=5.4,<6; python_version < "3.9"
 setuptools>=40.8.0
