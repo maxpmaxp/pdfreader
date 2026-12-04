@@ -1,2 +1,2 @@
-sphinx
+sphinx>=7.0
 -r ../requirements.txt
