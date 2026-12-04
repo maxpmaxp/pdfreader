@@ -1,3 +1,5 @@
+import re
+
 from ..constants import WHITESPACES
 from ..types.content import InlineImage
 from ..types.native import Token
@@ -97,13 +99,63 @@ class InlineImageParser(BasicTypesParser):
         finally:
             self.set_state(state)
 
-    def _find_inline_image_end(self, start):
+    @staticmethod
+    def _expected_data_length(dictionary):
+        """Length of unfiltered image data, or None when not computable."""
+        if not dictionary:
+            return None
+        get = lambda *keys: next(
+            (dictionary[k] for k in keys if k in dictionary), None)
+        if get('F', 'Filter') not in (None, []):
+            return None
+        width, height = get('W', 'Width'), get('H', 'Height')
+        if get('IM', 'ImageMask') is True:
+            bpc, components = 1, 1
+        else:
+            bpc = get('BPC', 'BitsPerComponent')
+            colorspace = get('CS', 'ColorSpace')
+            if isinstance(colorspace, list) and colorspace[:1] in (
+                    ['I'], ['Indexed']):
+                components = 1
+            else:
+                components = {
+                    'G': 1, 'DeviceGray': 1, 'RGB': 3, 'DeviceRGB': 3,
+                    'CMYK': 4, 'DeviceCMYK': 4,
+                }.get(colorspace) if isinstance(colorspace, str) else None
+        values = (width, height, bpc, components)
+        if any(type(v) is not int or v <= 0 for v in values):
+            return None
+        return (width * bpc * components + 7) // 8 * height
+
+    def _span_looks_like_content_stream(self, begin, end):
+        """True when buffer[begin:end] holds another inline image or a text
+        object, i.e. a later EI cannot terminate the image that started
+        before `begin`."""
+        state = self.get_state()
+        try:
+            self.reset(begin)
+            span = self.read(end - begin)
+        finally:
+            self.set_state(state)
+        tokens = [t for t in re.split(rb'[\x00\t\n\x0c\r ]+', span) if t]
+        if b'BT' in tokens or b'ET' in tokens:
+            return True
+        return b'BI' in tokens and b'ID' in tokens[tokens.index(b'BI'):]
+
+    def _find_inline_image_end(self, start, dictionary=None):
         """Locate the EI terminator, return (position, fallback_used).
 
-        A strictly delimited EI followed by plausible content always wins.
-        The first loosely delimited candidate (EI glued to the data on one
-        side) is used only when no strict candidate exists.
+        Policy:
+        * a candidate that yields exactly the length computed from an
+          unfiltered image dictionary wins;
+        * otherwise a strictly delimited EI followed by plausible content
+          wins over an earlier loosely delimited one (EI glued to the data),
+          unless the text between them looks like content-stream structure
+          (another inline image or a text object), in which case the strict
+          EI belongs to later content and the loose candidate is the end;
+        * the first loose candidate is used when no strict one exists.
         """
+        expected = self._expected_data_length(dictionary)
         search_position = start
         fallback_position = None
         while True:
@@ -112,17 +164,30 @@ class InlineImageParser(BasicTypesParser):
             if distance < 0:
                 return fallback_position, fallback_position is not None
             position = self.buffer.position + distance
-            if self._inline_image_end_is_valid(position):
+            strict = self._inline_image_end_is_valid(position)
+            loose = strict or self._inline_image_end_is_valid(
+                position, strict=False)
+            if loose and expected is not None:
+                self.reset(position - 1)
+                length = position - start - (
+                    1 if self.current in WHITESPACES else 0)
+                if length == expected:
+                    return position, not strict
+            if strict:
+                if fallback_position is not None and \
+                        self._span_looks_like_content_stream(
+                            fallback_position + 2, position):
+                    return fallback_position, True
                 return position, False
-            if fallback_position is None and self._inline_image_end_is_valid(
-                    position, strict=False):
+            if fallback_position is None and loose:
                 fallback_position = position
             self.record_boundary_scan('inline_image_candidates_rejected')
             search_position = position + 2
 
-    def _inline_image_data(self):
+    def _inline_image_data(self, dictionary=None):
         start = self.buffer.position
-        position, fallback_used = self._find_inline_image_end(start)
+        position, fallback_used = self._find_inline_image_end(
+            start, dictionary)
         if fallback_used:
             self.record_boundary_scan('inline_image_fallbacks')
         if position is None:
@@ -148,7 +213,7 @@ class InlineImageParser(BasicTypesParser):
         if not self.is_whitespace:
             self.on_parser_error("Whitespace expected")
         self.next()
-        res = InlineImage(entities, self._inline_image_data())
+        res = InlineImage(entities, self._inline_image_data(entities))
         return res
 
 
