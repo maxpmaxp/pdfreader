@@ -35,7 +35,7 @@ When the publishing workflow runs it also passes the release tag as an argument,
 so the tag must equal that version exactly.
 
 Without an argument the script also accepts a development version
-(`X.Y.Z.devN`, for example `0.2.1.dev0`) in `setup.py`, `pdfreader/__init__.py`
+(`X.Y.Z.devN`, for example `0.3.0.dev0`) in `setup.py`, `pdfreader/__init__.py`
 and the first `CHANGELOG.txt` heading (optionally `pdfreader X.Y.Z.devN
 (unreleased)`). The pinned install command in `doc/installation.rst` then names
 the latest published release and must be older than the development version.
@@ -75,7 +75,7 @@ The working tree normally carries a development version. Between releases:
    `Version X.Y.Z.devN is consistent`.
 3. Never pass a `.devN` value as the tag argument and never create a tag or
    GitHub release for it: tags must be plain `X.Y.Z`
-   (`python scripts/check_release_version.py 0.2.1.dev0` is rejected).
+   (`python scripts/check_release_version.py 0.3.0.dev0` is rejected).
 4. Development builds are produced by the `package` CI job (`python -m build`,
    `twine check`) and uploaded as workflow artifacts only; they are not
    published to PyPI.
