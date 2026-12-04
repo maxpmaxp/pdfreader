@@ -92,7 +92,8 @@ class Stream(object):
         declared = info_dict["Length"]
         if not (isinstance(declared, int) and declared == len(binary_stream)):
             log.debug("Inconsistent stream: defined length {}, real length {}"
-                      .format(declared, len(binary_stream)))
+                      .format(declared if isinstance(declared, int) else type(declared).__name__,
+                              len(binary_stream)))
 
         self.dictionary = info_dict
         self.stream = binary_stream
