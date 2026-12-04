@@ -2,6 +2,7 @@
 import io
 import logging
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -182,6 +183,66 @@ class StreamLengthHintTest(unittest.TestCase):
         streams = self.contents(data, timeout=60)
 
         self.assertEqual([CONTENT] * count, [s.stream for s in streams])
+
+    def streams_pdf(self, count, length_for, unlisted_xref=False):
+        """Page with a content stream (4) and ``count`` more; ``length_for(i)`` is the /Length text."""
+        objects = list(HEADER_OBJECTS) + [(3, PAGE % b"4 0 R")]
+        for i in range(count + 1):
+            objects.append((
+                4 + i,
+                b"<< /Length " + length_for(i) + b" >>\nstream\n" + CONTENT + b"\nendstream"))
+        unlisted = tuple(range(4, 4 + count + 1)) if unlisted_xref else ()
+        return build_pdf(objects, unlisted=unlisted)
+
+    def assertAllStreamsRecovered(self, data, count, timeout=5):
+        def parse_all():
+            document = PDFDocument(io.BytesIO(data))
+            found = [next(iter(document.pages())).Contents.stream]
+            found += [document.locate_object(4 + i, 0).stream for i in range(count + 1)]
+            return found
+        started = time.time()
+        found = run_with_timeout(parse_all, timeout)
+        self.assertEqual([CONTENT] * (count + 2), found)
+        return time.time() - started
+
+    def test_dangling_lengths_take_linear_time(self):
+        for unlisted_xref in (False, True):
+            for count in (40, 300):
+                data = self.streams_pdf(
+                    count, lambda i: b"%d 0 R" % (900 + i), unlisted_xref)
+                self.assertAllStreamsRecovered(data, count)
+
+    def test_wrong_generation_lengths_pointing_at_the_next_stream(self):
+        for count in (40, 300):
+            data = self.streams_pdf(
+                count, lambda i: b"%d 1 R" % (5 + i), unlisted_xref=True)
+            self.assertAllStreamsRecovered(data, count)
+
+    def test_correct_generation_lengths_pointing_at_the_next_stream(self):
+        for count in (40, 300):
+            data = self.streams_pdf(
+                count, lambda i: b"%d 0 R" % (5 + i), unlisted_xref=True)
+            self.assertAllStreamsRecovered(data, count)
+
+    def test_length_objects_after_the_streams_are_still_found_by_scanning(self):
+        count = 50
+        first = 10
+        objects = list(HEADER_OBJECTS) + [(3, PAGE % b"4 0 R"), (4, b"<< >>")]
+        for i in range(count):
+            objects.append((
+                first + i,
+                b"<< /Length %d 0 R >>\nstream\n" % (first + count + i) + CONTENT + b"\nendstream"))
+        for i in range(count):
+            objects.append((first + count + i, b"13"))
+        data = build_pdf(
+            objects, unlisted=tuple(range(first, first + 2 * count)))
+
+        def parse_all():
+            document = PDFDocument(io.BytesIO(data))
+            return [document.locate_object(first + i, 0) for i in range(count)]
+
+        for stream in run_with_timeout(parse_all, 10):
+            self.assertEqual(CONTENT, stream.stream)
 
     def test_recursion_error_while_resolving_length_degrades_to_scan(self):
         parser = RegistryPDFParser.__new__(RegistryPDFParser)

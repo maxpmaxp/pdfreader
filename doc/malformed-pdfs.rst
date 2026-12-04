@@ -234,7 +234,7 @@ such a value. In every other case, including a missing ``/Length``, a reference
 to an object that does not exist, a reference chain or cycle, and a length that
 is too large, the parser scans for ``endstream`` instead and returns the data
 found before it. A missing ``/Length`` entry is filled in with the length of
-the data found; an unusable one keeps the value the file declared. A stream
+the data found; an unusable one keeps what the file declared (a reference stays a reference). A stream
 with no ``endstream`` at all still raises a
 :class:`~pdfreader.exceptions.ParserException`.
 

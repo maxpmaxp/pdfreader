@@ -467,6 +467,11 @@ _PLAIN_INTEGER_OBJECT_WINDOW = 96
 
 class RegistryPDFParser(PDFParser):
 
+    # Brute-force scan state, see next_brute_force_object() and _stream()
+    _skip_length_lookup = False  # parse the current object without resolving its /Length
+    _bf_parsing = False  # an object is being parsed by a brute-force scan
+    _brute_force_exhausted = False  # a scan already reached the end of the usable input
+
     def __init__(
         self, fileobj, registry, security_handler=None, index_data=None
     ):
@@ -481,7 +486,6 @@ class RegistryPDFParser(PDFParser):
         self.reset(self.header.offset)
         self.brute_force_state = self.get_state()
         self.brute_force_lookup_stack = []
-        self._skip_length_lookup = False
         self.xref_lookup_stack = set()
 
     def set_security_handler(self, handler):
@@ -529,6 +533,7 @@ class RegistryPDFParser(PDFParser):
             return self.registry.get(num, gen)
 
         self.xref_lookup_stack.add(key)
+        bf_parsing, self._bf_parsing = self._bf_parsing, False
         try:
             if xre.is_in_use:
                 try:
@@ -546,6 +551,7 @@ class RegistryPDFParser(PDFParser):
                 self.locate_object(
                     xre.object_stream_number, object_stream_generation)
         finally:
+            self._bf_parsing = bf_parsing
             self.xref_lookup_stack.remove(key)
 
         return self.registry.get(num, gen)
@@ -557,15 +563,49 @@ class RegistryPDFParser(PDFParser):
             return None
 
         saved_state = self.get_state()
+        bf_parsing, self._bf_parsing = self._bf_parsing, False
         try:
             self.reset(offsets[0])
             self.indirect_object()
         except ParserException:
             return None
         finally:
+            self._bf_parsing = bf_parsing
             self.set_state(saved_state)
         return self.registry.get(num, gen)
 
+
+    def _locate_known_object(self, num, gen):
+        """Looks the object up without brute force: tombstones, registry, xref, recorded offsets.
+
+        :return: ``(True, object)`` when the lookup is conclusive, ``(False, None)`` otherwise.
+        """
+        xre = self.xref_index.get(num)
+        if xre is not None and xre.is_unknown:
+            return True, null
+        shadows_older = xre is not None and getattr(
+            xre, '_shadows_older_revision', False
+        )
+        tombstone = xre is not None and (
+            xre.is_free or xre.is_unknown or xre.generation != gen
+        )
+        if shadows_older and tombstone:
+            return True, null
+
+        # locate in registry
+        obj = self.locate_object_in_registry(num, gen)
+        if self.registry.is_registered(num, gen):
+            return True, obj
+
+        obj = self.locate_object_by_xref(num, gen)
+        if self.registry.is_registered(num, gen):
+            return True, obj
+
+        obj = self.locate_object_by_registry_offset(num, gen)
+        if self.registry.is_registered(num, gen):
+            return True, obj
+
+        return False, None
 
     def locate_object(self, num, gen):
         """
@@ -585,30 +625,14 @@ class RegistryPDFParser(PDFParser):
         :return: instance of one of supported PDF types (incl. null object) if found, null object otherwise.
                  Doesn't resolve indirect references.
         """
-        xre = self.xref_index.get(num)
-        if xre is not None and xre.is_unknown:
+        found, obj = self._locate_known_object(num, gen)
+        if found:
+            return obj
+        if self._brute_force_exhausted:
+            # A previous scan reached the end of the usable input and registered
+            # every object it could parse, so a scan would find nothing new.
+            self.registry.register(IndirectObject(num, gen, null))
             return null
-        shadows_older = xre is not None and getattr(
-            xre, '_shadows_older_revision', False
-        )
-        tombstone = xre is not None and (
-            xre.is_free or xre.is_unknown or xre.generation != gen
-        )
-        if shadows_older and tombstone:
-            return null
-
-        # locate in registry
-        obj = self.locate_object_in_registry(num, gen)
-        if self.registry.is_registered(num, gen):
-            return obj
-
-        obj = self.locate_object_by_xref(num, gen)
-        if self.registry.is_registered(num, gen):
-            return obj
-
-        obj = self.locate_object_by_registry_offset(num, gen)
-        if self.registry.is_registered(num, gen):
-            return obj
 
         while not self.registry.is_registered(num, gen):
             if (num, gen) in self.brute_force_lookup_stack:
@@ -622,6 +646,8 @@ class RegistryPDFParser(PDFParser):
             except ParserException:
                 # treat not-found objects as nulls
                 logging.exception("!!!Failed to locate {} {}: assuming null".format(num, gen))
+                if len(self.brute_force_lookup_stack) == 1:
+                    self._brute_force_exhausted = True
                 self.registry.register(IndirectObject(num, gen, null))
                 break
             finally:
@@ -650,26 +676,43 @@ class RegistryPDFParser(PDFParser):
         # being retried forever.
         recursions = set()
         no_progress = set()
+        deepest_position = None
         while tasks_stack:
             bf_state = tasks_stack.pop()
             self.set_state(bf_state)
             self.maybe_spaces_or_comments()
             start = self.buffer.position
             self._skip_length_lookup = start in no_progress
+            outer_bf_parsing, self._bf_parsing = self._bf_parsing, True
             try:
                 obj = self.body_element() # can be either indirect object, startxref or trailer
             except BruteForceRecursion:
                 tasks_stack.append(bf_state)
-                self.skip_until_next_indirect_object()
-                deepest_state = self.get_state()
+                try:
+                    self.skip_until_next_indirect_object()
+                except ParserException:
+                    # Nothing left to scan after this object: stop waiting.
+                    no_progress.add(start)
+                    continue
                 key = (start, self.buffer.position)
+                if deepest_state is None or key[1] > deepest_position:
+                    # keep the furthest point reached, so that the next scan
+                    # resumes there instead of re-walking the deferred objects
+                    deepest_state = self.get_state()
+                    deepest_position = key[1]
                 if key in recursions:
                     no_progress.add(start)
                 else:
                     recursions.add(key)
-                    tasks_stack.append(deepest_state)
+                    tasks_stack.append(self.get_state())
+            except ParserException:
+                if not (recursions and tasks_stack):
+                    raise
+                # The scan ran out of parsable objects while earlier ones are
+                # still waiting for theirs: go back and finish those.
             finally:
                 self._skip_length_lookup = False
+                self._bf_parsing = outer_bf_parsing
 
         self.brute_force_state = deepest_state or self.get_state() # save state for the next BF
         return obj
@@ -754,18 +797,27 @@ class RegistryPDFParser(PDFParser):
             return None
         return int(match.group(3))
 
+    @staticmethod
+    def _set_resolved_length(d, value):
+        # Only an integer replaces the reference. Anything else (null, a name, a
+        # stream, another reference...) is unusable as a length and would only
+        # nest arbitrary objects inside the stream dictionary.
+        if isinstance(value, int):
+            d['Length'] = value
+
     def _stream(self, d):
         length = d.get('Length')
-        if isinstance(length, IndirectReference) and not self._skip_length_lookup:
-            try:
-                value = self._plain_integer_object(length.num, length.gen)
-            except Exception:  # any surprise: use the full lookup
-                value = None
-            if value is not None:
-                self.record_boundary_scan('length_fast_path')
-                d['Length'] = value
-                return super(RegistryPDFParser, self)._stream(d)
-            self.record_boundary_scan('length_full_lookup')
+        if isinstance(length, IndirectReference):
+            if not self._skip_length_lookup:
+                try:
+                    value = self._plain_integer_object(length.num, length.gen)
+                except Exception:  # any surprise: use the full lookup
+                    value = None
+                if value is not None:
+                    self.record_boundary_scan('length_fast_path')
+                    d['Length'] = value
+                    return super(RegistryPDFParser, self)._stream(d)
+                self.record_boundary_scan('length_full_lookup')
             # Stream length may come as an indirect object.
             # See https://stackoverflow.com/questions/50325459/how-to-parse-a-binary-pdf-stream-of-unknown-length/50334477#50334477
             # And also https://github.com/maxpmaxp/pdfreader/issues/34 where an example is.
@@ -775,7 +827,18 @@ class RegistryPDFParser(PDFParser):
             # located by scanning for `endstream`.
             buffer_state = self.get_state()
             try:
-                d['Length'] = self.locate_object(length.num, length.gen)
+                if self._bf_parsing:
+                    # Parsing inside a brute-force scan: never start a nested scan
+                    # (that re-parses the rest of the file once per stream). Use what
+                    # is known; otherwise let the scan defer this object until the
+                    # length object has been scanned, or give up on the lookup.
+                    found, value = self._locate_known_object(length.num, length.gen)
+                    if found:
+                        self._set_resolved_length(d, value)
+                    elif not self._skip_length_lookup:
+                        raise BruteForceRecursion()
+                else:
+                    self._set_resolved_length(d, self.locate_object(length.num, length.gen))
             except (ParseException, RecursionError):
                 logging.debug("Cannot resolve stream length {} {} R: scanning for endstream".format(
                     length.num, length.gen))
