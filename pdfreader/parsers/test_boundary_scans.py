@@ -94,16 +94,56 @@ class InlineImageBoundaryScanTest(unittest.TestCase):
         self.assertEqual(b'payload', image.data)
         self.assertEqual(1, parser.boundary_scan_stats['inline_image_fallbacks'])
 
-    def test_earliest_malformed_delimiter_precedes_later_strict_marker(self):
+    def test_strict_marker_wins_over_earlier_malformed_delimiter(self):
         parser = self.parser(
-            b'BI /W 1 /H 1 ID payloadEI Q other EI Q', 3
+            b'BI /W 4 /H 4 /BPC 8 /CS /G ID '
+            b'\x01\x02\x03AEI Q ok\x80\x81\x82tail\nEI Q', 3
         )
 
         image = parser.inline_image()
 
-        self.assertEqual(b'payload', image.data)
+        self.assertEqual(b'\x01\x02\x03AEI Q ok\x80\x81\x82tail', image.data)
+        self.assertEqual(b' ', parser.current)
+        self.assertNotIn('inline_image_fallbacks', parser.boundary_scan_stats)
+
+    def test_malformed_delimiter_is_used_only_without_strict_marker(self):
+        parser = self.parser(
+            b'BI /W 1 /H 1 ID \x01\x02AEI Q ok\x80tail', 3
+        )
+
+        image = parser.inline_image()
+
+        self.assertEqual(b'\x01\x02A', image.data)
         self.assertEqual(b'Q', parser.current)
         self.assertEqual(1, parser.boundary_scan_stats['inline_image_fallbacks'])
+
+    def test_first_strict_marker_needs_no_fallback(self):
+        parser = self.parser(b'BI /W 1 /H 1 ID payload EI Q x EI Q', 3)
+
+        image = parser.inline_image()
+
+        self.assertEqual(b'payload', image.data)
+        self.assertEqual({}, parser.boundary_scan_stats)
+
+    def test_fallback_at_offset_zero_does_not_mask_strict_marker(self):
+        parser = self.parser(b'EI Q more EI Q', 4)
+
+        self.assertEqual((10, False), parser._find_inline_image_end(0))
+
+        parser = self.parser(b'EI Q', 4)
+
+        self.assertEqual((0, True), parser._find_inline_image_end(0))
+
+    def test_binary_ei_next_to_whitespace_is_not_a_terminator(self):
+        payload = b'\x00EI\x00 \x01 EI\x80\x02EI \xff\xfe\n\x03'
+        parser = self.parser(
+            b'BI /W 1 /H 1 ID ' + payload + b'\nEI Q', 4
+        )
+
+        image = parser.inline_image()
+
+        self.assertEqual(payload, image.data)
+        self.assertNotIn('inline_image_fallbacks', parser.boundary_scan_stats)
 
     def test_comment_after_ei_is_valid_content(self):
         parser = self.parser(
