@@ -81,6 +81,23 @@ not exercise:
     resource materialization with the text intent resolving only its used
     font. The deterministic result records the 95-object reduction.
 
+``stream_pages_text``
+    Streams the 12-page tutorial through ``SimplePDFViewer.stream_pages`` with
+    the ``text`` category and records per-page string counts and text digests.
+
+``parse_tutorial_mapped``
+    Runs the ``parse_tutorial`` workload with ``use_mmap=True`` on the on-disk
+    fixture. Its semantic digest must equal ``parse_tutorial``; the result's
+    ``input_mapped`` statistic records whether the platform actually mapped the
+    file.
+
+``reopen_with_persistent_index``
+    Builds and saves a persistent index outside the timed region, then times
+    reopening the 128-page deep-tree fixture with it and enumerating the pages.
+    The semantic facts require the index to have been ``loaded``, so silent
+    fallback to ordinary parsing fails the check. ``repeat_open.py`` (below)
+    remains the tool for first-open versus repeat-open timing comparisons.
+
 The generator source is committed, but the resulting PDFs are not. Fixture
 lengths and SHA-256 hashes are checked so accidental generator changes fail
 before measurements are accepted.
@@ -168,8 +185,11 @@ an external performance service. The workflow also retains the raw result as a
 
 For a pull request, CI looks up the result for the exact ``master`` base SHA
 from that history branch and writes a concise comparison to the job summary
-and a report artifact. If that exact result is not available, the report says
-so explicitly and remains advisory; CI does not rerun the baseline or fail on
+and a report artifact. History is written only for ``master`` pushes that match
+the workflow's path filter, so when the base commit has no result CI walks the
+first-parent ancestors (at most 25 commits) and uses the nearest one that has a
+result; the report label names that commit and its distance from the base. If
+no result is found the report says so explicitly and remains advisory; CI does not rerun the baseline or fail on
 noisy timing and memory measurements. Semantic changes remain visible in the
 comparison.
 
@@ -181,6 +201,12 @@ pull requests from forks.
 uses a separate process for peak-memory measurement. Maximum resident set size
 includes interpreter and native-library allocations and is most useful when
 comparing two revisions on the same operating system.
+
+The CI benchmark runs on a single pinned Python (3.14). Comparisons require
+matching Python and platform details and are refused otherwise, and history is
+keyed by commit SHA only, so a second interpreter would need its own history
+namespace; that is deliberately not done for an advisory job. Run the harness
+locally under another interpreter to compare like with like.
 
 Measuring an external large PDF
 -------------------------------

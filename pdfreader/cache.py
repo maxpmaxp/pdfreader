@@ -81,7 +81,13 @@ def mapping_cache_statistics(mapping):
 
 
 class LRUCache(MutableMapping):
-    """A small dict-compatible LRU cache with cumulative statistics."""
+    """A small dict-compatible LRU cache with cumulative statistics.
+
+    The cache is **not thread-safe**. A bounded cache reorders entries on every
+    read (pop and reinsert), so concurrent readers can raise a spurious
+    ``KeyError`` for a key that is present. Use one ``PDFDocument`` or viewer
+    per thread, or serialize all access with your own lock.
+    """
 
     def __init__(self, max_size=None):
         self.max_size = _validate_limit("max_size", max_size)

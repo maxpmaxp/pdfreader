@@ -16,8 +16,8 @@ class GlyphInfo:
     cid: Optional[int]
     gid: Optional[int]
 
-    def __init__(
-        self,
+    def __new__(
+        cls,
         font_key: str,
         raw_code: bytes,
         font_name: Optional[str] = ...,
@@ -27,7 +27,7 @@ class GlyphInfo:
         page_number: Optional[int] = ...,
         cid: Optional[int] = ...,
         gid: Optional[int] = ...,
-    ) -> None: ...
+    ) -> "GlyphInfo": ...
 
     @property
     def code_hex(self) -> str: ...
@@ -46,14 +46,14 @@ class GlyphDiagnostic:
     page_numbers: Tuple[int, ...]
     contexts_truncated: bool
 
-    def __init__(
-        self,
+    def __new__(
+        cls,
         info: GlyphInfo,
         count: int,
         resource_names: Iterable[str],
         page_numbers: Iterable[int],
         contexts_truncated: bool = ...,
-    ) -> None: ...
+    ) -> "GlyphDiagnostic": ...
 
     @property
     def code_hex(self) -> str: ...
@@ -68,8 +68,15 @@ class UnknownGlyphError(ExtractionException, UnicodeError):
 class GlyphDiagnostics:
     enabled: bool
     context_limit: int
+    max_entries: Optional[int]
+    overflow: int
 
-    def __init__(self, enabled: bool = ..., context_limit: int = ...) -> None: ...
+    def __init__(
+        self,
+        enabled: bool = ...,
+        context_limit: int = ...,
+        max_entries: Optional[int] = ...,
+    ) -> None: ...
 
     def __len__(self) -> int: ...
 

@@ -14,7 +14,7 @@ from ..cache import create_cache, mapping_cache_statistics
 from ..codecs.differences import DifferencesCodec
 from ..constants import DEFAULT_ENCODING, predefined_cmap_names
 from ..parsers.cmap import CMapParser
-from ..types.native import HexString, Name
+from ..types.native import HexString, IndirectReference, Name
 from . import register_pdf_encodings
 from .glyphs import (
     GlyphDiagnostics, GlyphInfo, UnknownGlyphError, escaped_glyph_code,
@@ -382,6 +382,9 @@ def _has_spec_default_encoding(font):
     return False
 
 
+_DIRECT_FONT_KEY_LIMIT = 256
+
+
 class DecoderCache(object):
     """Document-local cache of font decoders and parsed ``ToUnicode`` maps.
 
@@ -422,6 +425,7 @@ class DecoderCache(object):
             unknown_glyph_policy
         )
         self.unknown_glyph_replacement = unknown_glyph_replacement
+        self._direct_font_keys = {}
         self.glyph_diagnostics = glyph_diagnostics
         if self.glyph_diagnostics is None:
             self.glyph_diagnostics = GlyphDiagnostics(
@@ -477,6 +481,7 @@ class DecoderCache(object):
     def clear(self):
         self.decoders.clear()
         self.cmaps.clear()
+        self._direct_font_keys.clear()
 
     def record_unmapped(
         self,
@@ -502,6 +507,22 @@ class DecoderCache(object):
         )
         return self.glyph_diagnostics.record(info)
 
+    def _font_key(self, font, reference):
+        # Direct (non-indirect) fonts are keyed by a digest of their whole
+        # dictionary, which is expensive to rebuild for every occurrence.
+        # Memoize per font object; the entry keeps the font alive so its id
+        # cannot be reused.
+        if isinstance(reference, IndirectReference):
+            return font_key(font, reference=reference)
+        entry = self._direct_font_keys.get(id(font))
+        if entry is not None and entry[0] is font:
+            return entry[1]
+        key = font_key(font)
+        if len(self._direct_font_keys) >= _DIRECT_FONT_KEY_LIMIT:
+            self._direct_font_keys.clear()
+        self._direct_font_keys[id(font)] = (font, key)
+        return key
+
     def glyph_info(
         self,
         font,
@@ -515,7 +536,7 @@ class DecoderCache(object):
         """Build structured context for an unresolved font code."""
         font_name, font_subtype, font_encoding = font_metadata(font)
         return GlyphInfo(
-            font_key(font, reference=reference),
+            self._font_key(font, reference),
             raw_code,
             font_name=font_name,
             font_subtype=font_subtype,

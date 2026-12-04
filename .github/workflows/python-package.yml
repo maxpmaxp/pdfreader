@@ -24,7 +24,7 @@ jobs:
       run: python scripts/check_stubs.py
     - name: Lint with flake8
       run: |
-        flake8 pdfreader benchmarks setup.py doc/conf.py --count --select=E9,F63,F7,F82 --show-source --statistics
+        flake8 pdfreader benchmarks scripts setup.py doc/conf.py --count --select=E9,F63,F7,F82 --show-source --statistics
         flake8 pdfreader benchmarks setup.py doc/conf.py --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
     - name: Check benchmark CLI compatibility
       run: |
@@ -89,6 +89,8 @@ jobs:
             assert json.loads(blocks[0])["@type"] == "SoftwareSourceCode", path
         print("JSON-LD ok on {} pages".format(len(pages)))
         PY
+    - name: Check page titles, descriptions and llms.txt links
+      run: python scripts/check_docs_metadata.py doc/_build/html
 
   linkcheck:
     # Informational only: external sites can be down or rate-limit CI runners.

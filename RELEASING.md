@@ -32,9 +32,15 @@ publishing workflow. It requires the same plain `X.Y.Z` version in:
 
 `doc/conf.py` must keep deriving `version` and `release` from `pdfreader.version`.
 When the publishing workflow runs it also passes the release tag as an argument,
-so the tag must equal that version exactly. As written on this branch the script
-rejects pre-release suffixes such as `.devN`, so a development version has to be
-handled outside the script (or the script extended) before it can be used in CI.
+so the tag must equal that version exactly.
+
+Without an argument the script also accepts a development version
+(`X.Y.Z.devN`, for example `0.2.1.dev0`) in `setup.py`, `pdfreader/__init__.py`
+and the first `CHANGELOG.txt` heading (optionally `pdfreader X.Y.Z.devN
+(unreleased)`). The pinned install command in `doc/installation.rst` then names
+the latest published release and must be older than the development version.
+With a tag argument only plain `X.Y.Z` is accepted and all four locations must
+match it.
 
 Run it locally before opening the release pull request:
 
@@ -57,6 +63,26 @@ Run it locally before opening the release pull request:
 6. Confirm that the `Publish release to PyPI` workflow succeeds and verify the
    new version at <https://pypi.org/project/pdfreader/>.
 7. Confirm that Read the Docs builds `latest` and the new release tag.
+
+## Release checklist for dev versions
+
+The working tree normally carries a development version. Between releases:
+
+1. Keep `X.Y.Z.devN` in `setup.py`, `pdfreader/__init__.py` and the first
+   `CHANGELOG.txt` heading; leave the `doc/installation.rst` pin on the last
+   published release.
+2. Run `python scripts/check_release_version.py` with no argument. It must print
+   `Version X.Y.Z.devN is consistent`.
+3. Never pass a `.devN` value as the tag argument and never create a tag or
+   GitHub release for it: tags must be plain `X.Y.Z`
+   (`python scripts/check_release_version.py 0.2.1.dev0` is rejected).
+4. Development builds are produced by the `package` CI job (`python -m build`,
+   `twine check`) and uploaded as workflow artifacts only; they are not
+   published to PyPI.
+5. To cut a release, follow the release checklist above: the release pull
+   request replaces `.devN` with the final version in the three version
+   locations, moves the install pin to that version and drops `(unreleased)` from the
+   changelog heading. Then run `python scripts/check_release_version.py X.Y.Z`.
 
 Release tags are immutable. Do not move or reuse an existing version tag. PyPI
 release files are also immutable; inspect any partial upload before retrying a

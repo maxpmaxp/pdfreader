@@ -43,7 +43,11 @@ Inspect ``error.context`` for safe fields such as ``page``, ``object_ref``,
 message is useful evidence, but it is not a repair diagnosis. It does not
 include file paths, passwords, process state, or raw stream bytes. Some
 programming and configuration errors remain ordinary ``TypeError``,
-``ValueError``, or ``KeyError`` exceptions.
+``ValueError``, or ``RuntimeError`` exceptions (see :doc:`api/exceptions`).
+On heavily damaged files a few low-level failures can still surface as a
+built-in ``KeyError``, ``AttributeError``, ``TypeError`` or ``IndexError``;
+a robust batch job should catch ``Exception`` around each file as a last
+resort and report such a file as a bug.
 Keep the input file and the operation that failed when reporting a
 reproducible problem.
 
