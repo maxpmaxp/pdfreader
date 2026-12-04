@@ -105,7 +105,7 @@ class PDFViewer(ContextualViewer):
     def __init__(
         self,
         fobj: Union[BinaryIO, str, PathLike],
-        password: str = ...,
+        password: Union[str, bytes, None] = ...,
         cache_limits: Optional[CacheLimits] = ...,
         index: Optional[PersistentIndex] = ...,
         use_mmap: bool = ...,

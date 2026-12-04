@@ -9,7 +9,12 @@ from Crypto.Cipher import AES
 
 from . import PDFDocument, SimplePDFViewer
 from .exceptions import InvalidPasswordError
-from .securityhandler import StandardSecurityHandlerV4, StandardSecurityHandlerV5
+from .securityhandler import (
+    StandardSecurityHandler,
+    StandardSecurityHandlerV4,
+    StandardSecurityHandlerV5,
+    security_handler_factory,
+)
 from .types.native import Dictionary, HexString, IndirectObject, Stream, String
 
 SAMPLE = os.path.join(
@@ -267,6 +272,98 @@ class EncryptedStringsTests(unittest.TestCase):
                     doc = PDFDocument(stream)
                     self.assertIsNone(doc.parser.security_handler)
                     self.assertEqual(doc.parser.unencrypted_object_ids, frozenset())
+
+
+class PasswordTypeTests(unittest.TestCase):
+    """Password contract: str (UTF-8), bytes, None; other types raise TypeError."""
+
+    def open(self, password):
+        stream = open(SAMPLE, "rb")
+        self.addCleanup(stream.close)
+        return PDFDocument(stream, password=password)
+
+    def test_bytes_is_an_already_encoded_password(self):
+        doc = self.open(USER_PASSWORD.encode("ascii"))
+        self.assertEqual(doc.header.version, "1.6")
+        self.assertEqual(doc.parser.security_handler.password, b"qwerty")
+        with self.assertRaises(InvalidPasswordError):
+            self.open(b"wrong password")
+
+    def test_none_means_no_password(self):
+        with self.assertRaises(InvalidPasswordError):
+            self.open(None)
+        with open(os.path.join(os.path.dirname(SAMPLE), "library-annual-report.pdf"), "rb") as stream:
+            self.assertIsNone(PDFDocument(stream, password=None).parser.security_handler)
+
+    def test_other_types_raise_type_error_before_reading_the_file(self):
+        for password in (123, 1.5, True, ["qwerty"], bytearray(b"qwerty"), object()):
+            with self.subTest(password=password):
+                stream = io.BytesIO(b"not a pdf at all")
+                with self.assertRaises(TypeError) as raised:
+                    PDFDocument(stream, password=password)
+                self.assertIn("password must be str, bytes or None", str(raised.exception))
+                self.assertEqual(stream.tell(), 0)
+
+    def test_unencodable_str_asks_for_bytes(self):
+        with self.assertRaises(ValueError) as raised:
+            self.open("bad\ud800password")
+        self.assertIn("bytes", str(raised.exception))
+
+    def test_unrelated_errors_are_not_reported_as_invalid_dictionary(self):
+        with self.assertRaises(TypeError):
+            security_handler_factory(["00"], {"V": 2}, password=123)
+
+
+def _rc4_dictionary(revision, length, password):
+    handler = object.__new__(StandardSecurityHandler)
+    handler.docid = bytes(bytearray(16))
+    handler.r = revision
+    handler.p = -4
+    handler.o = bytes(bytearray(range(32)))
+    handler.length = length
+    handler.encrypt_metadata = True
+    key = handler.compute_encryption_key(password)
+    return {
+        "V": revision, "R": revision, "P": -4, "Length": length,
+        "O": handler.o, "U": handler.compute_u(key),
+    }
+
+
+def _aesv3_dictionary(password):
+    validation_salt, key_salt = b"v" * 8, b"k" * 8
+    file_key = bytes(bytearray(range(32)))
+    u_hash = hashlib.sha256(password + validation_salt).digest()
+    intermediate = hashlib.sha256(password + key_salt).digest()
+    ue = AES.new(intermediate, AES.MODE_CBC, bytes(16)).encrypt(file_key)
+    return {
+        "V": 5, "R": 5, "P": -4,
+        "O": b"\x01" * 48, "OE": b"\x02" * 32,
+        "U": u_hash + validation_salt + key_salt, "UE": ue,
+        "StmF": "StdCF", "StrF": "StdCF",
+        "CF": {"StdCF": {"CFM": "AESV3"}},
+    }
+
+
+class PasswordTypesForEveryHandlerTests(unittest.TestCase):
+    """str and bytes passwords authenticate identically for all handler versions."""
+
+    def cases(self):
+        yield "RC4-40", _rc4_dictionary(2, 40, b"qwerty")
+        yield "RC4-128", _rc4_dictionary(3, 128, b"qwerty")
+        yield "AESV3", _aesv3_dictionary(b"qwerty")
+
+    def test_str_and_bytes_open_and_wrong_passwords_fail(self):
+        for name, encrypt in self.cases():
+            with self.subTest(handler=name):
+                from_str = security_handler_factory(["00" * 16], encrypt, "qwerty")
+                from_bytes = security_handler_factory(["00" * 16], encrypt, b"qwerty")
+                self.assertEqual(from_str.key, from_bytes.key)
+                for wrong in ("nope", b"nope", None, ""):
+                    with self.assertRaises(InvalidPasswordError):
+                        security_handler_factory(["00" * 16], encrypt, wrong)
+                for invalid in (123, 1.5):
+                    with self.assertRaises(TypeError):
+                        security_handler_factory(["00" * 16], encrypt, invalid)
 
 
 if __name__ == "__main__":

@@ -100,6 +100,28 @@ class BufferTest(unittest.TestCase):
         self.assertEqual(buffer.data, b'789')
         self.assertEqual(buffer.read_backward(8), b'23456789')
 
+    def test_reset_to_tail_clamps_to_a_short_input(self):
+        for size in (0, 1, 5, 1023, 1024, 1025, 3000):
+            for offset in (-1, -1024, -5000):
+                with self.subTest(size=size, offset=offset):
+                    data = bytes(bytearray(i % 251 for i in range(size)))
+                    buffer = Buffer(BytesIO(data), offset, 1024)
+                    want = data[max(0, size + offset):][-1024:]
+                    self.assertEqual(buffer.data, want)
+                    self.assertEqual(buffer.position, len(want) - 1 + max(0, size - len(want)))
+
+    def test_reset_to_tail_of_a_short_file_on_disk(self):
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "short.bin")
+            with open(path, "wb") as target:
+                target.write(b"%PDF-short\n%%EOF\n")
+            with open(path, "rb") as source:
+                buffer = Buffer(source, -1024, 1024)
+                self.assertEqual(buffer.rfind(b"%%EOF", max_bytes=1024), 5)
+                self.assertEqual(buffer.data, b"%PDF-short\n%%EOF\n")
+
     def test_large_sequential_reads_keep_the_window_bounded(self):
         stream = ShortReadBytesIO(b'x' * (1024 * 1024), 4096)
         buffer = Buffer(stream, 0, 1024)

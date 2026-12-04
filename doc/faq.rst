@@ -42,9 +42,11 @@ and form XObjects on your own.
 How do I open a password-protected PDF?
 ---------------------------------------
 
-Pass the password as a ``str`` when you create the document or viewer:
+Pass the password as a ``str`` (encoded as UTF-8) or as already encoded
+``bytes`` when you create the document or viewer:
 ``PDFDocument(stream, password="...")`` or ``SimplePDFViewer(stream,
-password="...")``. A wrong or missing password raises
+password="...")``. Any other type, such as an ``int``, raises ``TypeError``,
+and ``None`` means no password. A wrong or missing password raises
 :class:`~pdfreader.exceptions.InvalidPasswordError`; files protected only by
 the empty user password open without an option. The standard security handler
 is supported for encryption revisions 2, 3 (RC4), 4 (RC4 or AES-128) and 5

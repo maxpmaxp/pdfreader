@@ -163,9 +163,10 @@ class Buffer(object):
         self._set_window(offset, data)
 
     def _read_tail(self, offset):
-        real_offset = self.fileobj.seek(offset, os.SEEK_END)
+        # Never seek before the start: files shorter than the requested tail
+        # would make a relative seek fail with OSError (EINVAL).
         end = self.fileobj.seek(0, os.SEEK_END)
-        start = max(real_offset, end - self.block_size)
+        start = max(0, end + offset, end - self.block_size)
         data = self._read_chunk(start, end - start)
         self._set_window(start, data, len(data) - 1)
 
