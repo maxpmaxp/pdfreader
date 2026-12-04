@@ -4,6 +4,10 @@ pdfreader 0.2.1.dev0 (unreleased)
 Fixes
 ~~~~~
 
+- raise ``ParserException`` instead of a bare ``AttributeError`` or
+  ``TypeError`` when the document catalog is missing or not a dictionary, or
+  when ``/Pages`` or a page-tree node ``/Kids`` is missing or has the wrong
+  type; a cyclic page tree no longer advances traversal state before raising
 - stop the opt-in ``replace``, ``escape``, and ``raise`` unknown-glyph
   policies, and glyph diagnostics, from treating every byte of a non-embedded
   standard-14 or nonsymbolic TrueType font without ``/Encoding`` as an unknown

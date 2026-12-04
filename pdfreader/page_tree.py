@@ -5,6 +5,13 @@ from .types.native import IndirectReference
 from .types.objects import Page, PageTreeNode
 
 
+def _malformed(message):
+    return ParserException(
+        message,
+        recovery_action="repair the page tree before navigating the PDF",
+    )
+
+
 class PageTreeIndex(object):
     """Discover pages once and reuse the traversal frontier.
 
@@ -45,16 +52,41 @@ class PageTreeIndex(object):
         reference = getattr(resolved, '_array_source_reference', None)
         return reference if reference is not None else source
 
+    def _current_root(self):
+        root = self.document.root
+        if not isinstance(root, dict):
+            raise _malformed(
+                "Malformed document catalog: the trailer /Root is not a "
+                "dictionary"
+            )
+        return root
+
     def _current_root_source(self):
+        root = self._current_root()
         if not self._bounded_pages:
-            self.document.root.Pages
+            root.Pages
         try:
-            return dict.__getitem__(self.document.root, 'Pages')
+            source = dict.__getitem__(root, 'Pages')
         except (KeyError, TypeError):
-            return self.document.root.Pages
+            source = root.Pages
+        if source is None:
+            raise _malformed(
+                "Malformed document catalog: /Pages is missing or null"
+            )
+        return source
 
     def _node_frame(self, source, node, child_index=0):
-        return [source, node, node.Kids, child_index]
+        if not isinstance(node, dict):
+            raise _malformed(
+                "Malformed page tree: a page-tree node is not a dictionary"
+            )
+        kids = node.get("Kids")
+        if not isinstance(kids, list):
+            raise _malformed(
+                "Malformed page tree: a page-tree node has a missing or "
+                "non-array /Kids"
+            )
+        return [source, node, kids, child_index]
 
     def _build_source(self, source):
         if self._bounded_pages and isinstance(source, IndirectReference):
@@ -64,17 +96,21 @@ class PageTreeIndex(object):
     def _build_root(self, source):
         if isinstance(source, IndirectReference):
             return self._build_source(source)
-        return self.document.root.Pages
+        return self._current_root().Pages
 
     def _reset(self, root_source=None):
         if root_source is None:
             root_source = self._current_root_source()
+        # Build and validate before touching state so a failure leaves the
+        # index unchanged and the next call raises again.
+        root = self._build_root(root_source)
+        frame = self._node_frame(root_source, root)
         self._root_source = root_source
         self._root_identity = self._source_identity(root_source)
-        self._root = self._build_root(root_source)
+        self._root = root
         self._pages = []
         self._page_sources = []
-        self._stack = [self._node_frame(root_source, self._root)]
+        self._stack = [frame]
         self._frontier = None
         self._seen_nodes = {self._root_identity}
         self._complete = False
@@ -159,8 +195,14 @@ class PageTreeIndex(object):
                     "page-tree node",
                     recovery_action="repair the page tree before navigating the PDF",
                 )
-            self._stack[-1][3] += 1
             child_source = self._compact_source(child_source, child)
+            if not isinstance(child, Page) \
+                    and self._source_identity(child_source) \
+                    in self._seen_nodes:
+                raise _malformed("Cyclic page tree")
+            frame = None if isinstance(child, Page) \
+                else self._node_frame(child_source, child)
+            self._stack[-1][3] += 1
             self._children_visited += 1
             if isinstance(child, Page):
                 self._page_sources.append(child_source)
@@ -169,15 +211,9 @@ class PageTreeIndex(object):
                 )
                 return child
 
-            child_identity = self._source_identity(child_source)
-            if child_identity in self._seen_nodes:
-                raise ParserException(
-                    "Cyclic page tree",
-                    recovery_action="repair the page tree before navigating the PDF",
-                )
-            self._seen_nodes.add(child_identity)
+            self._seen_nodes.add(self._source_identity(child_source))
             self._nodes_visited += 1
-            self._stack.append(self._node_frame(child_source, child))
+            self._stack.append(frame)
 
         self._complete = True
         raise IndexError("page does not exist")

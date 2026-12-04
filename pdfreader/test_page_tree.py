@@ -1,6 +1,9 @@
+import logging
 import unittest
+from io import BytesIO
 
-from .exceptions import ParserException
+from . import PDFDocument, SimplePDFViewer
+from .exceptions import PDFException, ParserException
 from .page_tree import PageTreeIndex
 from .types.objects import Catalog, DictBasedObject, Page, PageTreeNode
 from .viewer.resources import Resources
@@ -300,6 +303,122 @@ class MalformedKidTest(unittest.TestCase):
         for _ in range(2):
             with self.assertRaisesRegex(ParserException, "Malformed page tree"):
                 index.page(2)
+
+
+def build_pdf(root, pages="<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+              extra=()):
+    """Build a minimal PDF whose catalog, page tree and page are given."""
+    objects = [
+        (1, root),
+        (2, pages),
+        (3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] "
+            "/Contents 4 0 R >>"),
+        (4, "<< /Length 0 >>\nstream\n\nendstream"),
+    ] + list(extra)
+    out = b"%PDF-1.4\n"
+    offsets = []
+    for number, body in objects:
+        offsets.append(len(out))
+        out += "{} 0 obj\n{}\nendobj\n".format(number, body).encode("ascii")
+    xref = len(out)
+    out += "xref\n0 {}\n0000000000 65535 f \n".format(
+        len(objects) + 1).encode("ascii")
+    for offset in offsets:
+        out += "{:010d} 00000 n \n".format(offset).encode("ascii")
+    return out + (
+        "trailer\n<< /Root 1 0 R /Size {} >>\nstartxref\n{}\n%%EOF\n"
+    ).format(len(objects) + 1, xref).encode("ascii")
+
+
+CATALOG = "<< /Type /Catalog /Pages 2 0 R >>"
+
+
+class DamagedCatalogTest(unittest.TestCase):
+    def setUp(self):
+        logging.disable(logging.CRITICAL)
+        self.addCleanup(logging.disable, logging.NOTSET)
+
+    def assert_documented_error(self, data):
+        for _ in range(2):  # a failed lookup must keep failing
+            with PDFDocument(BytesIO(data)) as document:
+                with self.assertRaises(ParserException) as raised:
+                    list(document.pages())
+                self.assertTrue(raised.exception.recovery_action)
+                with self.assertRaises(PDFException):
+                    document.page(1)
+        with self.assertRaises(PDFException):
+            with SimplePDFViewer(BytesIO(data)) as viewer:
+                viewer.navigate(1)
+
+    def test_catalog_shapes(self):
+        shapes = {
+            "root is an integer": "42",
+            "root is an array": "[1 2]",
+            "root is null": "null",
+            "Pages missing": "<< /Type /Catalog >>",
+            "Pages null": "<< /Type /Catalog /Pages null >>",
+            "Pages integer": "<< /Type /Catalog /Pages 7 >>",
+            "Pages name": "<< /Type /Catalog /Pages /X >>",
+            "Pages array": "<< /Type /Catalog /Pages [3 0 R] >>",
+            "Pages dangling": "<< /Type /Catalog /Pages 99 0 R >>",
+            "Pages is the catalog": "<< /Type /Catalog /Pages 1 0 R >>",
+        }
+        for name, root in shapes.items():
+            with self.subTest(name):
+                self.assert_documented_error(build_pdf(root))
+
+    def test_page_tree_node_shapes(self):
+        shapes = {
+            "Kids missing": "<< /Type /Pages /Count 1 >>",
+            "Kids null": "<< /Type /Pages /Kids null /Count 1 >>",
+            "Kids integer": "<< /Type /Pages /Kids 5 /Count 1 >>",
+            "Kids name": "<< /Type /Pages /Kids /Foo /Count 1 >>",
+            "Kids dictionary": "<< /Type /Pages /Kids << /A 1 >> /Count 1 >>",
+            "Kids is a node reference loop": "<< /Type /Pages /Kids [2 0 R] >>",
+        }
+        for name, pages in shapes.items():
+            with self.subTest(name):
+                self.assert_documented_error(build_pdf(CATALOG, pages))
+
+    def test_child_node_with_bad_kids_does_not_skip_on_retry(self):
+        data = build_pdf(
+            CATALOG,
+            "<< /Type /Pages /Kids [5 0 R 3 0 R] /Count 2 >>",
+            extra=[(5, "<< /Type /Pages /Kids 7 >>")],
+        )
+        with PDFDocument(BytesIO(data)) as document:
+            for _ in range(2):
+                with self.assertRaises(ParserException):
+                    document.page(1)
+
+    def test_wrong_count_is_ignored(self):
+        for count in ("99", "-3", "(x)", "null"):
+            with self.subTest(count):
+                data = build_pdf(
+                    CATALOG,
+                    "<< /Type /Pages /Kids [3 0 R] /Count {} >>".format(count),
+                )
+                with PDFDocument(BytesIO(data)) as document:
+                    self.assertEqual(1, len(list(document.pages())))
+
+    def test_valid_documents_are_unchanged(self):
+        with PDFDocument(BytesIO(build_pdf(CATALOG))) as document:
+            self.assertEqual(1, len(list(document.pages())))
+            self.assertEqual("Page", document.page(1).Type)
+        direct = build_pdf(
+            "<< /Type /Catalog /Pages << /Type /Pages /Kids [3 0 R] "
+            "/Count 1 >> >>"
+        )
+        with PDFDocument(BytesIO(direct)) as document:
+            self.assertEqual(1, len(list(document.pages())))
+
+    def test_failed_reset_leaves_index_retryable(self):
+        document = FakeDocument.__new__(FakeDocument)
+        document.root = Catalog(document, {"Type": "Catalog"})
+        index = PageTreeIndex(document)
+        for _ in range(2):
+            with self.assertRaisesRegex(ParserException, "/Pages"):
+                index.page(1)
 
 
 if __name__ == "__main__":
