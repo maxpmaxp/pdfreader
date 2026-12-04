@@ -23,7 +23,9 @@ permissions:
 
 concurrency:
   group: pdfreader-benchmarks-${{ github.event_name == 'push' && github.sha || github.ref }}
-  cancel-in-progress: false
+  # Pull request runs are advisory and write nothing, so a superseded one may
+  # be cancelled. Master pushes have a per-commit group and are never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   benchmark:

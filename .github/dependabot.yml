@@ -1,0 +1,78 @@
+# Dependabot version updates.
+# To disable: delete this file (or remove an ecosystem block below).
+version: 2
+
+updates:
+  # GitHub Actions used by .github/workflows/*.yml. Workflows use both
+  # version tags (actions/checkout@v7) and full commit SHAs with a trailing
+  # "# vN" comment (benchmarks.yml, python-publish.yml). Dependabot keeps
+  # SHA pins as SHA pins and refreshes the version comment, so both styles
+  # are supported. All action bumps arrive in one weekly PR.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "dependencies"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  # Library requirements (requirements.txt). These are compatibility
+  # constraints for a library that still supports old Python versions
+  # (environment markers, exact pins for CI), so major bumps are left to a
+  # maintainer; minor and patch bumps are grouped into one monthly PR.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "deps"
+    labels:
+      - "dependencies"
+    groups:
+      library-requirements:
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # Documentation build requirements (doc/requirements.txt, used by the
+  # docs CI jobs and Read the Docs).
+  - package-ecosystem: "pip"
+    directory: "/doc"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "deps"
+    labels:
+      - "dependencies"
+    groups:
+      docs-requirements:
+        patterns:
+          - "*"
+
+  # Benchmark requirements (benchmarks/requirements.txt, installed by
+  # .github/workflows/benchmarks.yml). Benchmark results depend on the exact
+  # pinned versions, so updates are monthly and major bumps are ignored;
+  # a maintainer should bump major versions deliberately and re-baseline.
+  - package-ecosystem: "pip"
+    directory: "/benchmarks"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "deps"
+    labels:
+      - "dependencies"
+    groups:
+      benchmark-requirements:
+        patterns:
+          - "*"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
