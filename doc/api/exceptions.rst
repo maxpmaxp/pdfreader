@@ -37,7 +37,11 @@ The focused categories are:
 * :class:`~pdfreader.exceptions.ParseException` for PDF structure. The
   existing :class:`~pdfreader.exceptions.ParserException` remains the parser
   syntax exception, while :class:`~pdfreader.exceptions.EOFException` covers
-  truncated input and remains a separate legacy type.
+  truncated input. ``EOFException`` is not a ``ParserException``. Up to
+  pdfreader 0.2.0 it derived directly from ``Exception``; it is now a
+  ``ParseException`` and therefore also a ``PDFException`` and a
+  ``ValueError``. Code that wraps parsing in ``except ValueError`` now also
+  catches truncated input, while ``except ParserException`` never did.
 * :class:`~pdfreader.exceptions.BufferReadError` when a parser read runs past
   the start or end of the input, for example an empty or non-PDF file. It is a
   ``ParseException`` and remains a ``TypeError`` for compatibility.
@@ -56,7 +60,34 @@ The focused categories are:
   resource dictionaries.
 * :class:`~pdfreader.exceptions.ExtractionException` for page-content
   interpretation. :class:`~pdfreader.UnknownGlyphError` also remains a
-  ``UnicodeError``.
+  ``UnicodeError``. :class:`~pdfreader.exceptions.ImageConversionError` is the
+  subclass raised when an image cannot be converted to a Pillow image, for
+  example for an ICC colour space with an unsupported number of components.
+* :class:`~pdfreader.exceptions.PersistentIndexError` for
+  :class:`~pdfreader.PersistentIndex` failures caused by the input or its
+  environment (a PDF that changed while an index was built, a destination
+  that would overwrite the PDF, exceeded size limits), with
+  :class:`~pdfreader.exceptions.IndexFormatError` for malformed index data.
+  Both remain ``ValueError`` subclasses, as the plain ``ValueError`` they
+  replace. ``PersistentIndex.load`` never raises: an unusable sidecar is
+  ignored and reported through ``last_load_status``.
+
+Programming errors are not PDF errors
+-------------------------------------
+
+Calling the API incorrectly is not a property of the PDF, so it keeps the
+built-in exceptions and is not a ``PDFException``: unknown extraction
+categories and a ``start_page`` below 1 raise ``ValueError``, wrong argument
+types raise ``TypeError``, a second active streaming iterator on one viewer
+raises ``RuntimeError``, and saving a ``PersistentIndex`` with a document that
+was not opened with it raises ``ValueError``. Fix the calling code rather than
+catching these.
+
+Malformed input is expected to surface as a ``PDFException``. A few
+low-level failures on heavily corrupted files can still escape as built-in
+``KeyError``, ``AttributeError``, ``TypeError`` or ``IndexError``; the test
+suite fuzzes truncated and byte-flipped sample PDFs and tracks these. Treat
+them as bugs and report them.
 
 Structured troubleshooting context
 -----------------------------------
@@ -95,3 +126,6 @@ as ``error.__cause__``.
 .. autoclass:: pdfreader.exceptions.NavigationException
 .. autoclass:: pdfreader.exceptions.ResourceException
 .. autoclass:: pdfreader.exceptions.ExtractionException
+.. autoclass:: pdfreader.exceptions.ImageConversionError
+.. autoclass:: pdfreader.exceptions.PersistentIndexError
+.. autoclass:: pdfreader.exceptions.IndexFormatError

@@ -41,7 +41,8 @@ Installing the package puts a ``pdfreader`` script on your path
 Synopsis::
 
   pdfreader [-h] [--json] [--pages SPEC] [--diagnostics] [--cache-stats]
-            [-o PATH] [--version] [input]
+            [--password PASSWORD | --password-file PATH | --password-env NAME]
+            [-v] [-o PATH] [--version] [input]
 
 .. list-table::
    :header-rows: 1
@@ -61,13 +62,25 @@ Synopsis::
      - Collect unresolved-glyph diagnostics while rendering.
    * - ``--cache-stats``
      - Include document and viewer cache statistics.
+   * - ``--password-file PATH``
+     - Read the password of an encrypted PDF from ``PATH``. See
+       :ref:`cli-encrypted`.
+   * - ``--password-env NAME``
+     - Read the password of an encrypted PDF from the environment variable
+       ``NAME``.
+   * - ``--password PASSWORD``
+     - Give the password on the command line. Visible to other users in
+       process listings and kept in shell history; prefer one of the two
+       options above. The three password options are mutually exclusive.
+   * - ``-v``, ``--verbose``
+     - Show the library's log messages on standard error: ``-v`` for
+       warnings, ``-vv`` for debug output with tracebacks. Without it they are
+       discarded; see :ref:`cli-stderr`.
    * - ``-o PATH``, ``--output PATH``
      - Write the report to ``PATH`` instead of standard output. ``-`` means
        standard output. Default: ``-``.
    * - ``--version``
      - Print the version and exit with status 0.
-
-There is no option to supply a password; see :ref:`cli-encrypted`.
 
 Read a file
 -----------
@@ -111,7 +124,9 @@ Select pages
 
 ``--pages`` takes a comma-separated list of one-based page numbers and
 inclusive ranges. The report lists the pages in ascending order, without
-duplicates, whatever order you write them in.
+duplicates, whatever order you write them in. Ranges are checked against the
+page count before they are expanded, so an absurd one such as
+``1-999999999`` is rejected at once with the usage error below.
 
 .. code-block:: console
 
@@ -132,6 +147,8 @@ number of selected pages. Rejected specifications exit with status 2:
   pdfreader: invalid page selection '1-'; use one-based ranges such as 3-5
   $ pdfreader --pages 5 annotated-garden-notice.pdf
   pdfreader: page 5 does not exist (document has 1 page)
+  $ pdfreader --pages 1-999999999 annotated-garden-notice.pdf
+  pdfreader: page 2 does not exist (document has 1 page)
 
 Open-ended ranges such as ``2-`` and negative numbers are not supported.
 
@@ -160,6 +177,9 @@ does not leave a partial report. The output path must not be the input file:
 Exit statuses
 -------------
 
+The statuses are a stable contract. Scripts may branch on them; any status
+not listed here is not produced by the command.
+
 .. list-table::
    :header-rows: 1
    :widths: 10 30 60
@@ -172,34 +192,53 @@ Exit statuses
      - The report was written. A PDF with damaged stream data can still exit
        0; see :ref:`cli-stderr`.
    * - ``1``
-     - Read or parse failure
-     - Empty or non-PDF input, missing header or ``startxref``, a truncated
-       file, an encrypted PDF that needs a password, or any other error
-       raised while reading the PDF.
+     - Other read failure
+     - The generic fallback: any failure while reading that is not
+       classified as ``3`` or ``4`` (an unexpected error, or an operating
+       system error while reading the PDF).
    * - ``2``
      - Usage or I/O failure
      - Unknown option or extra argument (reported by ``argparse``), invalid
        or out-of-range ``--pages``, input path missing, unreadable or a
-       directory, output path invalid or equal to the input, or a failure
-       writing the output (including a closed pipe).
+       directory, an unreadable password file or unset password variable,
+       output path invalid or equal to the input, or a failure writing the
+       output file.
+   * - ``3``
+     - Encrypted PDF
+     - The PDF needs a password and none was given, the given password is
+       wrong, or the PDF uses encryption that pdfreader does not support
+       (:class:`~pdfreader.exceptions.EncryptionException`).
+   * - ``4``
+     - Malformed PDF
+     - Empty or non-PDF input, missing header or ``startxref``, a truncated
+       or corrupted file, or any other
+       :class:`~pdfreader.exceptions.PDFException` raised while reading.
+   * - ``141``
+     - Output pipe closed
+     - Standard output was closed by the reader, for example ``| head``
+       (128 plus ``SIGPIPE``, the status shells report for a process killed
+       by that signal). Nothing is printed. Not used for ``-o`` files.
 
-No other statuses are produced by the command itself. Messages go to standard
-error as ``pdfreader: <message>``, and never include paths, passwords or PDF
-content. Status 1 messages are deliberately generic: they do not name the
-exception class. To see the exact cause, open the file with the Python API and
-read :doc:`malformed-pdfs`.
+Messages go to standard error as ``pdfreader: <message>``, and never include
+paths, passwords or PDF content. Messages for statuses ``1`` and ``4`` are
+deliberately generic: they do not name the exception class. To see the exact
+cause, open the file with the Python API and read :doc:`malformed-pdfs`.
+Existing scripts that test only for non-zero keep working; scripts that
+compared against ``1`` for every read failure should now also accept ``3`` and
+``4``.
 
 .. code-block:: console
 
   $ pdfreader missing.pdf
   pdfreader: opening input file does not exist          # exit 2
   $ pdfreader empty.pdf
-  pdfreader: unable to read PDF input; check the PDF format and retry   # exit 1
+  pdfreader: the PDF is malformed or damaged and cannot be parsed   # exit 4
   $ pdfreader encrypted-board-memo.pdf
-  pdfreader: unable to read PDF input; check the PDF format and retry   # exit 1
+  pdfreader: the PDF is encrypted and needs a password; use --password-file or --password-env   # exit 3
   $ pdfreader --bogus annotated-garden-notice.pdf
   usage: pdfreader [-h] [--json] [--pages SPEC] [--diagnostics] [--cache-stats]
-                   [-o PATH] [--version]
+                   [--password PASSWORD | --password-file PATH | --password-env NAME]
+                   [-v] [-o PATH] [--version]
                    [input]
   pdfreader: error: unrecognized arguments: --bogus   # exit 2
 
@@ -230,14 +269,38 @@ page does not capture.)
 Encrypted PDFs
 --------------
 
-The command has no ``--password`` option and always tries the empty password.
-A PDF that needs a user password therefore fails with status 1 and the generic
-read-failure message shown above. A file that is encrypted but opens with an
-empty password is read normally.
+Without a password option the command tries the empty password, so an
+encrypted file that opens with an empty password is read normally. A PDF that
+needs a user password exits with status 3. Supply the password in one of three
+ways:
 
-To read a password-protected PDF, use the Python API, which accepts a
-``password`` argument. Catch :class:`~pdfreader.exceptions.InvalidPasswordError`
-to tell a wrong password from other failures:
+.. code-block:: console
+
+  $ printf '%s\n' 'qwerty' > password.txt && chmod 600 password.txt
+  $ pdfreader --password-file password.txt encrypted-board-memo.pdf
+  $ PDF_PASSWORD=qwerty pdfreader --password-env PDF_PASSWORD encrypted-board-memo.pdf
+  $ pdfreader --password qwerty encrypted-board-memo.pdf
+
+.. warning::
+
+   A value given with ``--password`` is part of the command line. Other users
+   of the machine can read it in the process list while the command runs, and
+   your shell stores it in its history file. Use ``--password-file`` (a file
+   only you can read) or ``--password-env`` (the value is not in the process
+   arguments, though it is in the environment of the process) for anything but
+   throwaway test files. A password that starts with ``-`` must be written
+   ``--password=-value``.
+
+The file given to ``--password-file`` holds the password on a single line in
+UTF-8; the final line ending is removed and nothing else is trimmed. It is
+limited to 64 KiB. A missing or unreadable file, a file with several lines and
+an unset variable are usage errors (status 2). The password is never printed,
+neither in messages nor in the report.
+
+A wrong password also exits with status 3, with a message that tells it apart
+from a missing one. The Python API accepts a ``password`` argument too, and
+:class:`~pdfreader.exceptions.InvalidPasswordError` tells a wrong password from
+other failures:
 
 .. doctest::
 
@@ -252,6 +315,8 @@ to tell a wrong password from other failures:
   >>> with open(path, 'rb') as stream:
   ...     PDFDocument(stream, password='qwerty').header.version
   '1.6'
+  >>> main(['--password-file', os.path.join(samples_dir, 'missing.txt'), path])
+  2
 
 See the encrypted-file section of :doc:`tutorial` for the viewer variant.
 
@@ -317,6 +382,12 @@ forms because ``tonumber`` leaves numbers unchanged:
 
   $ pdfreader --json annotated-garden-notice.pdf | jq -c '.pages[0].annotations[0].rect | map(tonumber)'
   [72,644.6397,210.88,658.9997]
+
+This encoding is deliberate and is part of ``schema_version`` ``2``. Writing
+reals as JSON numbers would change the type of existing fields for every
+consumer (a break that requires a new ``schema_version``) and would round
+values that a decimal string keeps exactly. The rule is therefore the same
+everywhere: integers are numbers, reals are strings.
 
 In Python, use ``float(x)`` or ``Decimal(str(x))`` for each element. The same
 rule applies to any other numeric PDF value in the report, such as image
@@ -390,8 +461,8 @@ Checking a single file by status alone:
   $ pdfreader --json -o /dev/null annotated-garden-notice.pdf; echo "exit=$?"
   exit=0
   $ pdfreader --json -o /dev/null empty.pdf; echo "exit=$?"
-  pdfreader: unable to read PDF input; check the PDF format and retry
-  exit=1
+  pdfreader: the PDF is malformed or damaged and cannot be parsed
+  exit=4
 
 Remember that exit 0 means the report was produced, not that the PDF is
 valid; see :doc:`malformed-pdfs`.
@@ -430,39 +501,41 @@ standard error or change what a pipe sees:
 
 * **Library logging.** pdfreader logs through Python's :mod:`logging`
   module. Some filters log with ``exception`` when a stream cannot be decoded
-  and then carry on, and Python prints those records to standard error even
-  though no handler is configured. The command then exits 0 with that page's
-  text empty or incomplete. With a copy of ``annotated-garden-notice.pdf`` in which ten
-  bytes of the page content stream were overwritten:
+  and then carry on, so the command exits 0 with that page's text empty or
+  incomplete. The command discards these records by default, so standard error
+  carries only the command's own messages. Use ``-v`` to see them as one
+  line each, or ``-vv`` for debug output including tracebacks. With a copy of
+  ``annotated-garden-notice.pdf`` in which ten bytes of the page content
+  stream were overwritten:
 
   .. code-block:: console
 
     $ pdfreader corrupt-stream.pdf > report.txt; echo "exit=$?"
-    Skipping broken stream
-    Traceback (most recent call last):
-      File ".../pdfreader/filters/flate.py", line 22, in decode
-        data = zlib.decompress(data)
-    zlib.error: Error -3 while decompressing data: invalid distance too far back
+    exit=0
+    $ pdfreader -v corrupt-stream.pdf > report.txt; echo "exit=$?"
+    pdfreader: WARNING: Skipping broken stream
     exit=0
 
-  The ``Text:`` section of that report is ``(none)``. To keep logs out of a
-  pipeline, redirect: ``pdfreader --json file.pdf 2>pdfreader.log``. To treat
-  such a file as a failure, check that ``text`` is non-empty, or capture stderr
-  and fail if it is not empty.
+  The ``Text:`` section of that report is ``(none)``. To treat such a file as
+  a failure, run with ``-v`` and fail if standard error is not empty, or check
+  that ``text`` is non-empty. The ``pdfreader`` logger's handlers are restored
+  when the command returns, so calling :func:`pdfreader.cli.main` from your
+  own program does not change your logging setup.
 
 * **Closed pipes.** If the reader exits early, for example ``| head``, the
-  write fails and the command reports it and exits with status 2. In a pipe
-  the status you see is the last command's unless ``pipefail`` is set:
+  command stops quietly with status 141. In a pipe the status you see is the
+  last command's unless ``pipefail`` is set, in which case the pipeline
+  reports 141 as for any process ended by ``SIGPIPE``:
 
   .. code-block:: console
 
     $ pdfreader --json library-annual-report.pdf | head -c 20
     {
       "cache_statistic
-    pdfreader: writing standard output failed: Broken pipe
 
   The report is written in one piece, so use ``-o`` and read the file when you
-  only need part of a large report.
+  only need part of a large report. A failure while writing an ``-o`` file is
+  a usage error (status 2).
 
 * **Argument errors.** ``argparse`` prints the usage text to standard error and
   exits with status 2.
@@ -470,11 +543,11 @@ standard error or change what a pipe sees:
 Limits
 ------
 
-* Read-only: no editing, password input, OCR, rasterizing or form filling.
+* Read-only: no editing, OCR, rasterizing or form filling.
 * The report is built in memory before anything is written. A large document
   with all pages selected produces a large report; use ``--pages`` to bound it.
 * Text order follows the content stream, not the visual layout.
-* Status 1 hides the specific cause. Use the Python API to see the exception
+* Statuses 1 and 4 hide the specific cause. Use the Python API to see the exception
   class and its ``context`` (:doc:`malformed-pdfs`).
 
 For the Python equivalents of everything above, start with :doc:`tutorial`,
