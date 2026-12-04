@@ -17,6 +17,7 @@ from io import BytesIO
 from . import __version__
 from .exceptions import EncryptionException, InvalidPasswordError, PDFException
 from .types.native import IndirectReference, Stream
+from .types.objects import Page, PageTreeNode
 from .viewer import PageDoesNotExist, SimplePDFViewer
 
 
@@ -247,7 +248,9 @@ def _safe_pdf_value(value, depth=0):
             "type": "stream",
             "length": len(value.stream),
         }
-    if depth >= 5:
+    if depth >= 5 or isinstance(value, (Page, PageTreeNode)):
+        # A resolved page reaches the whole page tree through /Parent and
+        # /Kids; never expand it.
         return {"type": type(value).__name__}
     if isinstance(value, dict):
         return {
@@ -275,6 +278,35 @@ def _safe_uri(value):
     return _safe_pdf_value(value)
 
 
+def _destination_summary(value):
+    """Summarise a ``/Dest`` or ``/D`` value without expanding pages.
+
+    An explicit
+    destination array keeps its shape, for example ``[page, "XYZ", left, top,
+    zoom]``, but the page, which the library resolves to the whole page
+    dictionary, becomes the page's ``indirect_reference`` object. A named
+    destination written as a byte string is decoded when it is valid UTF-8
+    (otherwise it stays a ``bytes`` summary). A remote
+    destination's integer page index is unchanged. A destination dictionary
+    keeps its keys, with ``D`` summarised the same way.
+    """
+    if isinstance(value, dict) and not isinstance(value, (Page, PageTreeNode)):
+        return {
+            str(key): (
+                _destination_summary(item) if key == "D"
+                else _safe_pdf_value(item)
+            )
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        if not value:
+            return []
+        raw = list.__getitem__(value, 0) if isinstance(value, list) else value[0]
+        raw = getattr(raw, "_array_source_reference", raw)
+        return [_safe_pdf_value(raw)] + [_safe_pdf_value(item) for item in value[1:]]
+    return _safe_uri(value)
+
+
 def _annotation_summary(annotation):
     summary = {
         "subtype": _safe_pdf_value(_get_pdf_value(annotation, "Subtype")),
@@ -290,11 +322,11 @@ def _annotation_summary(annotation):
             action_summary["uri"] = _safe_uri(uri)
         destination = _get_pdf_value(action, "D")
         if destination is not None:
-            action_summary["destination"] = _safe_pdf_value(destination)
+            action_summary["destination"] = _destination_summary(destination)
         summary["action"] = action_summary
     destination = _get_pdf_value(annotation, "Dest")
     if destination is not None:
-        summary["destination"] = _safe_pdf_value(destination)
+        summary["destination"] = _destination_summary(destination)
     return summary
 
 
@@ -552,8 +584,27 @@ def _os_error_message(action, error):
     return "{} failed: {}".format(action, os.strerror(error.errno))
 
 
+def _report_error(message):
+    """Print ``pdfreader: <message>`` to standard error, if it is open.
+
+    When the process was started with standard error closed ``sys.stderr`` is
+    ``None``, and ``print(file=None)`` would write the message to standard
+    output, which carries the report.
+    """
+    stream = sys.stderr
+    if stream is None:
+        return
+    try:
+        print("pdfreader: {}".format(message), file=stream)
+        stream.flush()
+    except (IOError, OSError, ValueError):
+        pass
+
+
 def _open_input(path):
     if path == "-":
+        if sys.stdin is None:
+            raise CLIError("standard input is closed")
         try:
             return BytesIO(sys.stdin.buffer.read()), True, "stdin"
         except (IOError, OSError) as error:
@@ -601,6 +652,8 @@ def _silence_standard_output():
 
 def _write_output(path, content):
     if path == "-":
+        if sys.stdout is None:
+            raise CLIError("standard output is closed; use -o to write a file")
         try:
             sys.stdout.write(content)
             sys.stdout.flush()
@@ -615,6 +668,8 @@ def _write_output(path, content):
         with open(path, "w", encoding="utf-8", newline="\n") as output:
             output.write(content)
     except (IOError, OSError) as error:
+        if error.errno == errno.ENOENT:
+            raise CLIError("output directory does not exist")
         raise CLIError(_os_error_message("writing output", error))
 
 
@@ -693,7 +748,10 @@ class _LibraryLogging(object):
             handler = logging.NullHandler()
             level = logging.WARNING
         else:
-            handler = logging.StreamHandler(sys.stderr)
+            if sys.stderr is None:
+                handler = logging.NullHandler()
+            else:
+                handler = logging.StreamHandler(sys.stderr)
             handler.setFormatter(_LibraryLogFormatter(self.verbosity > 1))
             level = logging.DEBUG if self.verbosity > 1 else logging.WARNING
         self.logger.handlers = [handler]
@@ -726,6 +784,9 @@ def main(argv=None):
 def _run(args):
     password_supplied = False
     try:
+        if args.output == "-" and sys.stdout is None:
+            # Fail before reading the PDF, so the cause is not hidden.
+            raise CLIError("standard output is closed; use -o to write a file")
         selected_pages = _parse_page_ranges(args.pages)
         password = _read_password(args)
         password_supplied = password is not None
@@ -760,32 +821,22 @@ def _run(args):
         _silence_standard_output()
         return EXIT_BROKEN_PIPE
     except CLIError as error:
-        print("pdfreader: {}".format(error), file=sys.stderr)
+        _report_error(str(error))
         return EXIT_USAGE
     except EncryptionException as error:
-        print(
-            "pdfreader: {}".format(
-                _decryption_message(error, password_supplied)
-            ),
-            file=sys.stderr,
-        )
+        _report_error(_decryption_message(error, password_supplied))
         return EXIT_ENCRYPTED
     except PDFException:
-        print(
-            "pdfreader: the PDF is malformed or damaged and cannot be parsed",
-            file=sys.stderr,
+        _report_error(
+            "the PDF is malformed or damaged and cannot be parsed"
         )
         return EXIT_MALFORMED
     except (IOError, OSError):
-        print(
-            "pdfreader: unable to read PDF input; check that it is a readable PDF",
-            file=sys.stderr,
-        )
+        _report_error("unable to read PDF input; check that it is a readable PDF")
         return EXIT_FAILURE
     except Exception:
-        print(
-            "pdfreader: unable to read PDF input; check the PDF format and retry",
-            file=sys.stderr,
+        _report_error(
+            "unable to read PDF input; check the PDF format and retry"
         )
         return EXIT_FAILURE
 
