@@ -103,6 +103,27 @@
         "selective_resolved_resource_objects": 1
       },
       "semantic_sha256": "9f3432982929ef301ed79e2e8f48c8ad4605fe6a27a852b2501603264f680b90"
+    },
+    "stream_pages_text": {
+      "facts": {
+        "page_count": 12,
+        "strings": 158
+      },
+      "semantic_sha256": "f33458068a2977d0e50445715c7e96e9e807148eec2a1bc581dd05fbc2ad01ab"
+    },
+    "parse_tutorial_mapped": {
+      "facts": {
+        "header_version": "1.6",
+        "page_count": 12
+      },
+      "semantic_sha256": "8132a9465e1ce6e253bb032e3100fe13aa8b7d4edbc702acf25cd08d1381f6f9"
+    },
+    "reopen_with_persistent_index": {
+      "facts": {
+        "index_status": "loaded",
+        "page_count": 128
+      },
+      "semantic_sha256": "d07b6c5cd260e14b95119cc4aa307d7ab9d6204ebd7b9eed95b08b9a29b82b39"
     }
   },
   "fixtures": {

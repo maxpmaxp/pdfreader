@@ -3,7 +3,11 @@ from typing import BinaryIO, Iterator, Optional
 
 from pdfreader import (
     CacheLimits,
+    ImageConversionError,
+    IndexFormatError,
     PDFDocument,
+    PDFException,
+    PersistentIndexError,
     SimplePDFViewer,
     UnknownGlyphError,
 )
@@ -61,3 +65,19 @@ def handle_error(error: UnknownGlyphError) -> GlyphInfo:
 
 def make_stream() -> BinaryIO:
     return BytesIO(b"%PDF")
+
+
+def classify_failure(error: Exception) -> str:
+    if isinstance(error, IndexFormatError):
+        return "index-format"
+    if isinstance(error, PersistentIndexError):
+        return "index"
+    if isinstance(error, ImageConversionError):
+        return "image"
+    if isinstance(error, PDFException):
+        return str(error.context)
+    return "other"
+
+
+def is_value_error(error: PersistentIndexError) -> ValueError:
+    return error

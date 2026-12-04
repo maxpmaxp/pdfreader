@@ -7,7 +7,8 @@ from .exceptions import (
     InvalidEncryptionObjectError, InvalidFilterError, InvalidPasswordError,
     NavigationException,
     ParseException, ParserException, PDFException, ResourceException,
-    EOFException, UnsupportedEncryptionError, UnsupportedFilterError,
+    EOFException, PersistentIndexError, UnsupportedEncryptionError,
+    UnsupportedFilterError,
 )
 from .filters import apply_filter
 from .types.native import apply_filter_multi
@@ -295,6 +296,88 @@ class BufferReadErrorTests(unittest.TestCase):
 
     def test_header_only_input(self):
         self.assert_malformed(b"%PDF-1.4\n")
+
+
+class InputErrorClassTests(unittest.TestCase):
+    """Input failures use the PDFException hierarchy, usage errors do not."""
+
+    def test_new_classes_keep_their_builtin_bases(self):
+        from . import (
+            ImageConversionError, IndexFormatError, PersistentIndexError,
+        )
+
+        self.assertTrue(issubclass(PersistentIndexError, PDFException))
+        self.assertTrue(issubclass(PersistentIndexError, ValueError))
+        self.assertTrue(issubclass(IndexFormatError, PersistentIndexError))
+        self.assertTrue(issubclass(ImageConversionError, ExtractionException))
+        self.assertTrue(issubclass(ImageConversionError, ValueError))
+
+    def test_eof_exception_is_a_value_error_but_not_a_parser_exception(self):
+        self.assertTrue(issubclass(EOFException, ValueError))
+        self.assertTrue(issubclass(EOFException, PDFException))
+        self.assertFalse(issubclass(EOFException, ParserException))
+
+    def test_index_state_errors_are_pdf_exceptions(self):
+        import os
+        import tempfile
+        from io import BytesIO
+        from . import PDFDocument, PersistentIndex
+        from .index import _fingerprint
+
+        samples = os.path.join(
+            os.path.dirname(os.path.dirname(__file__)),
+            "doc", "examples", "pdfs",
+        )
+        with open(os.path.join(samples, "library-annual-report.pdf"),
+                  "rb") as source:
+            data = source.read()
+        with tempfile.TemporaryDirectory() as directory:
+            index = PersistentIndex(os.path.join(directory, "x.idx"))
+            document = PDFDocument(BytesIO(data), index=index)
+            # An index limit is an input problem, not a programming error.
+            index.max_index_bytes = 10
+            with self.assertRaises(PersistentIndexError) as raised:
+                document.save_index()
+            self.assertIsInstance(raised.exception, ValueError)
+            self.assertIsInstance(raised.exception, PDFException)
+
+            # Using an index with a document opened without it is a usage
+            # error and stays a plain ValueError.
+            other = PDFDocument(BytesIO(data))
+            with self.assertRaises(ValueError) as raised:
+                PersistentIndex(os.path.join(directory, "y.idx")).save(other)
+            self.assertNotIsInstance(raised.exception, PDFException)
+
+            with self.assertRaises(PersistentIndexError):
+                _fingerprint(object())
+
+    def test_malformed_index_values_raise_index_format_error(self):
+        from . import IndexFormatError
+        from .index import _decode_value
+
+        with self.assertRaises(IndexFormatError) as raised:
+            _decode_value(["bogus"])
+        self.assertIsInstance(raised.exception, ValueError)
+
+    def test_streaming_usage_errors_stay_builtin(self):
+        from .streaming import ExtractionCategories
+
+        with self.assertRaises(ValueError) as raised:
+            ExtractionCategories.normalize("nope")
+        self.assertNotIsInstance(raised.exception, PDFException)
+
+    def test_unsupported_icc_component_count_is_a_conversion_error(self):
+        from . import ImageConversionError
+        from .pillow import PILImageMixin
+        from .types.native import Array
+
+        class Profile(object):
+            N = 2
+
+        with self.assertRaises(ImageConversionError) as raised:
+            PILImageMixin.get_pil_colorspace(Array(["ICCBased", Profile()]))
+        self.assertIsInstance(raised.exception, ExtractionException)
+        self.assertIsInstance(raised.exception, ValueError)
 
 
 if __name__ == "__main__":

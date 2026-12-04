@@ -7,6 +7,7 @@ import datetime
 import errno
 import hashlib
 import json
+import logging
 import math
 import os
 import sys
@@ -14,12 +15,29 @@ from decimal import Decimal
 from io import BytesIO
 
 from . import __version__
+from .exceptions import EncryptionException, InvalidPasswordError, PDFException
 from .types.native import IndirectReference, Stream
 from .viewer import PageDoesNotExist, SimplePDFViewer
 
 
 SCHEMA = "pdfreader.cli"
 SCHEMA_VERSION = 2
+
+#: Process exit statuses (a documented contract, see doc/cli.rst).
+EXIT_OK = 0
+#: Any read failure that is not classified below.
+EXIT_FAILURE = 1
+#: Usage error or an I/O problem with the input or output path.
+EXIT_USAGE = 2
+#: Encrypted PDF: password missing or wrong, or unsupported encryption.
+EXIT_ENCRYPTED = 3
+#: Malformed, truncated or otherwise unparsable PDF (a PDFException).
+EXIT_MALFORMED = 4
+#: Standard output was closed by the reader (128 + SIGPIPE, as in shells).
+EXIT_BROKEN_PIPE = 141
+
+#: Upper bound for the size of a ``--password-file``.
+_MAX_PASSWORD_FILE_BYTES = 64 * 1024
 
 
 class CLIError(Exception):
@@ -57,6 +75,34 @@ def _parser():
         action="store_true",
         help="include document and viewer cache statistics",
     )
+    password = parser.add_mutually_exclusive_group()
+    password.add_argument(
+        "--password",
+        metavar="PASSWORD",
+        help="user password of an encrypted PDF; WARNING: visible to other "
+             "users in process listings and kept in shell history, prefer "
+             "--password-file or --password-env",
+    )
+    password.add_argument(
+        "--password-file",
+        metavar="PATH",
+        help="read the password of an encrypted PDF from PATH (a single "
+             "line; the final line ending is ignored)",
+    )
+    password.add_argument(
+        "--password-env",
+        metavar="NAME",
+        help="read the password of an encrypted PDF from the environment "
+             "variable NAME",
+    )
+    parser.add_argument(
+        "-v",
+        "--verbose",
+        action="count",
+        default=0,
+        help="show library log messages on standard error (-v: warnings, "
+             "-vv: debug)",
+    )
     parser.add_argument(
         "-o",
         "--output",
@@ -72,12 +118,16 @@ def _parser():
     return parser
 
 
-def parse_page_selection(spec):
-    """Return sorted one-based page numbers from a comma-separated spec."""
+def _parse_page_ranges(spec):
+    """Return sorted, merged ``(first, last)`` one-based ranges, or ``None``.
+
+    The ranges are never expanded here, so a specification such as
+    ``1-999999999`` costs the same as ``1-2``.
+    """
     if not spec:
         return None
 
-    pages = set()
+    ranges = []
     for item in spec.split(","):
         item = item.strip()
         if not item:
@@ -106,24 +156,62 @@ def parse_page_selection(spec):
                         spec
                     )
                 )
-            pages.update(range(first, last + 1))
         else:
             try:
-                page = int(item)
+                first = last = int(item)
             except ValueError:
                 raise CLIError(
                     "invalid page selection {!r}; use one-based numbers".format(
                         spec
                     )
                 )
-            if page < 1:
+            if first < 1:
                 raise CLIError(
                     "invalid page selection {!r}; page numbers start at 1".format(
                         spec
                     )
                 )
-            pages.add(page)
-    return sorted(pages)
+        ranges.append((first, last))
+
+    merged = []
+    for first, last in sorted(ranges):
+        if merged and first <= merged[-1][1] + 1:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], last))
+        else:
+            merged.append((first, last))
+    return merged
+
+
+def _expand_page_ranges(ranges, page_count):
+    """Return the selected pages, rejecting any beyond ``page_count``.
+
+    The check runs on the ranges before anything is expanded, so an absurd
+    range is rejected without allocating it.
+    """
+    for first, last in ranges:
+        if last > page_count:
+            raise CLIError(
+                "page {} does not exist (document has {} page{})".format(
+                    max(first, page_count + 1),
+                    page_count,
+                    "" if page_count == 1 else "s",
+                )
+            )
+    return [
+        page for first, last in ranges for page in range(first, last + 1)
+    ]
+
+
+def parse_page_selection(spec):
+    """Return sorted one-based page numbers from a comma-separated spec.
+
+    This expands every range; the command itself keeps ranges unexpanded
+    until the page count is known.
+    """
+    ranges = _parse_page_ranges(spec)
+    if ranges is None:
+        return None
+    return [page for first, last in ranges for page in range(first, last + 1)]
 
 
 def _binary_reference(value):
@@ -310,12 +398,15 @@ def _diagnostic_summary(diagnostic):
 
 
 def build_report(stream, selected_pages=None, collect_diagnostics=False,
-                 include_cache_statistics=False, input_kind="file"):
-    viewer = SimplePDFViewer(
-        stream,
-        collect_glyph_diagnostics=collect_diagnostics,
-    )
+                 include_cache_statistics=False, input_kind="file",
+                 password=None, page_ranges=None):
+    options = {"collect_glyph_diagnostics": collect_diagnostics}
+    if password is not None:
+        options["password"] = password
+    viewer = SimplePDFViewer(stream, **options)
     page_count = _page_count(viewer)
+    if page_ranges is not None:
+        selected_pages = _expand_page_ranges(page_ranges, page_count)
     if selected_pages is None:
         selected_pages = list(range(1, page_count + 1))
     invalid_pages = [page for page in selected_pages if page > page_count]
@@ -490,12 +581,32 @@ def _ensure_distinct_output(input_path, output_path):
         raise CLIError("output path must differ from the input PDF")
 
 
+class _BrokenPipe(Exception):
+    """Standard output was closed by the reader (for example ``| head``)."""
+
+
+def _is_broken_pipe(error):
+    return isinstance(error, BrokenPipeError) or error.errno == errno.EPIPE
+
+
+def _silence_standard_output():
+    """Point stdout at the null device so the interpreter's exit-time flush
+    does not report the closed pipe again."""
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+    except (AttributeError, OSError, ValueError):
+        pass
+
+
 def _write_output(path, content):
     if path == "-":
         try:
             sys.stdout.write(content)
             sys.stdout.flush()
         except (IOError, OSError) as error:
+            if _is_broken_pipe(error):
+                raise _BrokenPipe()
             raise CLIError(_os_error_message("writing standard output", error))
         except UnicodeError:
             raise CLIError("writing standard output failed: text encoding error")
@@ -507,18 +618,126 @@ def _write_output(path, content):
         raise CLIError(_os_error_message("writing output", error))
 
 
+def _read_password(args):
+    """Return the password selected on the command line, or ``None``.
+
+    The value is never echoed in messages.
+    """
+    if args.password is not None:
+        return args.password
+    if args.password_env is not None:
+        value = os.environ.get(args.password_env)
+        if value is None:
+            raise CLIError("password environment variable is not set")
+        return value
+    if args.password_file is not None:
+        try:
+            with open(args.password_file, "rb") as source:
+                data = source.read(_MAX_PASSWORD_FILE_BYTES + 1)
+        except (IOError, OSError) as error:
+            if error.errno == errno.ENOENT:
+                raise CLIError("password file does not exist")
+            raise CLIError(_os_error_message("reading password file", error))
+        if len(data) > _MAX_PASSWORD_FILE_BYTES:
+            raise CLIError("password file is too large")
+        try:
+            text = data.decode("utf-8")
+        except UnicodeError:
+            raise CLIError("password file must be UTF-8 text")
+        # Only the line ending is removed; other whitespace is part of it.
+        if text.endswith("\n"):
+            text = text[:-1]
+            if text.endswith("\r"):
+                text = text[:-1]
+        if "\n" in text:
+            raise CLIError("password file must contain a single line")
+        return text
+    return None
+
+
+class _LibraryLogFormatter(logging.Formatter):
+    """One-line records; tracebacks only at debug verbosity."""
+
+    def __init__(self, with_traceback):
+        super(_LibraryLogFormatter, self).__init__(
+            "pdfreader: %(levelname)s: %(message)s"
+        )
+        self._with_traceback = with_traceback
+
+    def formatException(self, exc_info):
+        if self._with_traceback:
+            return super(_LibraryLogFormatter, self).formatException(exc_info)
+        return ""
+
+
+class _LibraryLogging(object):
+    """Route library log records to a quiet handler for one command run.
+
+    Without ``-v`` the records are dropped instead of reaching Python's
+    last-resort handler, so standard error carries only the command's own
+    messages. ``-v`` shows warnings and ``-vv`` debug output with tracebacks.
+    The ``pdfreader`` logger is restored afterwards because ``main`` can be
+    called from other programs.
+    """
+
+    def __init__(self, verbosity):
+        self.verbosity = verbosity
+
+    def __enter__(self):
+        self.logger = logging.getLogger("pdfreader")
+        self.saved = (
+            list(self.logger.handlers), self.logger.level,
+            self.logger.propagate,
+        )
+        if self.verbosity <= 0:
+            handler = logging.NullHandler()
+            level = logging.WARNING
+        else:
+            handler = logging.StreamHandler(sys.stderr)
+            handler.setFormatter(_LibraryLogFormatter(self.verbosity > 1))
+            level = logging.DEBUG if self.verbosity > 1 else logging.WARNING
+        self.logger.handlers = [handler]
+        self.logger.setLevel(level)
+        self.logger.propagate = False
+        return self
+
+    def __exit__(self, *exc_info):
+        self.logger.handlers, level, self.logger.propagate = self.saved
+        self.logger.setLevel(level)
+
+
+def _decryption_message(error, password_supplied):
+    if isinstance(error, InvalidPasswordError):
+        if password_supplied:
+            return "the supplied password is incorrect or access is not permitted"
+        return (
+            "the PDF is encrypted and needs a password; use --password-file "
+            "or --password-env"
+        )
+    return "the PDF uses encryption that cannot be handled"
+
+
 def main(argv=None):
     args = _parser().parse_args(argv)
+    with _LibraryLogging(args.verbose):
+        return _run(args)
+
+
+def _run(args):
+    password_supplied = False
     try:
-        selected_pages = parse_page_selection(args.pages)
+        selected_pages = _parse_page_ranges(args.pages)
+        password = _read_password(args)
+        password_supplied = password is not None
         stream, should_close, input_kind = _open_input(args.input)
         try:
             report = build_report(
                 stream,
-                selected_pages=selected_pages,
                 collect_diagnostics=args.diagnostics,
                 include_cache_statistics=args.cache_stats,
                 input_kind=input_kind,
+                password=password,
+                page_ranges=selected_pages,
             )
         finally:
             if should_close:
@@ -536,22 +755,39 @@ def main(argv=None):
             content = human_report(report)
         _ensure_distinct_output(args.input, args.output)
         _write_output(args.output, content)
-        return 0
+        return EXIT_OK
+    except _BrokenPipe:
+        _silence_standard_output()
+        return EXIT_BROKEN_PIPE
     except CLIError as error:
         print("pdfreader: {}".format(error), file=sys.stderr)
-        return 2
+        return EXIT_USAGE
+    except EncryptionException as error:
+        print(
+            "pdfreader: {}".format(
+                _decryption_message(error, password_supplied)
+            ),
+            file=sys.stderr,
+        )
+        return EXIT_ENCRYPTED
+    except PDFException:
+        print(
+            "pdfreader: the PDF is malformed or damaged and cannot be parsed",
+            file=sys.stderr,
+        )
+        return EXIT_MALFORMED
     except (IOError, OSError):
         print(
             "pdfreader: unable to read PDF input; check that it is a readable PDF",
             file=sys.stderr,
         )
-        return 1
+        return EXIT_FAILURE
     except Exception:
         print(
             "pdfreader: unable to read PDF input; check the PDF format and retry",
             file=sys.stderr,
         )
-        return 1
+        return EXIT_FAILURE
 
 
 if __name__ == "__main__":

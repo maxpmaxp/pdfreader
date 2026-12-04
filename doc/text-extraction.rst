@@ -65,14 +65,17 @@ Diagnostics limits:
   increment ``count``.
 * Each entry keeps at most 16 distinct page numbers and 16 distinct resource
   names; ``contexts_truncated`` becomes ``True`` when more were seen.
-* There is no cap on the number of distinct entries, so a document with many
-  fonts and unmapped codes grows the collection. Call ``clear()`` between
-  pages if that matters, or use :doc:`streaming` with the ``diagnostics``
-  category, which clears per page.
+* By default there is no cap on the number of distinct entries, so a document
+  with many fonts and unmapped codes grows the collection. Call ``clear()``
+  between pages if that matters, or use :doc:`streaming` with the
+  ``diagnostics`` category, which clears per page. To bound memory, set
+  ``viewer.glyph_diagnostics.max_entries = 1000`` before rendering. Once ``max_entries`` distinct entries exist,
+  occurrences of codes that are not yet recorded are counted in ``glyph_diagnostics.overflow`` (reset by
+  ``clear()``) instead of being stored; recorded entries keep counting.
 * A code is recorded before the resolver runs, so codes your resolver maps
   still appear in the diagnostics.
-* The collection is a plain ordered dictionary with no locking. Use one viewer
-  per thread.
+* The collection is a plain ordered dictionary with no locking. It is not
+  thread-safe: use one viewer (and one diagnostics object) per thread.
 
 ``font_key`` is a stable identity within the current document. ``font_name``
 is display metadata and may be missing or duplicated. ``raw_code`` contains
@@ -133,6 +136,28 @@ example ``"warn"`` or ``"strict"``) raises ``ValueError``.
 ``raise``
   Raise :class:`~pdfreader.UnknownGlyphError`. Inspect ``error.glyph`` for the
   structured font and source-code information.
+
+The policy and the resolver apply to each unresolved code individually. In a
+string that mixes codes, the codes that a ``ToUnicode`` map or an encoding
+resolves keep their text and only the unresolved ones are replaced or escaped.
+The exception is a font that has no reliable mapping at all (a simple font
+without ``/Encoding`` or ``ToUnicode`` whose base encoding the PDF
+specification does not define, or a CID font whose CMap only maps codes to
+CIDs): every code of such a font is unresolved, because pdfreader's historical
+Latin-1 guess is not a reliable mapping, so ``replace`` and ``escape`` apply to
+the whole string. Use ``glyph_resolver`` to supply the mapping for those fonts.
+
+There is deliberately no ``warn`` policy. A warning has no useful default
+destination in a library, and a once-per-code warning needs the same
+per-document state as the diagnostics: use ``diagnose`` and read
+``viewer.glyph_diagnostics`` (or log from a ``glyph_resolver`` that returns
+``None``).
+
+The resolver is called once per occurrence and its results are not cached,
+because resolvers may be stateful. The per-occurrence overhead is small (on
+the order of microseconds); if your resolver is expensive, memoize it
+yourself, for example with :func:`functools.lru_cache` keyed by
+``(info.font_key, info.code_hex)``.
 
 Precedence for one unresolved code, in order:
 

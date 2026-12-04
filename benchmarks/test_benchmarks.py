@@ -954,5 +954,51 @@ class ExternalBenchmarkTests(unittest.TestCase):
         self.assertEqual(1, len(owner._canvas_cache))
 
 
+class WorkloadCoverageTests(unittest.TestCase):
+    """Semantic checks for the stream, mapped-input, and reopen workloads."""
+
+    def check(self, name):
+        return benchmark_run._worker(ALL_CASES_BY_NAME[name], "runtime")
+
+    def expected(self, name):
+        return benchmark_run._load_expected()["cases"][name]
+
+    def test_new_cases_are_listed_and_have_expected_digests(self):
+        for name in (
+            "stream_pages_text",
+            "parse_tutorial_mapped",
+            "reopen_with_persistent_index",
+        ):
+            self.assertIn(name, benchmark_run.CASES_BY_NAME)
+            result = self.check(name)
+            wanted = self.expected(name)
+            self.assertEqual(wanted["semantic_sha256"], result["semantic_sha256"])
+            self.assertEqual(wanted["facts"], result["facts"])
+
+    def test_stream_pages_covers_every_page_in_order(self):
+        case = ALL_CASES_BY_NAME["stream_pages_text"]
+        with open(os.path.join(benchmark_run.FIXTURE_ROOT, case.fixture), "rb") as source:
+            owner, records, summary, unused = benchmark_run._execute_case(
+                case, source, [1], 1
+            )
+            self.assertEqual(
+                list(range(1, 13)), [record.page_number for record in records]
+            )
+            self.assertEqual(12, summary["page_count"])
+            owner.close()
+
+    def test_mapped_parse_matches_ordinary_parse(self):
+        self.assertEqual(
+            self.expected("parse_tutorial")["semantic_sha256"],
+            self.expected("parse_tutorial_mapped")["semantic_sha256"],
+        )
+        result = self.check("parse_tutorial_mapped")
+        self.assertIn("input_mapped", result["object_statistics"])
+
+    def test_persistent_index_reopen_loads_the_saved_index(self):
+        result = self.check("reopen_with_persistent_index")
+        self.assertEqual("loaded", result["facts"]["index_status"])
+
+
 if __name__ == "__main__":
     unittest.main()

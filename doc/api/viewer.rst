@@ -76,6 +76,14 @@ For a task-oriented workflow that starts with an extraction symptom, see
 
 .. autoclass:: pdfreader.GlyphDiagnostics
 
+   .. attribute:: max_entries
+
+      Optional cap on distinct entries (``None``, the default, is unlimited).
+
+   .. attribute:: overflow
+
+      Number of occurrences dropped because ``max_entries`` was reached.
+
    .. automethod:: clear
 
 Custom glyph resolution

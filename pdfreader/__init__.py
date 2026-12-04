@@ -9,7 +9,8 @@ from .exceptions import (
     InvalidEncryptionObjectError, InvalidFilterError, InvalidPasswordError,
     NavigationException,
     ParseException, ParserException, PDFException, ResourceException,
-    EOFException, UnsupportedEncryptionError, UnsupportedFilterError,
+    EOFException, ImageConversionError, IndexFormatError,
+    PersistentIndexError, UnsupportedEncryptionError, UnsupportedFilterError,
 )
 from .index import PersistentIndex
 from .streaming import (

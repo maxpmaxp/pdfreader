@@ -1,4 +1,5 @@
 import logging
+import warnings
 log = logging.getLogger(__name__)
 
 from ..cache import create_cache, mapping_cache_statistics, normalize_cache_limits
@@ -314,7 +315,14 @@ class PDFViewer(ContextualViewer):
         return result
 
     def clear_caches(self):
-        """Clear caches without invalidating the current viewer page."""
+        """Release cached pages, objects, decoders, and canvases.
+
+        The current page wrapper stays usable, but the viewer re-navigates to
+        it: the rendered canvas is reset (empty until :meth:`render` is called
+        again), and the content stream and resources are rebuilt from the
+        current extraction mode. Lookup indexes are kept. Like the rest of the
+        viewer, this method is not thread-safe.
+        """
         current_page = None
         if self.current_page_number in self._pages:
             current_page = self._pages[self.current_page_number]
@@ -434,8 +442,21 @@ class PDFViewer(ContextualViewer):
 
         This property is deprecated in favor of ``viewer.canvas.annotations``.
         It remains available throughout the 0.2.x release series and will not
-        be removed before 0.3.0.
+        be removed before 0.3.0. Reading it emits a :class:`DeprecationWarning`
+        (reported once per call site by the standard warnings filters).
 
         :getter: Returns the current page annotations, or ``None`` when absent.
+                 When the viewer's extraction intent excludes annotations the
+                 canvas is not populated, and the value is read lazily from
+                 the current page, as in earlier releases.
         """
-        return self.canvas.annotations
+        warnings.warn(
+            "PDFViewer.annotations is deprecated; use "
+            "viewer.canvas.annotations instead",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        value = self.canvas.annotations
+        if value is None and not self.extraction_intent.needs_annotations:
+            return self.current_page.Annots
+        return value
