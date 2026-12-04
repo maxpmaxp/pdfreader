@@ -221,13 +221,35 @@ your application needs, and retain a fallback for a different PDF parser or a
 repairing tool when the input is untrusted or business-critical. pdfreader does
 not rewrite, sanitize, rasterize, or OCR a damaged file.
 
+.. _malformed-stream-lengths:
+
+Stream lengths
+--------------
+
+pdfreader treats a stream's ``/Length`` as a hint. It is used only when it is
+an integer (not a real number, name, string, boolean or null), is not negative,
+does not exceed the bytes left in the file, and is followed by ``endstream``.
+This also applies when ``/Length`` is an indirect reference that resolves to
+such a value. In every other case, including a missing ``/Length``, a reference
+to an object that does not exist, a reference chain or cycle, and a length that
+is too large, the parser scans for ``endstream`` instead and returns the data
+found before it. A missing ``/Length`` entry is filled in with the length of
+the data found; an unusable one keeps the value the file declared. A stream
+with no ``endstream`` at all still raises a
+:class:`~pdfreader.exceptions.ParserException`.
+
+A reference to an object that is not defined, for example one whose generation
+number does not match, is the null object, as ISO 32000-1 requires; looking it
+up ends after the file has been scanned once.
+
 Useful limits and boundaries
 ----------------------------
 
 * The PDF header must be discoverable in the parser's supported header window;
   a missing header is a structural error.
-* A missing or invalid ``startxref``, trailer, object, stream length, or page
-  tree entry can fail at construction or later, when that value is requested.
+* A missing or invalid ``startxref``, trailer, object, or page tree entry can
+  fail at construction or later, when that value is requested. A missing or
+  unusable stream ``/Length`` does not: see :ref:`malformed-stream-lengths`.
 * The parser targets the PDF 1.7 data model and recognizes a PDF 2.0 header,
   but PDF 2.0 feature support remains feature-specific. See
   :doc:`pdf-compatibility`.

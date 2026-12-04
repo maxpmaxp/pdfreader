@@ -2,7 +2,7 @@ import logging
 import re
 
 from ..constants import WHITESPACE_CODES, EOL, SP
-from ..exceptions import ParserException
+from ..exceptions import ParseException, ParserException
 from ..types import *
 from ..types.xref import TYPE_FREE, TYPE_IN_USE
 
@@ -473,6 +473,7 @@ class RegistryPDFParser(PDFParser):
         self.reset(self.header.offset)
         self.brute_force_state = self.get_state()
         self.brute_force_lookup_stack = []
+        self._skip_length_lookup = False
         self.xref_lookup_stack = set()
 
     def set_security_handler(self, handler):
@@ -634,17 +635,33 @@ class RegistryPDFParser(PDFParser):
         """
         tasks_stack = [self.brute_force_state]
         deepest_state = None
+        # (object start, deepest object start) pairs that already failed with
+        # BruteForceRecursion. Meeting a pair again means the nested lookup made
+        # no progress (the awaited object does not exist), so the object is
+        # parsed once more with its stream length lookup disabled instead of
+        # being retried forever.
+        recursions = set()
+        no_progress = set()
         while tasks_stack:
             bf_state = tasks_stack.pop()
             self.set_state(bf_state)
             self.maybe_spaces_or_comments()
+            start = self.buffer.position
+            self._skip_length_lookup = start in no_progress
             try:
                 obj = self.body_element() # can be either indirect object, startxref or trailer
             except BruteForceRecursion:
                 tasks_stack.append(bf_state)
                 self.skip_until_next_indirect_object()
                 deepest_state = self.get_state()
-                tasks_stack.append(deepest_state)
+                key = (start, self.buffer.position)
+                if key in recursions:
+                    no_progress.add(start)
+                else:
+                    recursions.add(key)
+                    tasks_stack.append(deepest_state)
+            finally:
+                self._skip_length_lookup = False
 
         self.brute_force_state = deepest_state or self.get_state() # save state for the next BF
         return obj
@@ -704,16 +721,24 @@ class RegistryPDFParser(PDFParser):
         self.maybe_spaces_or_comments()
 
     def _stream(self, d):
-        length = d['Length']
-        if isinstance(length, IndirectReference):
+        length = d.get('Length')
+        if isinstance(length, IndirectReference) and not self._skip_length_lookup:
             # Stream length may come as an indirect object.
             # See https://stackoverflow.com/questions/50325459/how-to-parse-a-binary-pdf-stream-of-unknown-length/50334477#50334477
             # And also https://github.com/maxpmaxp/pdfreader/issues/34 where an example is.
+            #
+            # /Length is only a hint, so a length that cannot be resolved must not
+            # fail the stream: the declared reference is kept and the data is
+            # located by scanning for `endstream`.
             buffer_state = self.get_state()
-            d['Length'] = self.locate_object(length.num, length.gen)
-            self.set_state(buffer_state)
-        res = super(RegistryPDFParser, self)._stream(d)
-        return res
+            try:
+                d['Length'] = self.locate_object(length.num, length.gen)
+            except (ParseException, RecursionError):
+                logging.debug("Cannot resolve stream length {} {} R: scanning for endstream".format(
+                    length.num, length.gen))
+            finally:
+                self.set_state(buffer_state)
+        return super(RegistryPDFParser, self)._stream(d)
 
     def indirect_object(self):
         if not self._record_indirect_object_offsets:
