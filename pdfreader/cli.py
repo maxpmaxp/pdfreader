@@ -278,7 +278,7 @@ def _safe_uri(value):
     return _safe_pdf_value(value)
 
 
-def _destination_summary(value):
+def _destination_summary(value, depth=0):
     """Summarise a ``/Dest`` or ``/D`` value without expanding pages.
 
     An explicit
@@ -288,13 +288,17 @@ def _destination_summary(value):
     destination written as a byte string is decoded when it is valid UTF-8
     (otherwise it stays a ``bytes`` summary). A remote
     destination's integer page index is unchanged. A destination dictionary
-    keeps its keys, with ``D`` summarised the same way.
+    keeps its keys, with ``D`` summarised the same way. Nesting is bounded
+    like :func:`_safe_pdf_value`, so a destination dictionary whose ``D`` leads
+    back to itself cannot recurse without end.
     """
+    if depth >= 5:
+        return _safe_pdf_value(value, depth)
     if isinstance(value, dict) and not isinstance(value, (Page, PageTreeNode)):
         return {
             str(key): (
-                _destination_summary(item) if key == "D"
-                else _safe_pdf_value(item)
+                _destination_summary(item, depth + 1) if key == "D"
+                else _safe_pdf_value(item, depth + 1)
             )
             for key, item in value.items()
         }

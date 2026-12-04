@@ -447,11 +447,19 @@ class PDFViewer(ContextualViewer):
             log.warning("Page /Contents is neither a stream nor an array: ignored")
             return b""
         parts = []
+        skipped = 0
         for item in contents:
             if isinstance(item, StreamBasedObject):
                 parts.append(item.filtered)
-            elif item is not None:
-                log.warning("Page /Contents array entry is not a stream: skipped")
+            else:
+                skipped += 1
+        if skipped:
+            # One summary line, not one per entry: an array of a million bad
+            # entries must not flood the log.
+            log.warning(
+                "Page /Contents array: skipped %d entr%s that %s null, dangling or not a stream",
+                skipped, "y" if skipped == 1 else "ies", "is" if skipped == 1 else "are",
+            )
         return b''.join(parts)
 
     @property

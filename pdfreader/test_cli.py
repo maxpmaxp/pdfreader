@@ -392,6 +392,18 @@ class CLITests(unittest.TestCase):
         root = pdf.add("<< /Type /Catalog /Pages %d 0 R >>" % pages)
         return pdf.build(root=root), page2
 
+    def test_self_referencing_destination_dictionary_is_bounded(self):
+        # /A << /S /GoTo /D 6 0 R >> with 6 0 obj << /D 6 0 R >> used to
+        # recurse until RecursionError and fail the whole report.
+        cycle = {}
+        cycle["D"] = cycle
+        summary = cli._destination_summary(cycle)
+        depth = 0
+        while isinstance(summary, dict) and "D" in summary:
+            summary = summary["D"]
+            depth += 1
+        self.assertLessEqual(depth, 6)
+
     def test_destinations_do_not_expand_page_objects(self):
         data, page2 = self._destination_pdf()
         status, output, error = self.run_cli(["--json", "--pages", "1", "-"],

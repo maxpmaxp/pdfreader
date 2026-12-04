@@ -74,6 +74,19 @@ class BlankPageTests(unittest.TestCase):
         self.assertEqual(strings, ["Hello"])
         self.assertIn(b"Hello", stream)
 
+    def test_skipped_entries_are_reported_in_one_warning(self):
+        data = page_pdf(
+            b"/Contents [null 9 0 R 5 0 R 4 0 R 42 43 44]",
+            {4: TEXT, 5: b"<< /A 1 >>"},
+        )
+        logging.disable(logging.NOTSET)
+        with self.assertLogs(level="WARNING") as captured:
+            strings, _ = self.render(data)
+        self.assertEqual(strings, ["Hello"])
+        warnings = [r for r in captured.records if "Contents array" in r.getMessage()]
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("skipped 5 entries", warnings[0].getMessage())
+
     def test_array_of_only_unusable_entries_is_blank(self):
         self.assert_blank(page_pdf(b"/Contents [null 9 0 R 42]"))
 
