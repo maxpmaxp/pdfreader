@@ -105,8 +105,10 @@ Parameters, status and errors
   reasons above, and the document was parsed normally).
 
 ``PDFDocument.save_index()``
-  Publishes the sidecar. It raises ``ValueError`` when the document was not
-  opened with that index and :class:`~pdfreader.exceptions.PersistentIndexError`
+  Publishes the sidecar. It raises ``ValueError`` when the document was
+  opened with a different index, ``TypeError`` when the argument is not a
+  :class:`~pdfreader.document.PersistentIndex`, and
+  :class:`~pdfreader.exceptions.PersistentIndexError`
   when the PDF is encrypted, changed while the index was built, would be
   overwritten by the index path, or exceeds the size limits
   (``max_index_bytes`` 64 MiB, ``max_xref_sections`` 4096, ``max_xref_entries``
