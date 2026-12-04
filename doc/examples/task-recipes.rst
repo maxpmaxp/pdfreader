@@ -18,7 +18,7 @@
 Task-oriented PDF extraction recipes
 ====================================
 
-These recipes use the public 0.2.x API and keep the result close to the
+These recipes use the public 0.3.x API and keep the result close to the
 PDF data model. Use :class:`~pdfreader.document.PDFDocument` for raw objects,
 page resources, and streams. Use :class:`~pdfreader.viewer.SimplePDFViewer`
 when page-content operators should be interpreted into a
@@ -150,7 +150,7 @@ behavioral example.
 Annotations are page objects, not decoded page text. The current page exposes
 its raw annotation array through ``viewer.canvas.annotations``; a page without
 annotations exposes ``None``. The compatibility alias ``viewer.annotations``
-is deprecated in the 0.2.x series.
+is deprecated in the 0.3.x series.
 
 .. doctest::
 

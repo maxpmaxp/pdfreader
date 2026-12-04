@@ -1,5 +1,36 @@
-pdfreader 0.3.0.dev0 (unreleased)
----------------------------------
+pdfreader 0.3.0
+---------------
+
+Upgrade notes
+~~~~~~~~~~~~~
+
+Read these before upgrading from 0.2.0. The command-line interface, persistent
+indexes, page-at-a-time streaming, selective resource resolution and the type
+stubs are new in this release and are not upgrade concerns.
+
+- the exception hierarchy is richer: ``ParserException`` is now a
+  ``PDFException`` and malformed input that used to surface as a bare
+  ``TypeError``, ``AttributeError``, ``KeyError`` or ``OSError`` (empty or
+  non-PDF input, damaged catalogs and page trees, PDFs shorter than 1024 bytes
+  opened from disk, an unterminated string, a ``startxref`` that points at a
+  stream without ``/Type``) now raises a ``PDFException`` subclass; code that
+  caught the built-in type keeps working where the new exception still derives
+  from it, and a few low-level failures can still escape as built-in
+  exceptions on heavily damaged files
+- the wheel no longer contains test modules; ``python -m pdfreader.tests`` runs
+  from a clone or the source distribution
+- stream ``/Length`` is treated as a validated hint: files that raised or hung
+  now parse, ``Stream['Length']`` can be a non-integer (null, name, reference)
+  when the file declared something unusable and can be an integer where a
+  scan-found stream used to keep a reference; use ``Stream.declared_length``
+  and ``Stream.length`` for the declared and actual lengths
+- ``to_Pillow()`` raises ``ImageConversionError`` (a ``ValueError``) when the
+  decoded data is far shorter than the declared size, instead of allocating
+  memory for it
+- ``PDFDocument(..., password=...)`` also accepts ``bytes``; a password that is
+  not ``str``, ``bytes`` or ``None`` raises ``TypeError``
+- ``PDFViewer.annotations`` emits a ``DeprecationWarning``; it stays available
+  throughout the 0.3.x series
 
 Fixes
 ~~~~~

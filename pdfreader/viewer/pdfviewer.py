@@ -468,8 +468,8 @@ class PDFViewer(ContextualViewer):
         Compatibility alias for :attr:`canvas.annotations`.
 
         This property is deprecated in favor of ``viewer.canvas.annotations``.
-        It remains available throughout the 0.2.x release series and will not
-        be removed before 0.3.0. Reading it emits a :class:`DeprecationWarning`
+        It remains available throughout the 0.3.x release series and will not
+        be removed before 0.4.0. Reading it emits a :class:`DeprecationWarning`
         (reported once per call site by the standard warnings filters).
 
         :getter: Returns the current page annotations, or ``None`` when absent.
