@@ -398,6 +398,9 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
     #: Reflects current graphical state. :class:`~pdfreader.viewer.GraphicsStateStack` instance.
     gss = None
 
+    #: Current page resources. :class:`~pdfreader.viewer.Resources` instance.
+    resources = None
+
     #: Contains current page number
     current_page_number = None
 
@@ -472,7 +475,7 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
                     self.current_page,
                     resources_stack=rs,
                     intent=form_intent,
-                    lazy=True,
+                    lazy=not form_intent.full,
                 )
                 subviewer = FormViewer(xobj.filtered, resources, self.gss,
                                        decoder_cache=self._decoder_cache,

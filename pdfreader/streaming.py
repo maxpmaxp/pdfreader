@@ -247,7 +247,7 @@ class StreamingPageIterator(object):
             try:
                 self._release_page(suppress=True)
             finally:
-                self._restore_diagnostics()
+                self._restore_diagnostics(suppress=True)
             raise
 
         # Keep only the page currently being interpreted. The ordinary
@@ -265,7 +265,7 @@ class StreamingPageIterator(object):
             try:
                 self._release_page(suppress=True)
             finally:
-                self._restore_diagnostics()
+                self._restore_diagnostics(suppress=True)
             raise
 
         try:
@@ -275,7 +275,7 @@ class StreamingPageIterator(object):
             try:
                 self._release_page(suppress=True)
             finally:
-                self._restore_diagnostics()
+                self._restore_diagnostics(suppress=True)
             raise
 
         self.next_page += 1
@@ -295,7 +295,7 @@ class StreamingPageIterator(object):
             finally:
                 self._restore_diagnostics()
 
-    def _restore_diagnostics(self):
+    def _restore_diagnostics(self, suppress=False):
         if self._diagnostics_was_enabled is not None:
             self.viewer.glyph_diagnostics.enabled = (
                 self._diagnostics_was_enabled
@@ -304,14 +304,6 @@ class StreamingPageIterator(object):
         if getattr(self.viewer, "_extraction_intent", None) \
                 is self._extraction_intent:
             self.viewer._extraction_intent = self._previous_extraction_intent
-            previous_defer_initial_resources = getattr(
-                self.viewer, "_defer_initial_resources", False
-            )
-            if self._previous_extraction_intent is None:
-                # Restoring ordinary mode must not eagerly reload an unused
-                # malformed resource while the iterator is closing. An
-                # explicit later access to viewer.resources remains strict.
-                self.viewer._defer_initial_resources = True
             try:
                 if (
                     self._previous_page_number is not None
@@ -324,16 +316,17 @@ class StreamingPageIterator(object):
                     self.viewer.clear_caches()
             except Exception:
                 # Do not leave selective interpretation active after cleanup
-                # fails. The caller receives the restoration error and can
-                # decide how to handle the malformed original page.
+                # fails. The caller receives the restoration error.
                 self.viewer._extraction_intent = self._previous_extraction_intent
+                # The selective stream/resources no longer describe the
+                # restored mode; make a later render() fail instead of
+                # silently producing partial content. navigate() recovers.
+                self.viewer.stream = None
                 if getattr(self.viewer, "_streaming_iterator", None) is self:
                     self.viewer._streaming_iterator = None
-                raise
-            finally:
-                self.viewer._defer_initial_resources = (
-                    previous_defer_initial_resources
-                )
+                if not suppress:
+                    # An original extraction error stays the reported one.
+                    raise
         if getattr(self.viewer, "_streaming_iterator", None) is self:
             self.viewer._streaming_iterator = None
 

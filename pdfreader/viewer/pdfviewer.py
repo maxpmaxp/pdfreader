@@ -105,19 +105,6 @@ class ContextualViewer(object):
     def extraction_intent(self):
         return self._extraction_intent or DEFAULT_EXTRACTION_INTENT
 
-    @property
-    def resources(self):
-        if getattr(self, "_resources_deferred", False):
-            resources = self.get_resources()
-            self._resources = resources
-            self._resources_deferred = False
-        return self._resources
-
-    @resources.setter
-    def resources(self, value):
-        self._resources = value
-        self._resources_deferred = False
-
     def get_handler_name(self, obj, stage):
         name = stage
         if isinstance(obj, Operator):
@@ -157,6 +144,11 @@ class ContextualViewer(object):
         """ Renders current page onto current canvas by interpreting content stream(s) commands.
             Charnges: graphical state, canvas.
         """
+        if self.stream is None:
+            raise NavigationException(
+                "Page content is unavailable after an interrupted state "
+                "restore. Call navigate() to reload the page."
+            )
         parser = self.parser_class(self.stream)
         for obj in parser.objects():
             self.notify(obj)
@@ -259,7 +251,6 @@ class PDFViewer(ContextualViewer):
         self, fobj, password='', cache_limits=None, index=None, use_mmap=False
     ):
         """ Constructor method """
-        self._defer_initial_resources = True
         self.cache_limits = normalize_cache_limits(cache_limits)
         self._pages = create_cache(self.cache_limits.pages)
         self.current_page_number = None
@@ -274,7 +265,6 @@ class PDFViewer(ContextualViewer):
             super(PDFViewer, self).__init__(
                 None, Resources(), self.graphics_state_stack_class()
             )
-            self._defer_initial_resources = False
         except BaseException:
             if hasattr(self, "doc"):
                 self.doc.close()
@@ -425,14 +415,7 @@ class PDFViewer(ContextualViewer):
         if self.extraction_intent.needs_annotations:
             self.canvas.annotations = self.current_page.Annots
         self.gss = GraphicsStateStack()
-        if (
-            getattr(self, "_defer_initial_resources", False)
-            and self._extraction_intent is None
-        ):
-            self._resources_deferred = True
-        else:
-            self.resources = self.get_resources()
-            self._resources_deferred = False
+        self.resources = self.get_resources()
 
         # get content stream
         if not self.extraction_intent.needs_content:
