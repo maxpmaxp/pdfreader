@@ -9,6 +9,12 @@ from .exceptions import BufferReadError, EOFException
 # byte while preserving the parser's existing bytes-based API.
 _BYTE_VALUES = tuple(bytes([value]) for value in range(256))
 
+# Largest single file read ``Buffer.read`` issues when a request spans many
+# blocks. Bounding it keeps an untrusted length (for example a stream /Length)
+# from forcing a huge up-front allocation: memory is only used for bytes that
+# actually exist in the input.
+_BULK_READ_CHUNK = 256 * 1024
+
 
 class Buffer(object):
     """
@@ -316,6 +322,27 @@ class Buffer(object):
             recovery_action="check that the input is a complete, valid PDF",
         )
 
+    def _read_forward_bulk(self, remaining):
+        """Read ``remaining`` bytes after the window in large file reads.
+
+        Returns ``None`` (leaving the buffer untouched) when the input is
+        shorter than requested so the block loop reports the usual error.
+        """
+        offset = self.last_block_offset + len(self.data)
+        chunks = []
+        position = offset
+        while position - offset < remaining:
+            size = min(_BULK_READ_CHUNK, remaining - (position - offset))
+            chunk = self._read_chunk(position, size)
+            if len(chunk) != size:
+                return None
+            chunks.append(chunk)
+            position += size
+        data = b''.join(chunks)
+        keep = min(remaining, self.block_size)
+        self._set_window(position - keep, data[-keep:], keep)
+        return data
+
     def read(self, n):
         chunks = []
         remaining = n
@@ -339,6 +366,11 @@ class Buffer(object):
             chunks.append(self.data[self.index:self.index + size])
             self.index += size
             remaining -= size
+            if remaining > self.block_size and self.index == len(self.data):
+                bulk = self._read_forward_bulk(remaining)
+                if bulk is not None:
+                    chunks.append(bulk)
+                    remaining = 0
         return b''.join(chunks)
 
     def read_backward(self, n):
