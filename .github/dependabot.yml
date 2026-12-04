@@ -31,8 +31,12 @@ updates:
   #     "setuptools>=40.8.0" are left alone (the default "auto" raises them).
   #   * ignore lists every package whose pin or cap is intentional, including
   #     exact pins and caps for old Pythons that would otherwise be changed.
-  # What remains is mypy, whose upper bound in the setup.py "typing" extra we
-  # do want widened (e.g. "<2" to "<3"). Major bumps are still ignored.
+  # mypy is ignored too: setup.py pins "mypy==0.971" for Python older than 3.8
+  # (an exact pin that "increase-if-necessary" cannot protect, because the
+  # latest mypy never satisfies it), and the "mypy>=1.13,<3" range for newer
+  # Pythons is widened by hand. As a result this entry opens no PRs today; it
+  # stays so that a future dependency is reviewed deliberately: add it here
+  # only when raising its floor is intended. Major bumps are ignored anyway.
   # No pip entry for /doc: doc/requirements.txt only holds "sphinx>=7.0" and
   # "-r ../requirements.txt" (which would rewrite the root file), and all of
   # it is covered by the ignores here, so such an entry could only do harm.
@@ -63,6 +67,7 @@ updates:
       - dependency-name: "sphinx"
       - dependency-name: "coverage"
       - dependency-name: "flake8"
+      - dependency-name: "mypy"
 
   # Benchmark requirements (benchmarks/requirements.txt, installed by
   # .github/workflows/benchmarks.yml). Benchmark results depend on the exact
