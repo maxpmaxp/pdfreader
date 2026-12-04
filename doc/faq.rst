@@ -1,5 +1,5 @@
 .. meta::
-   :description: Answers to common pdfreader questions: scanned PDFs, text order, passwords, large files and memory, garbled or missing characters, and supported Python versions.
+   :description: Answers to common pdfreader questions: scanned PDFs, text order, passwords, large files and memory, garbled or missing characters, and Python versions.
    :og:title: pdfreader FAQ: common questions about extracting PDF text in Python
    :og:description: Short answers with links for scanned PDFs, reading order, encrypted files, memory use, and unknown glyphs.
    :og:site_name: pdfreader documentation

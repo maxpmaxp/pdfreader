@@ -5,6 +5,9 @@ include RELEASING.md
 include LICENSE
 include THIRD-PARTY-NOTICES
 include SECURITY.md
+include ROADMAP.md
+include requirements.txt
+include pyproject.toml
 graft pdfreader/codecs/cmaps
 graft pdfreader/parsers/cmap-samples
 global-include *.txt
@@ -13,6 +16,11 @@ recursive-include doc *.py
 recursive-include doc *.conf
 recursive-include doc *.png
 recursive-include doc *.pdf
+# Fixtures and checks used by the test suite, so that
+# `python -m pdfreader.tests` also passes from an unpacked sdist.
+recursive-include benchmarks *.py *.rst *.txt *.json
+recursive-include scripts *.py
+recursive-include tests *.py
 prune venv
 prune .venv
 prune doc/_build

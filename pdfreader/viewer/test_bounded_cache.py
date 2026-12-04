@@ -116,6 +116,20 @@ class BoundedViewerCacheTests(unittest.TestCase):
         viewer.navigate(1)
         self.assertEqual(1, viewer.current_page_number)
 
+    def test_without_page_limit_index_retains_page_wrappers_until_cleared(self):
+        # Documented in doc/large-files.rst: bounded memory needs ``pages``.
+        viewer = self.open_viewer(CacheLimits(resolved_objects=1))
+        first_page = weakref.ref(viewer.current_page)
+
+        for number in range(2, 13):
+            viewer.navigate(number)
+        gc.collect()
+        self.assertIsNotNone(first_page())
+
+        viewer.clear_caches()
+        gc.collect()
+        self.assertIsNone(first_page())
+
     def test_page_limit_alone_releases_evicted_page_wrappers(self):
         viewer = self.open_viewer(CacheLimits(pages=1))
         first_page = weakref.ref(viewer.current_page)

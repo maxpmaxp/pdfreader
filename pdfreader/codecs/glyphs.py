@@ -189,13 +189,25 @@ class GlyphDiagnostics(object):
 
     The collection is disabled by default. Repeated occurrences of the same
     font code increment a counter rather than appending another record.
+
+    ``max_entries`` optionally caps the number of distinct entries (default
+    ``None``: unlimited). Once the cap is reached, occurrences of codes that
+    are not already recorded are not stored; they are counted in
+    :attr:`overflow` instead. Entries already recorded keep counting.
+
+    The object is not thread-safe: use one viewer (and one diagnostics
+    object) per thread.
     """
 
-    def __init__(self, enabled=False, context_limit=16):
+    def __init__(self, enabled=False, context_limit=16, max_entries=None):
         if context_limit < 0:
             raise ValueError("context_limit must be non-negative")
+        if max_entries is not None and max_entries < 0:
+            raise ValueError("max_entries must be non-negative or None")
         self.enabled = bool(enabled)
         self.context_limit = context_limit
+        self.max_entries = max_entries
+        self.overflow = 0
         self._entries = OrderedDict()
 
     def __len__(self):
@@ -219,14 +231,23 @@ class GlyphDiagnostics(object):
     def clear(self):
         """Discard collected records without disabling collection."""
         self._entries.clear()
+        self.overflow = 0
 
     def record(self, info):
-        """Record an occurrence and return its aggregate diagnostic."""
+        """Record an occurrence and return its aggregate diagnostic.
+
+        Returns ``None`` when collection is disabled or when the occurrence
+        was dropped because ``max_entries`` distinct entries already exist.
+        """
         if not self.enabled:
             return None
         key = (info.font_key, info.raw_code, info.cid, info.gid)
         entry = self._entries.get(key)
         if entry is None:
+            if self.max_entries is not None \
+                    and len(self._entries) >= self.max_entries:
+                self.overflow += 1
+                return None
             entry = _DiagnosticEntry(info)
             self._entries[key] = entry
         entry.count += 1

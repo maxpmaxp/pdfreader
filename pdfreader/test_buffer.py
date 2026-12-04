@@ -2,7 +2,7 @@ import mmap
 import unittest
 from io import BytesIO
 
-from .buffer import Buffer
+from .buffer import Buffer, _BULK_READ_CHUNK
 
 
 class ShortReadBytesIO(BytesIO):
@@ -108,7 +108,36 @@ class BufferTest(unittest.TestCase):
             self.assertEqual(len(buffer.read(64 * 1024)), 64 * 1024)
 
         self.assertLessEqual(len(buffer.data), buffer.block_size)
-        self.assertLessEqual(stream.max_requested_size, buffer.block_size)
+        self.assertLessEqual(stream.max_requested_size, _BULK_READ_CHUNK)
+
+    def test_bulk_read_matches_block_reads_and_keeps_navigation(self):
+        payload = bytes(bytearray(range(256))) * 4096
+        for n in (1025, 5000, _BULK_READ_CHUNK + 7,
+                  3 * _BULK_READ_CHUNK + 1, len(payload) - 2000):
+            for start in (0, 1, 1023, 1024, 777):
+                buffer = Buffer(BytesIO(payload), start, 1024)
+                self.assertEqual(payload[start:start + n], buffer.read(n))
+                end = start + n
+                self.assertEqual(end, buffer.position)
+                self.assertEqual(payload[end:end + 1], buffer.current)
+                self.assertEqual(payload[end:end + 1], buffer.next())
+                self.assertEqual(payload[end + 1:end + 2], buffer.current)
+                buffer.prev()
+                buffer.prev()
+                self.assertEqual(payload[end - 1:end], buffer.current)
+                self.assertEqual(
+                    payload[end - 5:end], buffer.read_backward(5))
+
+    def test_bulk_read_past_eof_preserves_error_and_position(self):
+        payload = b'x' * 5000
+        buffer = Buffer(BytesIO(payload), 0, 1024)
+        with self.assertRaises(TypeError):
+            buffer.read(20000)
+        self.assertIsNone(buffer.current)
+        short = ShortReadBytesIO(payload, 100)
+        buffer = Buffer(short, 0, 1024)
+        self.assertEqual(payload, buffer.read(5000))
+        self.assertLessEqual(short.max_requested_size, _BULK_READ_CHUNK)
 
     def test_find_handles_a_token_across_block_boundaries(self):
         buffer = Buffer(b'abc--token--tail', 0, 4)

@@ -1,5 +1,6 @@
 import io
 import hashlib
+import shutil
 import json
 import os
 import struct
@@ -23,6 +24,31 @@ from pdfreader.index import (
 )
 from pdfreader.parsers.document import PDFParser
 from pdfreader.types import Name
+
+
+class _CountingFile(object):
+    """Count bytes read through a real file so hashing cost is observable."""
+
+    def __init__(self, path):
+        self.handle = open(path, "rb")
+        self.bytes_read = 0
+
+    def fileno(self):
+        return self.handle.fileno()
+
+    def read(self, size=-1):
+        data = self.handle.read(size)
+        self.bytes_read += len(data)
+        return data
+
+    def seek(self, offset, whence=0):
+        return self.handle.seek(offset, whence)
+
+    def tell(self):
+        return self.handle.tell()
+
+    def close(self):
+        self.handle.close()
 
 
 class PersistentIndexTest(unittest.TestCase):
@@ -261,6 +287,14 @@ class PersistentIndexTest(unittest.TestCase):
             lambda header: header.update({"format_version": 1})
         )
         self._document(data, index)
+        self.assertEqual("invalid", index.last_load_status)
+
+        self._rewrite_header(
+            lambda header: header.update(
+                {"format_version": PersistentIndex.format_version}
+            )
+        )
+        self._document(data, index)
         self.assertEqual("loaded", index.last_load_status)
 
     def test_forged_encryption_trailer_falls_back(self):
@@ -453,6 +487,165 @@ class PersistentIndexTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             index.remove()
         self.assertTrue(os.path.exists(pdf_path))
+
+
+class VerifyModeTest(unittest.TestCase):
+
+    def setUp(self):
+        self.tempdir = tempfile.mkdtemp()
+        self.pdf_path = os.path.join(self.tempdir, "document.pdf")
+        self.index_path = os.path.join(self.tempdir, "document.index")
+        with open(self.pdf_path, "wb") as target:
+            target.write(deep_page_tree_pdf())
+
+    def tearDown(self):
+        shutil.rmtree(self.tempdir)
+
+    def _build(self, verify):
+        index = PersistentIndex(self.index_path, verify=verify)
+        with open(self.pdf_path, "rb") as source:
+            PDFDocument(source, index=index).save_index()
+        return index
+
+    def _status(self, verify, path=None):
+        index = PersistentIndex(self.index_path, verify=verify)
+        with open(path or self.pdf_path, "rb") as source:
+            document = PDFDocument(source, index=index)
+            self.assertIsNotNone(document.header)
+        return index.last_load_status
+
+    def test_fast_fingerprint_failures_are_persistent_index_errors(self):
+        from pdfreader import PDFException, PersistentIndexError
+        from pdfreader.index import _fingerprint
+
+        class Proxy(object):
+            def __init__(self, target, **overrides):
+                self._target = target
+                self._overrides = overrides
+
+            def __getattr__(self, name):
+                if name in self._overrides:
+                    return self._overrides[name]
+                return getattr(self._target, name)
+
+        def broken(*args, **kwargs):
+            raise OSError("not seekable")
+
+        with open(self.pdf_path, "rb") as source:
+            for overrides in ({"tell": broken}, {"seek": broken},
+                              {"read": lambda size=-1: b""}):
+                with self.assertRaises(PersistentIndexError) as raised:
+                    _fingerprint(Proxy(source, **overrides), "fast")
+                self.assertIsInstance(raised.exception, PDFException)
+                self.assertIsInstance(raised.exception, ValueError)
+
+    def test_default_is_full_and_unknown_modes_are_rejected(self):
+        self.assertEqual("full", PersistentIndex(self.index_path).verify)
+        with self.assertRaises(ValueError):
+            PersistentIndex(self.index_path, verify="sampled")
+
+    def test_every_mode_round_trips(self):
+        for verify in PersistentIndex.verify_modes:
+            self._build(verify)
+            self.assertEqual("loaded", self._status(verify), verify)
+
+    def test_sidecar_requires_the_same_mode(self):
+        self._build("fast")
+        self.assertEqual("invalid", self._status("full"))
+        self.assertEqual("invalid", self._status("content"))
+        self._build("full")
+        self.assertEqual("invalid", self._status("fast"))
+
+    def test_copy_keeps_fast_and_content_but_not_full(self):
+        copy_path = os.path.join(self.tempdir, "copy.pdf")
+        shutil.copy2(self.pdf_path, copy_path)
+        for verify, expected in (
+            ("full", "invalid"), ("content", "loaded"), ("fast", "loaded")
+        ):
+            self._build(verify)
+            self.assertEqual(
+                expected, self._status(verify, copy_path), verify
+            )
+
+    def test_touch_keeps_content_but_not_fast_or_full(self):
+        for verify, expected in (
+            ("full", "invalid"), ("content", "loaded"), ("fast", "invalid")
+        ):
+            self._build(verify)
+            stat_result = os.stat(self.pdf_path)
+            os.utime(
+                self.pdf_path,
+                (stat_result.st_atime + 10, stat_result.st_mtime + 10),
+            )
+            self.assertEqual(expected, self._status(verify), verify)
+
+    def test_modified_content_is_rejected_by_every_mode(self):
+        for verify in PersistentIndex.verify_modes:
+            with open(self.pdf_path, "wb") as target:
+                target.write(deep_page_tree_pdf())
+            self._build(verify)
+            stat_result = os.stat(self.pdf_path)
+            with open(self.pdf_path, "r+b") as target:
+                target.seek(0)
+                target.write(b"%PDF-1.5")
+            os.utime(
+                self.pdf_path,
+                ns=(stat_result.st_atime_ns, stat_result.st_mtime_ns),
+            )
+            # Same size and mtime: the head block is sampled, so even the
+            # fast mode notices this edit.
+            self.assertEqual("invalid", self._status(verify), verify)
+
+    def test_fast_mode_reads_a_bounded_amount_of_a_large_file(self):
+        data = fixture_bytes("generated-large-stream.pdf")
+        size = len(data)
+        self.assertGreater(size, 2 * 1024 * 1024 - 1024)
+        with open(self.pdf_path, "wb") as target:
+            target.write(data)
+        costs = {}
+        for verify in ("full", "fast"):
+            self._build(verify)
+            counting = _CountingFile(self.pdf_path)
+            try:
+                index = PersistentIndex(self.index_path, verify=verify)
+                index.load(counting)
+                self.assertEqual("loaded", index.last_load_status)
+                costs[verify] = counting.bytes_read
+            finally:
+                counting.close()
+        self.assertLessEqual(costs["full"], size + 1024 * 1024)
+        self.assertLess(costs["fast"], size // 4)
+
+    def test_full_mode_hashes_a_file_backed_source_once_per_load(self):
+        self._build("full")
+        counting = _CountingFile(self.pdf_path)
+        try:
+            index = PersistentIndex(self.index_path)
+            index.load(counting)
+            self.assertEqual("loaded", index.last_load_status)
+            self.assertEqual(os.path.getsize(self.pdf_path),
+                             counting.bytes_read)
+        finally:
+            counting.close()
+
+    def test_file_changed_during_decode_is_detected_in_every_mode(self):
+        for verify in PersistentIndex.verify_modes:
+            with open(self.pdf_path, "wb") as target:
+                target.write(deep_page_tree_pdf())
+            index = self._build(verify)
+            original_decode = index._decode_payload
+
+            def decode_then_change(payload, fingerprint, records):
+                with open(self.pdf_path, "ab") as target:
+                    target.write(b"\n% changed while loading\n")
+                return original_decode(payload, fingerprint, records)
+
+            with mock.patch.object(
+                index, "_decode_payload", side_effect=decode_then_change
+            ):
+                with open(self.pdf_path, "rb") as source:
+                    self.assertIsNone(index.load(source))
+            self.assertEqual("invalid", index.last_load_status, verify)
 
 
 if __name__ == "__main__":
