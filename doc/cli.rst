@@ -40,10 +40,10 @@ Installing the package puts a ``pdfreader`` script on your path
 .. code-block:: console
 
   $ pdfreader --version
-  pdfreader 0.2.0
+  pdfreader 0.3.0
 
-The command prints the name and the installed version (``0.2.0`` is the
-version of the last release at the time of writing).
+The command prints the name and the installed version (``0.3.0`` is the
+version of the latest release at the time of writing).
 
 Synopsis::
 

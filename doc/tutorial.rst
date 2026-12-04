@@ -422,7 +422,7 @@ The sample document has three annotations:
   3
 
 The deprecated ``viewer.annotations`` property remains a compatibility alias
-throughout the 0.2.x release series. Reading it emits a
+throughout the 0.3.x release series. Reading it emits a
 :class:`DeprecationWarning`:
 
 .. doctest::
