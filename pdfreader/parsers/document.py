@@ -463,6 +463,14 @@ class PDFParser(BasicTypesParser):
         return offset
 
 
+# `N G obj <integer> endobj`: the only shape the length fast path accepts.
+_PLAIN_INTEGER_OBJECT = re.compile(
+    br'(\d{1,10})[\x00\t\n\x0c\r ]+(\d{1,5})[\x00\t\n\x0c\r ]+obj'
+    br'[\x00\t\n\x0c\r ]+(\d{1,18})[\x00\t\n\x0c\r ]+endobj(?![^\x00\t\n\x0c\r %/<>\[\]()])'
+)
+_PLAIN_INTEGER_OBJECT_WINDOW = 96
+
+
 class RegistryPDFParser(PDFParser):
 
     # Brute-force scan state, see next_brute_force_object() and _stream()
@@ -847,6 +855,39 @@ class RegistryPDFParser(PDFParser):
         self.read(6)
         self.maybe_spaces_or_comments()
 
+    def _plain_integer_object(self, num, gen):
+        """
+        Reads the value of a plain ``N G obj <integer> endobj`` object without parsing it.
+
+        This is the cheap path for ``/Length n g R``. It only looks at the bytes found at the
+        offset of the effective xref entry. The integer is registered exactly like the full
+        parser would (same object, same recorded offsets when offsets are tracked): registration
+        keeps the first copy of an object, so skipping it would let a later brute-force scan
+        register a stale or fake copy of the object ahead of the xref-effective one.
+        The parser position and the xref lookup stack stay untouched. It follows the same
+        xref rules as :meth:`locate_object` and gives up (returns ``None``) on anything else:
+        no usable in-use entry (free, unknown, compressed, other generation), an object
+        already known to the registry, a header that does not match the reference, a value
+        that is not a plain non-negative integer (negative, real, reference, ...), a missing
+        ``endobj`` or an offset outside of the input. The caller then resolves the reference
+        with the full :meth:`locate_object` machinery.
+        Integers are never encrypted, so no security handler is involved.
+        """
+        xre = self.xref_index.get(num)
+        if xre is None or not xre.is_in_use or xre.generation != gen:
+            return None
+        if self.registry.is_registered(num, gen):
+            return None
+        data = self.buffer.peek_at(xre.offset, _PLAIN_INTEGER_OBJECT_WINDOW)
+        match = _PLAIN_INTEGER_OBJECT.match(data)
+        if match is None or int(match.group(1)) != num or int(match.group(2)) != gen:
+            return None
+        value = int(match.group(3))
+        begin, end = (xre.offset, xre.offset + match.end()) if self._record_indirect_object_offsets \
+            else (None, None)
+        self.registry.register(IndirectObject(num, gen, value), b_offset=begin, e_offset=end)
+        return value
+
     @staticmethod
     def _set_resolved_length(d, value):
         # Only an integer replaces the reference. Anything else (null, a name, a
@@ -858,6 +899,16 @@ class RegistryPDFParser(PDFParser):
     def _stream(self, d):
         length = d.get('Length')
         if isinstance(length, IndirectReference):
+            if not self._skip_length_lookup:
+                try:
+                    value = self._plain_integer_object(length.num, length.gen)
+                except Exception:  # any surprise: use the full lookup
+                    value = None
+                if value is not None:
+                    self.record_boundary_scan('length_fast_path')
+                    d['Length'] = value
+                    return super(RegistryPDFParser, self)._stream(d)
+                self.record_boundary_scan('length_full_lookup')
             # Stream length may come as an indirect object.
             # See https://stackoverflow.com/questions/50325459/how-to-parse-a-binary-pdf-stream-of-unknown-length/50334477#50334477
             # And also https://github.com/maxpmaxp/pdfreader/issues/34 where an example is.
