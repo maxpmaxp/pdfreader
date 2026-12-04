@@ -784,7 +784,7 @@ def _hash_ranges(fileobj, ranges):
         while remaining > 0:
             chunk = fileobj.read(min(remaining, 1024 * 1024))
             if not chunk:
-                raise ValueError("PDF size changed while it was sampled")
+                raise PersistentIndexError("PDF size changed while it was sampled")
             digest.update(chunk)
             remaining -= len(chunk)
     return digest.hexdigest()
@@ -808,15 +808,18 @@ def _fingerprint(fileobj, verify="full"):
         try:
             position = fileobj.tell()
         except (AttributeError, OSError, ValueError):
-            raise ValueError("indexed PDF source must be seekable")
+            raise PersistentIndexError("indexed PDF source must be seekable")
         try:
             sample = _hash_ranges(fileobj, _sample_ranges(before["size"]))
         except (AttributeError, OSError):
-            raise ValueError("indexed PDF source must be seekable")
+            raise PersistentIndexError("indexed PDF source must be seekable")
         finally:
-            fileobj.seek(position)
+            try:
+                fileobj.seek(position)
+            except (AttributeError, OSError):
+                raise PersistentIndexError("indexed PDF source must be seekable")
         if _metadata(fileobj) != before:
-            raise ValueError("PDF changed while it was being fingerprinted")
+            raise PersistentIndexError("PDF changed while it was being fingerprinted")
         return {
             "mtime_ns": before["mtime_ns"],
             "sample_sha256": sample,

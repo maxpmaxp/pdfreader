@@ -514,6 +514,31 @@ class VerifyModeTest(unittest.TestCase):
             self.assertIsNotNone(document.header)
         return index.last_load_status
 
+    def test_fast_fingerprint_failures_are_persistent_index_errors(self):
+        from pdfreader import PDFException, PersistentIndexError
+        from pdfreader.index import _fingerprint
+
+        class Proxy(object):
+            def __init__(self, target, **overrides):
+                self._target = target
+                self._overrides = overrides
+
+            def __getattr__(self, name):
+                if name in self._overrides:
+                    return self._overrides[name]
+                return getattr(self._target, name)
+
+        def broken(*args, **kwargs):
+            raise OSError("not seekable")
+
+        with open(self.pdf_path, "rb") as source:
+            for overrides in ({"tell": broken}, {"seek": broken},
+                              {"read": lambda size=-1: b""}):
+                with self.assertRaises(PersistentIndexError) as raised:
+                    _fingerprint(Proxy(source, **overrides), "fast")
+                self.assertIsInstance(raised.exception, PDFException)
+                self.assertIsInstance(raised.exception, ValueError)
+
     def test_default_is_full_and_unknown_modes_are_rejected(self):
         self.assertEqual("full", PersistentIndex(self.index_path).verify)
         with self.assertRaises(ValueError):
