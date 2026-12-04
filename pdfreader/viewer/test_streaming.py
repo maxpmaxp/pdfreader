@@ -467,6 +467,60 @@ class StreamingViewerTests(unittest.TestCase):
         with self.assertRaises(NavigationException):
             viewer.render()
 
+    def _parked_viewer(self):
+        """Viewer parked on a page whose ordinary navigation failed."""
+        viewer = SimplePDFViewer(
+            BytesIO(forms_with_malformed_unused_font_pdf())
+        )
+        with self.assertRaises(ResourceException):
+            viewer.navigate(2)
+        self.assertEqual(2, viewer.current_page_number)
+        return viewer
+
+    def test_exhaustion_with_failed_restore_returns_all_records(self):
+        viewer = self._parked_viewer()
+
+        with self.assertLogs("pdfreader.streaming", level="WARNING"):
+            pages = list(viewer.stream_pages(ExtractionCategories.TEXT))
+
+        self.assertEqual([1, 2], [page.page_number for page in pages])
+        self.assertIsNone(viewer._streaming_iterator)
+        self.assertIsNone(viewer._extraction_intent)
+
+    def test_close_with_failed_restore_is_quiet(self):
+        viewer = self._parked_viewer()
+        pages = viewer.stream_pages(ExtractionCategories.TEXT)
+        next(pages)
+
+        with self.assertLogs("pdfreader.streaming", level="WARNING"):
+            pages.close()
+
+        self.assertIsNone(viewer._streaming_iterator)
+
+    def test_with_block_keeps_user_exception_when_restore_fails(self):
+        viewer = self._parked_viewer()
+
+        with self.assertLogs("pdfreader.streaming", level="WARNING"):
+            with self.assertRaises(KeyError):
+                with viewer.stream_pages(ExtractionCategories.TEXT) as pages:
+                    next(pages)
+                    raise KeyError("user")
+
+    def test_failed_restore_render_raises_until_navigate(self):
+        viewer = self._parked_viewer()
+        with self.assertLogs("pdfreader.streaming", level="WARNING"):
+            list(viewer.stream_pages(ExtractionCategories.TEXT))
+
+        with self.assertRaises(NavigationException):
+            viewer.render()
+        viewer.navigate(1)
+        viewer.render()
+
+        pages = viewer.stream_pages(ExtractionCategories.TEXT)
+        self.assertEqual(1, next(pages).page_number)
+        pages.close()
+        self.assertEqual(1, viewer.current_page_number)
+
     def test_invalid_selected_resource_array_is_focused_error(self):
         viewer = SimplePDFViewer(
             BytesIO(malformed_selected_resource_pdf(
@@ -572,7 +626,7 @@ class StreamingViewerTests(unittest.TestCase):
         with patch.object(PDFViewer, "after_navigate", after_navigate):
             next(pages)
             failing.append(True)
-            with self.assertRaises(OSError):
+            with self.assertLogs("pdfreader.streaming", level="WARNING"):
                 pages.close()
             failing.pop()
 

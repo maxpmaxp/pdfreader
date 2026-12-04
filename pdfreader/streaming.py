@@ -6,9 +6,12 @@ selected, plain-data record, installs a matching internal extraction intent,
 and releases the viewer caches before returning the next page.
 """
 
+import logging
 from collections import OrderedDict
 
 from .intent import ExtractionIntent
+
+log = logging.getLogger(__name__)
 
 
 class ExtractionCategories(object):
@@ -224,7 +227,14 @@ class StreamingPageIterator(object):
         return self
 
     def __exit__(self, type, value, traceback):
-        self.close()
+        if type is None:
+            self.close()
+            return
+        try:
+            self.close()
+        except Exception:
+            log.debug("Streaming cleanup failed while handling an exception",
+                      exc_info=True)
 
     def __next__(self):
         if self.closed:
@@ -241,7 +251,7 @@ class StreamingPageIterator(object):
                 try:
                     self._release_page(suppress=True)
                 finally:
-                    self._restore_diagnostics()
+                    self._restore_diagnostics(suppress=True)
                 raise StopIteration()
             self.closed = True
             try:
@@ -293,7 +303,7 @@ class StreamingPageIterator(object):
             try:
                 self._release_page()
             finally:
-                self._restore_diagnostics()
+                self._restore_diagnostics(suppress=True)
 
     def _restore_diagnostics(self, suppress=False):
         if self._diagnostics_was_enabled is not None:
@@ -325,8 +335,14 @@ class StreamingPageIterator(object):
                 if getattr(self.viewer, "_streaming_iterator", None) is self:
                     self.viewer._streaming_iterator = None
                 if not suppress:
-                    # An original extraction error stays the reported one.
                     raise
+                # Best effort: never replace StopIteration, close() or an
+                # original error. render() now fails until navigate().
+                log.warning(
+                    "Could not restore the viewer after streaming; call "
+                    "navigate() before rendering again.",
+                    exc_info=True,
+                )
         if getattr(self.viewer, "_streaming_iterator", None) is self:
             self.viewer._streaming_iterator = None
 
