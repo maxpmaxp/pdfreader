@@ -75,7 +75,15 @@ class ParserException(ParseException):
 
 
 class TokenNotFound(ParserException):
-    """A required PDF token was not found."""
+    """A required PDF token was not found.
+
+    Reserved: the parser no longer raises this exception. Releases before the
+    parser refactor raised it for a missing header, ``startxref`` or ``xref``
+    keyword; those failures are now reported as :class:`ParserException` or
+    :class:`EOFException`. It is kept, as a :class:`ParserException`
+    subclass, so existing imports and ``except`` clauses keep working. Catch
+    :class:`ParseException` to handle every parsing failure.
+    """
 
 
 class EOFException(ParseException):

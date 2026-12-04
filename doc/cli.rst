@@ -226,7 +226,10 @@ not listed here is not produced by the command.
        or out-of-range ``--pages``, input path missing, unreadable or a
        directory, an unreadable password file or unset password variable,
        output path invalid or equal to the input, a failure writing the
-       output file, or standard output that cannot encode the report.
+       output file (including a missing output directory or a full disk),
+       standard output or standard input (``-``) that was closed before the
+       command started (``standard output is closed``), or standard output that
+       cannot encode the report.
    * - ``3``
      - Encrypted PDF
      - The PDF needs a password and none was given, the given password is
@@ -387,7 +390,14 @@ included. Each entry of ``forms`` has a ``name`` and the same keys as a page
 nested ``forms``).
 Annotation entries have ``subtype``, ``rect`` and, when present, ``action``
 (``type``, and ``uri`` or ``destination``) and ``destination``; a link URI is
-included when it is valid UTF-8. Indirect references become
+included when it is valid UTF-8. A ``destination`` (the ``/Dest`` entry or the
+``/D`` entry of an action) keeps the shape of the PDF value, but a page is
+never expanded: an explicit destination such as ``[page, /XYZ, left, top,
+zoom]`` is a list whose first item is the page's ``indirect_reference`` object
+(the page object number, not a page index) followed by the fit name and its
+parameters, for example ``[{"type": "indirect_reference", "number": 119,
+"generation": 0}, "Fit"]``. A remote destination keeps its integer page index.
+A named destination is a string. Indirect references become
 ``{"type": "indirect_reference", "number": N, "generation": G}``. Other binary
 values, such as byte strings in metadata, are replaced by an object with
 ``type: "bytes"``, ``length`` and ``sha256``. Streams are replaced by
@@ -575,6 +585,12 @@ standard error or change what a pipe sees:
 
   Use ``-o`` and read the file when you only need part of a large report. A
   failure while writing an ``-o`` file is a usage error (status 2).
+
+* **Closed standard streams.** With standard output closed (for example
+  ``pdfreader --json report.pdf >&-``) the command exits with status 2 and
+  ``pdfreader: standard output is closed; use -o to write a file``; use ``-o``
+  to write a file instead. With standard error closed the command still works
+  and its exit status is unchanged, but its messages are dropped.
 
 * **Argument errors.** ``argparse`` prints the usage text to standard error and
   exits with status 2.

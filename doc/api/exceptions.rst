@@ -43,8 +43,11 @@ The focused categories are:
   ``ValueError``. Code that wraps parsing in ``except ValueError`` now also
   catches truncated input, while ``except ParserException`` never did.
 * :class:`~pdfreader.exceptions.TokenNotFound` is a ``ParserException``
-  subclass; the library does not currently raise it, so catching
-  ``ParserException`` or ``ParseException`` covers every parsing failure.
+  subclass that is reserved: no code path raises it (the parser raised it
+  for a missing header or ``startxref`` before an early refactor and now
+  raises ``ParserException`` or ``EOFException`` there). It stays importable so
+  existing ``except TokenNotFound`` clauses keep working; catch
+  ``ParserException`` or ``ParseException`` to handle every parsing failure.
 * :class:`~pdfreader.exceptions.BufferReadError` when a parser read runs past
   the start or end of the input, for example an empty or non-PDF file. It is a
   ``ParseException`` and remains a ``TypeError`` for compatibility.
