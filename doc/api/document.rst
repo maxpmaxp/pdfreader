@@ -13,6 +13,13 @@ PDF objects lazily. Use it for catalogs, page trees, metadata, object numbers,
 generations, and streams. It does not interpret page content operators; use
 the :doc:`viewer` for decoded page content.
 
+Constructor parameters: ``PDFDocument(fobj, password='', cache_limits=None,
+index=None, use_mmap=False)``. ``fobj`` is a seekable binary file object or a
+path; ``password`` is tried for encrypted files (the empty string by default);
+``use_mmap`` snapshots an eligible local file in memory (see
+:doc:`../large-files`). ``PDFDocument`` is a context manager; ``close()``
+releases the input it owns.
+
 Use :class:`pdfreader.CacheLimits` to opt into bounded caches for large-file
 or long-running workloads. See :doc:`../large-files`. To interpret page content,
 continue with :doc:`viewer` or the task guide :doc:`../examples/document_vs_viewer`.
@@ -20,9 +27,13 @@ continue with :doc:`viewer` or the task guide :doc:`../examples/document_vs_view
 .. autoclass:: pdfreader.CacheLimits
 
 .. autoclass:: pdfreader.PersistentIndex
+   :members: load, save, remove, verify_modes, format_version
 
    Persistent indexes are opt-in and are only written when an application
-   explicitly calls PDFDocument.save_index.
+   explicitly calls PDFDocument.save_index. ``verify`` is one of ``"full"``
+   (default), ``"content"`` or ``"fast"``; ``last_load_status`` is
+   ``"not_loaded"``, ``"missing"``, ``"loaded"`` or ``"invalid"``. See
+   :doc:`../persistent-index`.
 
 .. automodule:: pdfreader.document
 
@@ -31,6 +42,11 @@ continue with :doc:`viewer` or the task guide :doc:`../examples/document_vs_view
       .. autoattribute:: root
       .. autoattribute:: header
       .. autoattribute:: trailer
+
+      .. autoproperty:: encrypt
+      .. autoproperty:: closed
+      .. automethod:: obj_by_ref
+      .. automethod:: deep_obj_by_ref
 
       .. autoproperty:: metadata
       .. autoproperty:: cache_statistics

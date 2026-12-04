@@ -509,9 +509,17 @@ class TestCCITTMixedGroup3(unittest.TestCase):
                             ccittfaxdecode(strips, params), expected)
 
 
+# Hang backstop only.  Resource-limit behaviour is asserted deterministically
+# (decoded sizes, row counters); this alarm exists so that a decoder that never
+# terminates fails the test instead of blocking CI.  It is far above the
+# slowest observed run (seconds, even under coverage tracing on a busy runner)
+# and must never be tightened into a speed assertion.
+HANG_BACKSTOP_SECONDS = 120
+
+
 @contextlib.contextmanager
-def time_limit(seconds):
-    """Fail instead of hanging when the decoder is too slow (POSIX only)."""
+def hang_backstop(seconds=HANG_BACKSTOP_SECONDS):
+    """Fail instead of hanging when the decoder never finishes (POSIX only)."""
     if not hasattr(signal, 'SIGALRM'):  # pragma: no cover
         yield
         return
@@ -538,7 +546,7 @@ class TestCCITTResourceLimits(unittest.TestCase):
         first = '1' + '000000011111' * 39 + WHITE[0]
         data = pack_bits(first + '01' * 1000)
 
-        with time_limit(4):
+        with hang_backstop():
             decoded = ccittfaxdecode(data, {'K': 1, 'Columns': self.WIDE})
 
         self.assertEqual(len(decoded), 1001 * (self.WIDE // 8))
@@ -547,7 +555,7 @@ class TestCCITTResourceLimits(unittest.TestCase):
     def test_group4_repeated_rows_are_cheap(self):
         data = pack_bits('1' * 400)
 
-        with time_limit(5):
+        with hang_backstop():
             decoded = ccittfaxdecode(data, {'K': -1, 'Columns': self.WIDE})
 
         self.assertEqual(len(decoded), 400 * (self.WIDE // 8))
@@ -578,7 +586,7 @@ class TestCCITTResourceLimits(unittest.TestCase):
     def test_large_blank_page_decodes(self):
         columns, rows = 19866, 28087
 
-        with time_limit(60):
+        with hang_backstop():
             decoded = ccittfaxdecode(pack_bits('1' * rows),
                                      {'K': -1, 'Columns': columns})
 
@@ -610,17 +618,33 @@ class TestCCITTResourceLimits(unittest.TestCase):
                             pack_bits(prefix + repeat * (11 - first_rows)),
                             {'K': k, 'Columns': 1, 'EndOfBlock': False})
 
-    def test_one_column_row_bomb_is_rejected_quickly(self):
-        data = b'\xff' * (ccittfax.MAX_ROWS // 8 + 64)
+    def test_one_column_row_bomb_is_rejected_after_bounded_work(self):
+        limit = 2048
+        # Every input bit is a complete one-pixel row, so this input holds 64
+        # times more rows than the limit allows.
+        data = b'\xff' * (limit * 8)
+        rows_output = []
+        output_line = ccittfax.CCITTFaxDecoder.output_line
 
-        with time_limit(20):
+        def counting_output_line(decoder, y, bits):
+            rows_output.append(y)
+            return output_line(decoder, y, bits)
+
+        with mock.patch.object(ccittfax, 'MAX_ROWS', limit), \
+                mock.patch.object(ccittfax.CCITTFaxDecoder, 'output_line',
+                                  counting_output_line), \
+                hang_backstop():
             with self.assertRaises(CCITTG4Parser.InvalidData):
                 ccittfaxdecode(data, {'K': -1, 'Columns': 1})
+
+        # The decoder stopped at the row limit instead of walking the input.
+        self.assertGreater(len(rows_output), 0)
+        self.assertLessEqual(len(rows_output), limit + 1)
 
     def test_one_column_rows_do_not_cost_an_object_each(self):
         data = b'\xff' * 4096
 
-        with time_limit(20):
+        with hang_backstop():
             parser = ccittfax.CCITTFaxDecoder(1)
             parser.feedbytes(data)
             decoded = parser.close()

@@ -28,6 +28,14 @@ with :doc:`index` to choose an API layer, or use
        :class:`~pdfreader.types.native.IndirectReference`, another object, or
        ``None`` when missing. See :ref:`malformed-stream-lengths`.
 
+ .. autoclass:: pdfreader.types.native.Stream
+
+    .. autoproperty:: length
+
+    ``declared_length`` is the ``/Length`` as the file declared it (an
+    integer, an :class:`~pdfreader.types.native.IndirectReference`, another
+    object or ``None``); ``length`` is ``len(stream.stream)``.
+
  .. autoclass:: pdfreader.types.objects.ArrayBasedObject
 
  .. autoclass:: pdfreader.types.objects.Catalog

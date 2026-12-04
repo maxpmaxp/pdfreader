@@ -9,8 +9,10 @@ Stream selected page extraction
 ===============================
 
 ``SimplePDFViewer.stream_pages`` yields one plain-data record per page and
-releases that page's canvas before moving on, so memory does not grow with page
-count. Use :meth:`~pdfreader.viewer.SimplePDFViewer.stream_pages` when a sequential
+releases that page's canvas, decoders and resolved objects before moving on, so
+the retained page state does not grow with page count (the cross-reference
+lookup index is kept, and it grows with the number of objects in the file).
+Use :meth:`~pdfreader.viewer.SimplePDFViewer.stream_pages` when a sequential
 consumer should process one page at a time instead of retaining the complete
 set of rendered canvases. The default record contains text summaries and is a
 plain mapping that can be serialized as JSON::
@@ -54,11 +56,13 @@ manager:
 
 The selected category names are explicit extraction intents:
 
-``text``
-  ``content``, ``strings``, and ``grouped_strings`` from the page canvas.
+``text`` (the default)
+  ``content`` (``canvas.text_content``), ``strings``, and ``grouped_strings`` from the page canvas.
 
 ``images``
-  Safe descriptors for image XObjects and inline images. Encoded bytes are
+  A mapping with ``xobjects`` and ``inline`` lists of safe descriptors for
+  image XObjects and inline images (the same entries as the ``images`` and
+  ``inline_images`` lists of the :doc:`cli` JSON report). Encoded bytes are
   represented by length and SHA-256 rather than retained in the record.
 
 ``annotations``
@@ -82,6 +86,16 @@ The selected category names are explicit extraction intents:
   An owned :class:`~pdfreader.viewer.SimpleCanvas` copy under the
   ``full_rendering`` key. This is the opt-in compatibility escape hatch for
   consumers that need the complete canvas and is not JSON serializable.
+
+Every record also has ``page_number`` and ``categories`` (the selected names,
+without duplicates, in the order given). ``categories`` accepts one name or an
+iterable of names; an unknown name raises ``ValueError``. Records are
+:class:`~pdfreader.streaming.StreamingPage` dictionaries (``as_dict()`` returns
+a plain ``dict``), the iterator is a
+:class:`~pdfreader.streaming.StreamingPageIterator`, and
+:class:`~pdfreader.streaming.ExtractionCategories` lists the names. A
+``start_page`` below 1 raises ``ValueError`` and a non-integer one ``TypeError``.
+Iteration ends after the last page.
 
 The iterator uses the same interpretation flow as ``SimplePDFViewer.render``.
 After each record it clears the rendered canvas, viewer canvas cache, decoder

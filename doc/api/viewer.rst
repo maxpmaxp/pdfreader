@@ -18,6 +18,30 @@ again after moving to another page.
 Viewer
 ------
 
+Constructor: ``SimplePDFViewer(fobj, password='', cache_limits=None, *,
+index=None, use_mmap=False, collect_glyph_diagnostics=False,
+glyph_resolver=None, unknown_glyph_policy='legacy',
+unknown_glyph_replacement='\ufffd')``. The first four parameters and
+``index`` and ``use_mmap`` are passed to :class:`~pdfreader.document.PDFDocument`
+(``fobj`` may be a binary file object or a path). The viewer is a context
+manager; ``close()`` closes the input it owns.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Parameter
+     - Meaning
+   * - ``collect_glyph_diagnostics``
+     - Record unresolved glyph codes in ``glyph_diagnostics``
+       (see below).
+   * - ``glyph_resolver``
+     - Callback that maps a :class:`~pdfreader.GlyphInfo` to a string.
+   * - ``unknown_glyph_policy``
+     - ``legacy`` (default), ``diagnose``, ``replace``, ``escape`` or ``raise``.
+   * - ``unknown_glyph_replacement``
+     - Text used by the ``replace`` policy.
+
 .. autoclass:: pdfreader.viewer.SimplePDFViewer
 
    .. autoproperty:: current_page
@@ -40,6 +64,8 @@ Viewer
    .. autoproperty:: annotations
    .. automethod:: __iter__
    .. automethod:: iter_pages
+   .. automethod:: stream_pages
+   .. autoproperty:: closed
    .. automethod:: clear_caches
    .. automethod:: close
 
@@ -159,6 +185,24 @@ See :doc:`../text-extraction` for mapping guidance and examples of strict and
 replacement-based extraction pipelines.
 
 .. autoclass:: pdfreader.UnknownGlyphError
+
+Page-at-a-time records
+----------------------
+
+:meth:`~pdfreader.viewer.SimplePDFViewer.stream_pages` returns a
+:class:`~pdfreader.streaming.StreamingPageIterator`; see :doc:`../streaming`
+for the categories, limits and examples.
+
+.. autoclass:: pdfreader.streaming.StreamingPageIterator
+
+   .. automethod:: close
+
+.. autoclass:: pdfreader.streaming.StreamingPage
+
+   .. automethod:: as_dict
+
+.. autoclass:: pdfreader.streaming.ExtractionCategories
+   :members: normalize
 
 Canvas output
 -------------

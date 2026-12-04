@@ -31,7 +31,7 @@ Install: `python -m pip install pdfreader`. Command line: `pdfreader --json docu
 ## Reference
 
 - [API reference](https://pdfreader.readthedocs.io/en/latest/api/index.html)
-- [Compare pdfreader, pypdf, pdfplumber, and PyMuPDF](https://pdfreader.readthedocs.io/en/latest/comparison.html)
+- [Compare pdfreader with other Python PDF libraries](https://pdfreader.readthedocs.io/en/latest/comparison.html)
 
 ## Optional
 

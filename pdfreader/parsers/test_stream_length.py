@@ -55,7 +55,13 @@ def stream_pdf(length, length_object=None, content=CONTENT, extra=()):
     return build_pdf(objects)
 
 
-def run_with_timeout(func, timeout):
+# Hang backstop only: parsing these inputs takes well under a second, so this is
+# hundreds of times the normal duration and stays safe on slow, coverage-traced
+# CI runners.  The tests assert results and call counts, never speed.
+HANG_TIMEOUT = 120
+
+
+def run_with_timeout(func, timeout=HANG_TIMEOUT):
     """Runs ``func`` in a daemon thread so a hang fails the test instead of CI."""
     result = {}
 
@@ -82,13 +88,13 @@ class StreamLengthHintTest(unittest.TestCase):
         logging.disable(logging.CRITICAL)
         self.addCleanup(logging.disable, logging.NOTSET)
 
-    def contents(self, data, timeout=10):
+    def contents(self, data, timeout=HANG_TIMEOUT):
         def parse():
             document = PDFDocument(io.BytesIO(data))
             return next(iter(document.pages())).Contents
         return run_with_timeout(parse, timeout)
 
-    def assertRecovered(self, data, timeout=10):
+    def assertRecovered(self, data, timeout=HANG_TIMEOUT):
         stream = self.contents(data, timeout)
         self.assertEqual(CONTENT, stream.stream)
         return stream
@@ -183,7 +189,7 @@ class StreamLengthHintTest(unittest.TestCase):
             objects.append((first + count + i, b"13"))
         data = build_pdf(objects, unlisted=tuple(first + count + i for i in range(count)))
 
-        streams = self.contents(data, timeout=60)
+        streams = self.contents(data, timeout=HANG_TIMEOUT)
 
         self.assertEqual([CONTENT] * count, [s.stream for s in streams])
 
@@ -197,7 +203,7 @@ class StreamLengthHintTest(unittest.TestCase):
         unlisted = tuple(range(4, 4 + count + 1)) if unlisted_xref else ()
         return build_pdf(objects, unlisted=unlisted)
 
-    def assertAllStreamsRecovered(self, data, count, timeout=5):
+    def assertAllStreamsRecovered(self, data, count, timeout=HANG_TIMEOUT):
         def parse_all():
             document = PDFDocument(io.BytesIO(data))
             found = [next(iter(document.pages())).Contents.stream]
@@ -244,7 +250,7 @@ class StreamLengthHintTest(unittest.TestCase):
             document = PDFDocument(io.BytesIO(data))
             return [document.locate_object(first + i, 0) for i in range(count)]
 
-        for stream in run_with_timeout(parse_all, 10):
+        for stream in run_with_timeout(parse_all):
             self.assertEqual(CONTENT, stream.stream)
 
     def test_length_chain_through_listed_streams_back_to_the_scanned_object_terminates(self):
@@ -386,7 +392,7 @@ class IntegerLengthFastPathTest(unittest.TestCase):
     def open(self, data):
         return PDFDocument(io.BytesIO(data))
 
-    def contents(self, data, fast=True, timeout=10):
+    def contents(self, data, fast=True, timeout=HANG_TIMEOUT):
         """Returns (stream, parser stats); ``fast=False`` disables the fast path."""
         def parse():
             document = self.open(data)

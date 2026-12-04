@@ -8,7 +8,7 @@
 Use the pdfreader Python API
 ============================
 
-The public API has three layers. Start with the layer that matches your task:
+Use this reference to find the class or function behind a task. Start with the layer that matches it:
 
 :doc:`document`
   Use :class:`~pdfreader.document.PDFDocument` to inspect PDF structure and raw
@@ -30,6 +30,13 @@ The public API has three layers. Start with the layer that matches your task:
 :doc:`exceptions`
   Catch broad PDF failures or focused parser, filter, encryption, navigation,
   resource, and extraction categories.
+
+:doc:`../persistent-index`
+  Use :class:`~pdfreader.PersistentIndex` for opt-in sidecar indexes.
+
+The ``pdfreader`` command (:doc:`../cli`) is a thin layer over the viewer;
+:func:`pdfreader.cli.main` accepts an argument list and returns the exit
+status.
 
 See :doc:`../examples/document_vs_viewer` for a task-based comparison before
 working directly with these classes. Use :doc:`../large-files` for cache
@@ -59,6 +66,8 @@ Top-level imports
 
       Alias for :class:`pdfreader.viewer.SimplePDFViewer`.
 
+``CacheLimits``, ``PersistentIndex``, ``PageDoesNotExist``,
+``ExtractionCategories``, ``StreamingPage``, ``StreamingPageIterator``,
 ``GlyphInfo``, ``GlyphDiagnostic``, ``GlyphDiagnostics``, and
 ``UnknownGlyphError`` are top-level aliases for the custom glyph-resolution
 API documented in :doc:`viewer`.
