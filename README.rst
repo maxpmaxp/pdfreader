@@ -61,7 +61,9 @@ descriptors, and annotations without printing binary PDF data::
   pdfreader --json document.pdf
   cat document.pdf | python -m pdfreader --pages 1 -
 
-Use ``--output report.json`` for an explicit output path. See the
+Use ``--output report.json`` for an explicit output path and ``--pages 1,3-5``
+to select pages. Exit status ``0`` means a report was written; ``2``, ``3`` and
+``4`` signal a usage error, an encrypted PDF and a malformed PDF. See the
 `command-line interface guide <https://pdfreader.readthedocs.io/en/latest/cli.html>`_
 for the versioned JSON contract, diagnostics, and cache statistics.
 
@@ -119,6 +121,9 @@ Documentation
 * `Read PDF metadata <https://pdfreader.readthedocs.io/en/latest/metadata.html>`_
 * `Check PDF version compatibility <https://pdfreader.readthedocs.io/en/latest/pdf-compatibility.html>`_
 * `Configure bounded caches for large files <https://pdfreader.readthedocs.io/en/latest/large-files.html>`_
+* `Stream pages one at a time <https://pdfreader.readthedocs.io/en/latest/streaming.html>`_
+* `Speed up repeated opens with a persistent index <https://pdfreader.readthedocs.io/en/latest/persistent-index.html>`_
+* `Use the command line <https://pdfreader.readthedocs.io/en/latest/cli.html>`_
 * `Handle malformed PDFs <https://pdfreader.readthedocs.io/en/latest/malformed-pdfs.html>`_
 * `Compare Python PDF libraries <https://pdfreader.readthedocs.io/en/latest/comparison.html>`_
 * `Use integration recipes <https://pdfreader.readthedocs.io/en/latest/examples/integration-recipes.html>`_

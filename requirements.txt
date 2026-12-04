@@ -1,3 +1,7 @@
+# These pins are intentional MINIMUM supported versions that CI tests as the
+# compatibility floor (the supported ranges are in setup.py install_requires).
+# Do not bump them, automatically or by hand, unless support for an older
+# version is being dropped.
 bitarray>=2.9.2,<3; python_version < "3.7"
 bitarray>=2.9.2; python_version >= "3.7"
 pillow>=7.1.0

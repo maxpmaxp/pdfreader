@@ -9,15 +9,17 @@ pdfreader command-line interface: extract PDF text and metadata
 ================================================================
 
 The ``pdfreader`` command prints a read-only report about a PDF: version, page
-count, document metadata, decoded text, image descriptors and link
-annotations for each selected page. ``python -m pdfreader`` runs the same
+count, document metadata, decoded text, image descriptors and annotations for
+each selected page. ``python -m pdfreader`` runs the same
 program. The command is a thin layer over
 :class:`~pdfreader.viewer.SimplePDFViewer`; it does not rasterize pages, run
 OCR, or call another PDF engine.
 
 Use it to check a file from a shell, to feed text or metadata to ``jq`` and
 other tools, or to gate a CI step on whether a PDF can be read. For anything
-more specific, use the Python API (:doc:`tutorial`).
+more specific, use the Python API (:doc:`tutorial`). Jump to: :ref:`options
+<cli-options>`, :ref:`exit statuses <cli-exit-statuses>`, :ref:`JSON report
+<cli-json>`, :ref:`recipes <cli-recipes>`.
 
 The examples on this page were run against the sample files in
 ``doc/examples/pdfs`` of the repository. In the commands below,
@@ -26,6 +28,8 @@ The examples on this page were run against the sample files in
 
 Install and run
 ---------------
+
+.. _cli-options:
 
 Installing the package puts a ``pdfreader`` script on your path
 (see :doc:`installation`)::
@@ -37,6 +41,9 @@ Installing the package puts a ``pdfreader`` script on your path
 
   $ pdfreader --version
   pdfreader 0.2.0
+
+The command prints the name and the installed version (``0.2.0`` is the
+version of the last release at the time of writing).
 
 Synopsis::
 
@@ -57,11 +64,13 @@ Synopsis::
    * - ``--json``
      - Write the versioned JSON report instead of the text report.
    * - ``--pages SPEC``
-     - One-based pages to include, for example ``1,3-5``. Default: all pages.
+     - One-based pages to include, for example ``1,3-5``. Default: all pages
+       (an empty value also selects all pages). See `Select pages`_.
    * - ``--diagnostics``
      - Collect unresolved-glyph diagnostics while rendering.
    * - ``--cache-stats``
-     - Include document and viewer cache statistics.
+     - Include document and viewer cache statistics. In the text report they
+       appear under ``Cache statistics:`` as indented JSON.
    * - ``--password-file PATH``
      - Read the password of an encrypted PDF from ``PATH``. See
        :ref:`cli-encrypted`.
@@ -114,6 +123,11 @@ Read a file
 The text of the page was shortened above; the real output contains all of it.
 The text report is meant for people. Parse the JSON report in scripts.
 
+Each page lists ``Images:`` (image XObjects) and ``Inline images:`` as
+``xobject img0 148x200 (386 bytes, sha256 ...)`` lines, and ``Annotations:`` as
+``<subtype> -> <uri>`` for links or as compact JSON for other annotations.
+``Text:`` shows ``(none)`` when a page has no text.
+
 Text fragments are joined as the content stream yields them, without added
 spaces or newlines, so adjacent words can run together (``Planting?Marrowﬁeld``
 above). See :doc:`text-extraction` for how text is assembled and what the
@@ -123,7 +137,7 @@ Select pages
 ------------
 
 ``--pages`` takes a comma-separated list of one-based page numbers and
-inclusive ranges. The report lists the pages in ascending order, without
+inclusive ranges. Spaces around items are ignored. The report lists the pages in ascending order, without
 duplicates, whatever order you write them in. Ranges are checked against the
 page count before they are expanded, so an absurd one such as
 ``1-999999999`` is rejected at once with the usage error below.
@@ -150,7 +164,10 @@ number of selected pages. Rejected specifications exit with status 2:
   $ pdfreader --pages 1-999999999 annotated-garden-notice.pdf
   pdfreader: page 2 does not exist (document has 1 page)
 
-Open-ended ranges such as ``2-`` and negative numbers are not supported.
+Open-ended ranges such as ``2-``, negative numbers, empty list items
+(``1,,2``) and non-numeric items are rejected with a similar message. The
+pages are taken from the document's page tree, so ``--pages`` limits the work
+as well as the report.
 
 Standard input and output files
 -------------------------------
@@ -165,6 +182,11 @@ not suited to very large files (see :doc:`large-files`). The report records
   {"kind":"stdin"}
 
 ``-o`` writes the report to a file, encoded as UTF-8 with ``\n`` line endings.
+Without ``-o`` the report goes to standard output in that stream's encoding;
+if it cannot represent a character in the report (for example
+``PYTHONIOENCODING=ascii``), the command exits with status 2 and
+``writing standard output failed: text encoding error``. Use ``-o`` for a
+guaranteed UTF-8 file.
 The file is written only after the report has been built, so a failed read
 does not leave a partial report. The output path must not be the input file:
 
@@ -176,6 +198,8 @@ does not leave a partial report. The output path must not be the input file:
 
 Exit statuses
 -------------
+
+.. _cli-exit-statuses:
 
 The statuses are a stable contract. Scripts may branch on them; any status
 not listed here is not produced by the command.
@@ -201,8 +225,8 @@ not listed here is not produced by the command.
      - Unknown option or extra argument (reported by ``argparse``), invalid
        or out-of-range ``--pages``, input path missing, unreadable or a
        directory, an unreadable password file or unset password variable,
-       output path invalid or equal to the input, or a failure writing the
-       output file.
+       output path invalid or equal to the input, a failure writing the
+       output file, or standard output that cannot encode the report.
    * - ``3``
      - Encrypted PDF
      - The PDF needs a password and none was given, the given password is
@@ -223,9 +247,9 @@ Messages go to standard error as ``pdfreader: <message>``, and never include
 paths, passwords or PDF content. Messages for statuses ``1`` and ``4`` are
 deliberately generic: they do not name the exception class. To see the exact
 cause, open the file with the Python API and read :doc:`malformed-pdfs`.
-Existing scripts that test only for non-zero keep working; scripts that
-compared against ``1`` for every read failure should now also accept ``3`` and
-``4``.
+A script that treats every read failure alike should test for non-zero rather
+than for ``1`` alone, because encrypted (``3``) and malformed (``4``) files have
+their own statuses.
 
 .. code-block:: console
 
@@ -235,6 +259,8 @@ compared against ``1`` for every read failure should now also accept ``3`` and
   pdfreader: the PDF is malformed or damaged and cannot be parsed   # exit 4
   $ pdfreader encrypted-board-memo.pdf
   pdfreader: the PDF is encrypted and needs a password; use --password-file or --password-env   # exit 3
+  $ pdfreader --password wrong encrypted-board-memo.pdf
+  pdfreader: the supplied password is incorrect or access is not permitted   # exit 3
   $ pdfreader --bogus annotated-garden-notice.pdf
   usage: pdfreader [-h] [--json] [--pages SPEC] [--diagnostics] [--cache-stats]
                    [--password PASSWORD | --password-file PATH | --password-env NAME]
@@ -323,8 +349,10 @@ See the encrypted-file section of :doc:`tutorial` for the viewer variant.
 JSON report
 -----------
 
+.. _cli-json:
+
 ``--json`` writes one JSON document, indented, with sorted keys and a final
-newline, in UTF-8. NaN and infinity never appear. Top-level keys:
+newline (UTF-8 when written with ``-o``). NaN and infinity never appear. Top-level keys:
 
 ``schema``
   Always ``"pdfreader.cli"``.
@@ -350,10 +378,17 @@ newline, in UTF-8. NaN and infinity never appear. Top-level keys:
   ``null`` unless ``--cache-stats`` is used; otherwise an object with the keys
   ``canvases``, ``decoder``, ``document`` and ``pages``.
 
-Image entries have dimensions, PDF image properties, encoded byte length and
-a SHA-256 digest of the encoded bytes. Image bytes are never included.
-Annotation entries have ``subtype``, ``rect`` and, when present, ``action`` and
-``destination``; a link URI is included when it is valid UTF-8. Other binary
+Image entries have ``kind`` (``"xobject"`` or ``"inline"``), ``name`` (XObject)
+or ``index`` (inline), ``width``, ``height``, ``bits_per_component``,
+``color_space``, ``filter``, ``image_mask``, ``encoded_bytes`` and
+``encoded_sha256`` (SHA-256 of the encoded bytes). Image bytes are never
+included. Each entry of ``forms`` has a ``name`` and the same keys as a page
+(``text``, ``strings``, ``grouped_strings``, ``images``, ``inline_images`` and
+nested ``forms``).
+Annotation entries have ``subtype``, ``rect`` and, when present, ``action``
+(``type``, and ``uri`` or ``destination``) and ``destination``; a link URI is
+included when it is valid UTF-8. Indirect references become
+``{"type": "indirect_reference", "number": N, "generation": G}``. Other binary
 values, such as byte strings in metadata, are replaced by an object with
 ``type: "bytes"``, ``length`` and ``sha256``. Streams are replaced by
 ``{"type": "stream", "length": N}``. Nested values deeper than five levels
@@ -397,6 +432,8 @@ shortened dates stay as the original string (:doc:`metadata`).
 
 Recipes for scripts and CI
 --------------------------
+
+.. _cli-recipes:
 
 These recipes need `jq <https://jqlang.org/>`_ for JSON processing. The
 outputs shown are real.
@@ -504,7 +541,8 @@ standard error or change what a pipe sees:
   and then carry on, so the command exits 0 with that page's text empty or
   incomplete. The command discards these records by default, so standard error
   carries only the command's own messages. Use ``-v`` to see them as one
-  line each, or ``-vv`` for debug output including tracebacks. With a copy of
+  line each (level name, then message; warnings and errors), or ``-vv`` for
+  debug output including tracebacks and very verbose parser messages. With a copy of
   ``annotated-garden-notice.pdf`` in which ten bytes of the page content
   stream were overwritten:
 
@@ -513,7 +551,7 @@ standard error or change what a pipe sees:
     $ pdfreader corrupt-stream.pdf > report.txt; echo "exit=$?"
     exit=0
     $ pdfreader -v corrupt-stream.pdf > report.txt; echo "exit=$?"
-    pdfreader: WARNING: Skipping broken stream
+    pdfreader: ERROR: Skipping broken stream
     exit=0
 
   The ``Text:`` section of that report is ``(none)``. To treat such a file as
@@ -522,20 +560,21 @@ standard error or change what a pipe sees:
   when the command returns, so calling :func:`pdfreader.cli.main` from your
   own program does not change your logging setup.
 
-* **Closed pipes.** If the reader exits early, for example ``| head``, the
-  command stops quietly with status 141. In a pipe the status you see is the
-  last command's unless ``pipefail`` is set, in which case the pipeline
-  reports 141 as for any process ended by ``SIGPIPE``:
+* **Closed pipes.** If the reader has exited when the report is written, for
+  example ``| true``, the command stops quietly with status 141. The report is
+  written in one piece, so a reader such as ``head -c 20`` that exits only
+  after reading the first bytes often does not cause an error when the whole
+  report fits in the pipe buffer (about 64 KiB on Linux): the status is then 0.
+  In a pipe the status you see is the last command's unless ``pipefail`` is
+  set:
 
   .. code-block:: console
 
-    $ pdfreader --json library-annual-report.pdf | head -c 20
-    {
-      "cache_statistic
+    $ pdfreader --json library-annual-report.pdf | true; echo "${PIPESTATUS[0]}"
+    141
 
-  The report is written in one piece, so use ``-o`` and read the file when you
-  only need part of a large report. A failure while writing an ``-o`` file is
-  a usage error (status 2).
+  Use ``-o`` and read the file when you only need part of a large report. A
+  failure while writing an ``-o`` file is a usage error (status 2).
 
 * **Argument errors.** ``argparse`` prints the usage text to standard error and
   exits with status 2.
@@ -547,6 +586,8 @@ Limits
 * The report is built in memory before anything is written. A large document
   with all pages selected produces a large report; use ``--pages`` to bound it.
 * Text order follows the content stream, not the visual layout.
+* Closing standard output (``>&-``) is not recognised as a closed pipe: the
+  command reports status 1.
 * Statuses 1 and 4 hide the specific cause. Use the Python API to see the exception
   class and its ``context`` (:doc:`malformed-pdfs`).
 

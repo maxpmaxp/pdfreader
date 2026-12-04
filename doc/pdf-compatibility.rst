@@ -1,12 +1,17 @@
 .. meta::
-   :description: PDF compatibility of pdfreader: PDF 1.7 and 2.0 header support, which stream filters decode, which encryption versions open, and how to report gaps.
+   :description: PDF compatibility of pdfreader: PDF 1.7 and 2.0 headers, which stream filters decode, which encryption revisions open, known gaps and how to report them.
    :og:title: PDF version, filter and encryption compatibility in pdfreader
-   :og:description: See which PDF 1.7 and PDF 2.0 boundaries pdfreader recognizes and how to report a feature-specific failure.
+   :og:description: See which PDF 1.7 and PDF 2.0 boundaries pdfreader recognizes, which filters and encryption revisions it supports, and what is still missing.
    :og:site_name: pdfreader documentation
    :og:type: article
 
 PDF version, filter and encryption compatibility
 ================================================
+
+Read this page to find out whether a particular PDF is likely to open: which
+PDF version it declares, which stream filters pdfreader decodes, which
+encryption handlers it can open, and which features are not implemented. The
+tables describe the code of this version (0.2.1.dev0).
 
 pdfreader targets the PDF 1.7 data model. It also recognizes the standard
 ``%PDF-2.0`` file header and exposes ``2.0`` through
@@ -15,7 +20,8 @@ pdfreader targets the PDF 1.7 data model. It also recognizes the standard
 Recognizing a PDF 2.0 header does not mean that every feature introduced by
 ISO 32000-2 is implemented. PDF 2.0 files that use syntax and objects already
 supported by pdfreader may work without changes, while newer feature-specific
-objects or semantics still need separate implementation and tests.
+objects or semantics still need separate implementation and tests. The most
+visible gap is encryption revision 6 (:ref:`compat-encryption`).
 
 Current compatibility boundary
 ------------------------------
@@ -33,6 +39,10 @@ Current compatibility boundary
    * - PDF 2.0 file-header recognition
      - Supported
      - ``%PDF-2.0`` is parsed and reported as version ``2.0``.
+   * - PDF 2.0 AES-256 encryption (revision 6)
+     - Not supported
+     - Raises :class:`~pdfreader.exceptions.UnsupportedEncryptionError`
+       (:ref:`compat-encryption`).
    * - PDF 2.0 feature compliance
      - Feature-specific
      - Complete ISO 32000-2 compliance is not currently claimed.
@@ -52,11 +62,14 @@ features the producer may have used, not a guarantee:
 The command line prints the same value as ``PDF version`` in the text report
 and ``document.pdf_version`` in the JSON report (:doc:`cli`).
 
+.. _compat-filters:
+
 Stream filters
 --------------
 
-A stream filter is the compression or encoding applied to a stream. These
-tables come from the filter registry in the source of this version.
+A stream filter is the compression or encoding applied to a stream. The table
+comes from the filter registry (``pdfreader.filters``) and the filter modules
+of this version. Filters named in a ``/Filter`` array are applied in order.
 
 .. list-table::
    :header-rows: 1
@@ -65,55 +78,210 @@ tables come from the filter registry in the source of this version.
    * - Filter (short name)
      - Decoded
      - Notes
-   * - ``FlateDecode`` (``Fl``), ``ASCII85Decode`` (``A85``),
-       ``ASCIIHexDecode`` (``AHx``), ``RunLengthDecode`` (``RL``)
+   * - ``FlateDecode`` (``Fl``)
      - Yes
-     - A stream that cannot be decoded is logged and yields empty data
+     - PNG predictors (``Predictor`` 10 to 15) are removed. The TIFF
+       predictor (``Predictor`` 2) is not implemented: such a stream is
+       logged and yields empty data. A damaged stream also yields empty data,
+       not the bytes decoded before the damage
        (:ref:`malformed-logging`).
+   * - ``ASCII85Decode`` (``A85``)
+     - Yes
+     - A stream without the ``~>`` end marker or with invalid characters is
+       logged and yields empty data.
+   * - ``ASCIIHexDecode`` (``AHx``)
+     - Yes
+     - An invalid character is logged; the bytes decoded before it are
+       returned.
+   * - ``RunLengthDecode`` (``RL``)
+     - Yes
+     - A stream without the end-of-data byte (128) is logged and yields empty
+       data.
    * - ``LZWDecode`` (``LZW``)
      - Yes
      - Both ``EarlyChange`` values are supported (default ``1``; any value
-       other than ``0`` or ``1`` is logged and ignored). A stream that is
-       damaged part-way logs a warning and yields the data decoded before the
-       damage; a stream that cannot be decoded at all yields empty data
-       (:ref:`malformed-logging`).
+       other than ``0`` or ``1`` is logged and ignored). PNG predictors are
+       removed; the TIFF predictor is not implemented (empty data). A stream
+       that is damaged part-way logs a warning and yields the data decoded
+       before the damage (cut to whole predictor rows).
    * - ``DCTDecode`` (``DCT``)
      - Yes
-     - Uses Pillow.
+     - Decoded with Pillow. ``Stream.filtered`` is the raw pixel data, not a
+       JPEG file; :meth:`~pdfreader.types.objects.Image.to_Pillow` opens the
+       JPEG file itself (:doc:`images`). A stream Pillow cannot read raises
+       :class:`~pdfreader.exceptions.FilterException`.
    * - ``CCITTFaxDecode`` (``CCF``)
      - Yes
      - Group 3 one-dimensional (``K`` ``0``), mixed one- and two-dimensional
        Group 3 (``K`` greater than ``0``) and Group 4 (``K`` less than ``0``),
        with ``Columns``, ``Rows``, ``EndOfLine``, ``EncodedByteAlign``,
        ``EndOfBlock``, ``BlackIs1`` and ``DamagedRowsBeforeError``. To bound
-       memory and time on hostile input, a stream is rejected as undecodable
-       when ``Columns`` exceeds 131072, when it decodes to more than 1048576
-       rows, or when the image exceeds 2\ :sup:`30` pixels (128 MiB packed;
-       a 600 dpi A0 page is about 558 million pixels). A Group 4 stream stops
+       memory and time on hostile input, a stream is rejected when ``Columns``
+       exceeds 131072 (``MAX_COLUMNS``), when it decodes to more than 1048576
+       rows (``MAX_ROWS``), or when the image exceeds 2\ :sup:`30` pixels
+       (``MAX_PIXELS``; 128 MiB packed; a 600 dpi A0 page is about 558 million
+       pixels). A rejected or undecodable stream raises
+       :class:`~pdfreader.exceptions.FilterException`. A Group 4 stream stops
        at ``Rows`` when it is a positive number.
    * - ``JBIG2Decode``, ``JPXDecode``
      - No
-     - A warning is logged and the raw, still-encoded bytes are returned.
+     - A warning is logged and the raw, still-encoded bytes are returned from
+       ``Stream.filtered``. ``to_Pillow()`` can still open a JPEG 2000 image
+       when Pillow was built with OpenJPEG; JBIG2 images cannot be converted.
    * - ``Crypt``
-     - Yes
-     - Applies when the file is encrypted.
+     - No
+     - Raises :class:`~pdfreader.exceptions.UnsupportedFilterError` when
+       ``filtered`` is read. Document-level decryption of strings and streams
+       (:ref:`compat-encryption`) does not use this filter entry.
    * - Any other name
      - No
-     - Raises :class:`~pdfreader.exceptions.UnsupportedFilterError`.
+     - Raises :class:`~pdfreader.exceptions.UnsupportedFilterError`; a filter
+       entry of the wrong type raises
+       :class:`~pdfreader.exceptions.InvalidFilterError`.
+
+Check the registry yourself. Decoding failures of the simple filters are
+logged on standard error and never raise:
+
+.. doctest::
+
+  >>> from pdfreader.filters import apply_filter, decoders_by_name
+  >>> sorted(name for name in decoders_by_name if len(name) <= 3)
+  ['A85', 'AHx', 'CCF', 'DCT', 'Fl', 'LZW', 'RL']
+  >>> apply_filter("ASCIIHexDecode", b"48656c6c6f>")
+  b'Hello'
+  >>> from pdfreader.exceptions import UnsupportedFilterError
+  >>> try:
+  ...     apply_filter("Crypt", b"")
+  ... except UnsupportedFilterError as error:
+  ...     print(error.filter)
+  Crypt
+
+.. _compat-encryption:
 
 Encryption
 ----------
 
-The source registers a standard security handler for encryption versions
-``V`` 1 to 5: ``V`` 1 to 3 (revisions 2 and 3, RC4), ``V`` 4 (revision 4, with
-RC4 ``V2`` or AES-128 ``AESV2`` crypt filters) and ``V`` 5 (revision 5,
-AES-256 ``AESV3``). Any other version or revision raises
-:class:`~pdfreader.exceptions.UnsupportedEncryptionError`; a wrong password
-raises :class:`~pdfreader.exceptions.InvalidPasswordError`. Revision 6, which
-some newer writers use for AES-256, is not in the list of supported revisions.
-This list comes from reading the source; the only encrypted file exercised
-in these docs is the bundled ``encrypted-board-memo.pdf`` (:doc:`tutorial`). The command-line tool
-cannot pass a password (:ref:`cli-encrypted`); use the Python API.
+pdfreader opens files protected by the Standard security handler and decrypts
+strings and streams while it reads them. A password is passed as
+``password=`` to :class:`~pdfreader.document.PDFDocument` or
+:class:`~pdfreader.viewer.SimplePDFViewer`. If the empty password opens the
+file, no password is needed.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 14 14 32 40
+
+   * - ``V``
+     - ``R``
+     - Cipher
+     - Notes
+   * - 1, 2, 3
+     - 2, 3
+     - RC4 (40 to 128 bit)
+     - Supported.
+   * - 4
+     - 4
+     - RC4 (``V2``) or AES-128 (``AESV2``) crypt filters
+       (``Identity`` is also honoured)
+     - Supported. ``EncryptMetadata false`` is honoured: the metadata stream
+       is then left as stored.
+   * - 5
+     - 5
+     - AES-256 (``AESV3``)
+     - Supported (the Adobe extension level 3 scheme).
+   * - 5
+     - 6
+     - AES-256 (``AESV3``), PDF 2.0
+     - **Not supported.** Raises
+       :class:`~pdfreader.exceptions.UnsupportedEncryptionError`
+       ("encryption revision 6 is not supported").
+   * - any other
+     - any other
+     -
+     - Raises :class:`~pdfreader.exceptions.UnsupportedEncryptionError`, as do
+       a security handler other than ``Standard`` and an unknown crypt filter
+       method.
+
+A wrong or missing password raises
+:class:`~pdfreader.exceptions.InvalidPasswordError`. An encryption dictionary
+that is damaged (for example a missing ``CF`` entry) raises
+:class:`~pdfreader.exceptions.EncryptionException`, the common base class of all
+three. Both the user and the owner password open a file.
+
+.. doctest::
+
+  >>> from pdfreader.exceptions import InvalidPasswordError
+  >>> path = os.path.join(samples_dir, 'encrypted-board-memo.pdf')
+  >>> with open(path, 'rb') as stream:
+  ...     try:
+  ...         PDFDocument(stream, password='wrong')
+  ...     except InvalidPasswordError as error:
+  ...         print(error)
+  The PDF password is incorrect or access is not permitted.
+  >>> with open(path, 'rb') as stream:
+  ...     PDFDocument(stream, password='qwerty').metadata['Title']
+  'Spring seed order'
+
+Revision 6 files, which current PDF 2.0 writers and recent versions of several
+tools use for AES-256, cannot be read by this version of pdfreader. This is
+tracked in `issue 142 <https://github.com/maxpmaxp/pdfreader/issues/142>`_.
+Until it is implemented you can:
+
+* ask the producer for a copy saved with AES-128 or with the older AES-256
+  scheme (revision 5), or remove the password in a tool that supports
+  revision 6 and read the unprotected copy with pdfreader (only for files you
+  are entitled to open); or
+* catch ``UnsupportedEncryptionError`` and fall back to another library
+  (:doc:`comparison`).
+
+The only encrypted file exercised in these docs is the bundled
+``encrypted-board-memo.pdf`` (AES-128, password ``qwerty``; :doc:`tutorial`).
+The ``pdfreader`` command-line tool accepts the password with
+``--password-file``, ``--password-env`` or ``--password``
+(:ref:`cli-encrypted`). Strings nested in dictionaries and arrays are decrypted
+with the key of their object; the encryption dictionary, the trailer ``/ID`` and
+the ``/Contents`` of signature dictionaries are never encrypted (:doc:`metadata`).
+
+.. _compat-gaps:
+
+Known gaps
+----------
+
+These features are not implemented in this version. Each has a tracking issue
+where you can follow progress or add a sample file.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 45 25
+
+   * - Feature
+     - What you get today
+     - Issue
+   * - Interactive form (AcroForm) fields
+     - No field API; text drawn by a producer inside form XObjects is
+       extracted (:doc:`examples/extract_form_text`).
+     - `#195 <https://github.com/maxpmaxp/pdfreader/issues/195>`_
+   * - Embedded files and portfolios
+     - Nothing; the objects can be read through the low-level document API.
+     - `#196 <https://github.com/maxpmaxp/pdfreader/issues/196>`_
+   * - Digital signatures
+     - No signature API; signature dictionaries are plain objects whose
+       ``/Contents`` is returned as stored, not verified or interpreted.
+     - `#54 <https://github.com/maxpmaxp/pdfreader/issues/54>`_
+   * - Layout-aware text
+     - Text in content-stream order, no coordinates or columns
+       (:doc:`text-extraction`).
+     - `#187 <https://github.com/maxpmaxp/pdfreader/issues/187>`_
+   * - Vector graphics
+     - Not extracted; only image XObjects and inline images (:doc:`images`).
+     - `#108 <https://github.com/maxpmaxp/pdfreader/issues/108>`_
+   * - Encryption revision 6 (PDF 2.0 AES-256)
+     - ``UnsupportedEncryptionError``.
+     - `#142 <https://github.com/maxpmaxp/pdfreader/issues/142>`_
+   * - Parser safety limits
+     - Only the CCITT limits above are documented. Treat untrusted input
+       with the usual care (resource limits, a separate process).
+     - `#189 <https://github.com/maxpmaxp/pdfreader/issues/189>`_
 
 Report a PDF 2.0 problem
 ------------------------

@@ -26,9 +26,13 @@ workload before choosing limits.
 Use the file-backed interface
 -----------------------------
 
-Pass an open, seekable binary stream and keep it open for the lifetime of the
-document or viewer. Avoid reading a large file into ``BytesIO`` unless the
-application already needs the complete file in memory::
+Pass an open, seekable binary stream, or a path, and keep the stream open for
+the lifetime of the document or viewer. A path is opened (and closed) by the
+document or viewer itself. Avoid reading a large file into ``BytesIO`` unless
+the application already needs the complete file in memory. Reads are lazy:
+objects are located through the cross-reference data, and a stream body is read
+in reads of up to 256 KiB, so a bogus ``/Length`` cannot force an allocation
+larger than the bytes the file actually contains::
 
   from pdfreader import PDFDocument
 
@@ -47,7 +51,9 @@ Opt into memory-mapped input
 For a local regular file, pass its path and enable ``use_mmap`` to give the
 parser an independent memory-mapped random-access view. Mapping is disabled by
 default and is skipped automatically for empty files, in-memory streams,
-pipes, unsupported platforms, or mapping failures. The ordinary seek/read path
+pipes, file objects that are not plain buffered or raw binary files,
+unsupported platforms, or mapping failures. An open regular file object
+(``open(path, "rb")``) is eligible too. The ordinary seek/read path
 and its parsing behavior remain the fallback. The mapped path snapshots the
 verified file bytes into a private mapping so a later source-file truncation
 cannot invalidate parser reads. Despite the name, this is an in-memory
@@ -59,13 +65,14 @@ memory. Files larger than 256 MiB (``pdfreader.input.MAX_SNAPSHOT_BYTES``) are
 not snapshotted and use ordinary reads. Use the benchmark results to decide
 whether the tradeoff helps a particular workload.
 
-A file-backed read-only mapping is intentionally not provided. On a 128 MiB
-generated fixture, a first-page lookup took about the same time with ordinary
-reads, the snapshot and a file-backed mapping, because ordinary reads are
-already lazy and use the operating system page cache. Opening cost about 10
-times the ordinary open for a file-backed mapping and tens of times for the
-snapshot, and the snapshot added resident memory of roughly the file size while
-the other two added almost none. A file-backed mapping would also let a
+A file-backed read-only mapping is intentionally not provided. Ordinary reads
+are already lazy and use the operating system page cache. On a generated
+128 MiB PDF (one page and one large stream, warm file cache, one machine),
+opening it and looking up the first page took well under a millisecond with
+ordinary reads and about 30 ms with ``use_mmap=True``, and the snapshot raised
+peak resident memory by about 128 MiB while ordinary reads added almost none.
+The numbers depend on the machine and the file cache; measure your own files.
+A file-backed mapping would also let a
 concurrent truncation of the file crash the whole process (SIGBUS on POSIX
 systems) instead of raising an exception, and on Windows it locks the file
 against replacement. Ordinary reads are the memory-lean choice; the snapshot is
@@ -207,6 +214,8 @@ The cache contract is intended to preserve decoded PDF values and extracted
 output, but applications should still validate the fields that matter to them
 when introducing new limits.
 
+For sequential extraction that releases each page, see :doc:`streaming`; to
+skip xref and page-tree work on repeated opens, see :doc:`persistent-index`.
 For constructor parameters and statistics properties, see the
 :doc:`api/document` and :doc:`api/viewer` references. For unresolved font codes
 encountered during a large extraction job, continue with

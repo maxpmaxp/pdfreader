@@ -34,7 +34,7 @@ class DeclaredLengthTest(QuietTest):
             if not fast:
                 document.parser._plain_integer_object = lambda num, gen: None
             return next(iter(document.pages())).Contents
-        return run_with_timeout(parse, 10)
+        return run_with_timeout(parse)
 
     def assertLengths(self, stream, declared, dictionary_length, effective=len(CONTENT)):
         self.assertEqual(declared, stream.declared_length)
@@ -90,7 +90,7 @@ class DeclaredLengthTest(QuietTest):
         def parse():
             document = PDFDocument(io.BytesIO(data))
             return document.locate_object(5, 0), document.locate_object(4, 0)
-        for stream in run_with_timeout(parse, 10):
+        for stream in run_with_timeout(parse):
             self.assertLengths(stream, IndirectReference(6, 0), 13)
 
     def test_unresolvable_indirect_lengths_keep_the_reference(self):
@@ -203,7 +203,7 @@ class CallCountTest(QuietTest):
                 except Exception:
                     pass
                 return [document.locate_object(num, 0) for num in nums]
-        found = run_with_timeout(parse, 60)
+        found = run_with_timeout(parse)
         return calls, found
 
     def check(self, name, scans_bound):

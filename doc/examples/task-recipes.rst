@@ -18,7 +18,7 @@
 Task-oriented PDF extraction recipes
 ====================================
 
-These recipes start from the public 0.2.0 API and keep the result close to the
+These recipes use the public 0.2.x API and keep the result close to the
 PDF data model. Use :class:`~pdfreader.document.PDFDocument` for raw objects,
 page resources, and streams. Use :class:`~pdfreader.viewer.SimplePDFViewer`
 when page-content operators should be interpreted into a

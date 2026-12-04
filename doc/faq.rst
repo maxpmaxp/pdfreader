@@ -25,20 +25,40 @@ Why is extracted text not in visual reading order?
 pdfreader returns text in PDF content-stream order, which is the order the
 producing application wrote it. Multi-column layouts, tables, and headers can
 therefore appear interleaved. pdfreader does not reconstruct lines, columns, or
-tables. See :doc:`examples/document_vs_viewer` and :doc:`comparison` if you need
-layout-aware extraction.
+tables, and the canvas carries no text positions. Layout-aware extraction is
+tracked in `issue #187 <https://github.com/maxpmaxp/pdfreader/issues/187>`_.
+See :doc:`examples/document_vs_viewer` and :doc:`comparison` for alternatives.
+
+How do I extract text with positions?
+-------------------------------------
+
+Not supported yet (`issue #187
+<https://github.com/maxpmaxp/pdfreader/issues/187>`_). Workaround:
+``viewer.canvas.text_content`` keeps the positioning operators (``Td``, ``Tm``,
+``TL``, ``Tf``) between the decoded strings, so you can parse them and track
+the text matrix yourself. Expect to handle ``TJ`` kerning, ``cm`` transforms,
+and form XObjects on your own.
 
 How do I open a password-protected PDF?
 ---------------------------------------
 
-Pass the password when you create the document or viewer. Documents that use a
-supported PDF standard security handler can then be read. The
-:doc:`tutorial` shows a complete example.
+Pass the password as a ``str`` when you create the document or viewer:
+``PDFDocument(stream, password="...")`` or ``SimplePDFViewer(stream,
+password="...")``. A wrong or missing password raises
+:class:`~pdfreader.exceptions.InvalidPasswordError`; files protected only by
+the empty user password open without an option. The standard security handler
+is supported for encryption revisions 2, 3 (RC4), 4 (RC4 or AES-128) and 5
+(AES-256). Revision 6, which newer writers use for AES-256, is not supported
+and raises :class:`~pdfreader.exceptions.UnsupportedEncryptionError`
+(`issue #142 <https://github.com/maxpmaxp/pdfreader/issues/142>`_). The
+command line accepts ``--password``, ``--password-file`` and
+``--password-env`` (:doc:`cli`). The :doc:`tutorial` shows a complete example.
 
 My text is garbled or characters are missing. What now?
 -------------------------------------------------------
 
-The font probably lacks a Unicode mapping for some glyph codes. Collect
+The font probably lacks a Unicode mapping for some glyph codes (Symbol and
+ZapfDingbats fonts without a ``ToUnicode`` map are a common case). Collect
 structured unknown-glyph diagnostics, then either supply a document-local glyph
 resolver or choose an explicit unknown-glyph policy. The steps are in
 :doc:`text-extraction`. From the command line, add ``--diagnostics`` (see
@@ -80,8 +100,66 @@ or route the file elsewhere.
 Which Python versions are supported?
 ------------------------------------
 
-pdfreader is tested on Python 3.6 through Python 3.14 and does not support
-Python 2. See :doc:`installation`.
+pdfreader is tested on Python 3.6 through Python 3.14 (``python_requires
+>= 3.6``) and does not support Python 2. See :doc:`installation`.
+
+How do I get form field values?
+-------------------------------
+
+Interactive AcroForm fields are not extracted yet (`issue #195
+<https://github.com/maxpmaxp/pdfreader/issues/195>`_). Do not confuse them with
+``canvas.forms``, which holds *form XObjects* (reusable drawing streams), see
+:doc:`examples/extract_form_text`. Workaround through raw access::
+
+  for field in doc.root.AcroForm.Fields:
+      print(field.T, field.FT, field.V)
+
+``doc.root.AcroForm`` is ``None`` when the file has no interactive form.
+Names (``T``) and values (``V``) are PDF strings, so they arrive as ``bytes``;
+fields can be nested under ``Kids``, and the value of a field with a
+``Parent`` can be inherited.
+
+How do I read attachments?
+--------------------------
+
+Embedded files are not extracted yet (`issue #196
+<https://github.com/maxpmaxp/pdfreader/issues/196>`_). Workaround: walk the
+name tree ``doc.root.Names.EmbeddedFiles.Names`` (alternating name and file
+specification; large trees use ``Kids``) and read the stream of each
+specification::
+
+  names = doc.root.Names.EmbeddedFiles.Names
+  for name, spec in zip(names[::2], names[1::2]):
+      print(name, spec.EF.F.filtered)
+
+Guard for ``None`` at each step, since every level is optional.
+
+How do I check a signature?
+---------------------------
+
+Signature metadata and verification are not supported (`issue #54
+<https://github.com/maxpmaxp/pdfreader/issues/54>`_). pdfreader never verifies
+a signature. Workaround: signature fields are AcroForm fields with ``FT`` equal
+to ``Sig``; their value dictionary ``V`` exposes ``Filter``, ``SubFilter``,
+``Name``, ``M``, ``Reason``, ``ByteRange`` and ``Contents`` as raw objects.
+Verifying the signature itself needs a cryptography library.
+
+Can it extract vector graphics or PDF 2.0 features?
+---------------------------------------------------
+
+Vector paths are not extracted (`issue #108
+<https://github.com/maxpmaxp/pdfreader/issues/108>`_). PDF 2.0 files with the
+2.0 header are recognized, but PDF 2.0 specific encryption is not supported
+(`issue #142 <https://github.com/maxpmaxp/pdfreader/issues/142>`_). Parser
+safety limits for hostile input are tracked in `issue #189
+<https://github.com/maxpmaxp/pdfreader/issues/189>`_: do not parse untrusted
+files in-process without your own time and memory limits.
+
+Is pdfreader thread-safe?
+-------------------------
+
+No. Use one document or viewer (and its file object) per thread; see
+:doc:`large-files`.
 
 Does pdfreader edit, merge, or render PDFs?
 -------------------------------------------
