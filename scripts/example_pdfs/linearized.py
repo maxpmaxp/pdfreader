@@ -25,7 +25,6 @@ values without moving anything.
 """
 import hashlib
 import re
-import struct
 import zlib
 
 from .writer import flate

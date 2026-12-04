@@ -48,7 +48,7 @@ repeat_open.py, expected.json and the benchmarks workflow).
 
 The two CCITT Group 4 bitmaps are generated from the procedural bitmaps below
 and stored as base64 constants so that the output does not depend on any image
-library; ``_encode_g4_with_pillow`` regenerates them (development only).
+library; they are embedded as base64 so the generator stays dependency-free.
 """
 import base64
 import textwrap
@@ -156,22 +156,8 @@ def _pack_rows(bitmap):
     return bytes(out)
 
 
-def _encode_g4_with_pillow(bitmap):
-    """Development helper: CCITT Group 4 bytes of ``bitmap`` via Pillow."""
-    import io
-    from PIL import Image
-    height, width = len(bitmap), len(bitmap[0])
-    packed = _pack_rows(bitmap)
-    image = Image.frombytes("1", (width, height), packed)
-    buffer = io.BytesIO()
-    image.save(buffer, format="TIFF", compression="group4")
-    buffer.seek(0)
-    tiff = Image.open(buffer)
-    offset, count = tiff.tag_v2[273][0], tiff.tag_v2[279][0]
-    return buffer.getvalue()[offset:offset + count]
-
-
-# CCITT Group 4 data (regenerate with _encode_g4_with_pillow).
+# CCITT Group 4 data, produced once while authoring and embedded as base64 so
+# the generator needs nothing beyond the standard library.
 _LOGO_G4_B64 = """
 /LgWfOkOk//////5sM+bDP//44////5sM+bDP//44////5sM+bDP//44////5sM+bDP//44/////
 /8R+P4AIAIA=

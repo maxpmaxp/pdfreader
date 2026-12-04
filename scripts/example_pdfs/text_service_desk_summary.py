@@ -49,13 +49,11 @@ Consumers: doc/examples/extract_page_text.rst, doc/examples/task-recipes.rst,
 doc/examples/document_vs_viewer.rst, doc/images.rst, and the page screenshot
 doc/examples/img/example-text-service-desk.png.
 
-The only binary blob is the chart JPEG, produced once with Pillow and embedded
+The only binary blob is the chart JPEG, produced once while authoring and embedded
 below as base64, so this module needs only the standard library and is
 byte-for-byte reproducible.
 """
 import base64
-import struct
-import zlib
 
 from scripts.example_pdfs.writer import PDFBuilder
 

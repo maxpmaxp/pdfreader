@@ -55,7 +55,6 @@ and .github/workflows/benchmarks.yml.
 """
 import base64
 import math
-import zlib
 from collections import OrderedDict
 
 from .linearized import LinearizedDocument, ref
