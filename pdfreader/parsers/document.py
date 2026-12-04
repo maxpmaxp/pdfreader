@@ -781,8 +781,11 @@ class RegistryPDFParser(PDFParser):
         Reads the value of a plain ``N G obj <integer> endobj`` object without parsing it.
 
         This is the cheap path for ``/Length n g R``. It only looks at the bytes found at the
-        offset of the effective xref entry, so nothing is registered and the parser position,
-        the registry and the xref lookup stack stay untouched. It follows the same
+        offset of the effective xref entry. The integer is registered exactly like the full
+        parser would (same object, same recorded offsets when offsets are tracked): registration
+        keeps the first copy of an object, so skipping it would let a later brute-force scan
+        register a stale or fake copy of the object ahead of the xref-effective one.
+        The parser position and the xref lookup stack stay untouched. It follows the same
         xref rules as :meth:`locate_object` and gives up (returns ``None``) on anything else:
         no usable in-use entry (free, unknown, compressed, other generation), an object
         already known to the registry, a header that does not match the reference, a value
@@ -800,7 +803,11 @@ class RegistryPDFParser(PDFParser):
         match = _PLAIN_INTEGER_OBJECT.match(data)
         if match is None or int(match.group(1)) != num or int(match.group(2)) != gen:
             return None
-        return int(match.group(3))
+        value = int(match.group(3))
+        begin, end = (xre.offset, xre.offset + match.end()) if self._record_indirect_object_offsets \
+            else (None, None)
+        self.registry.register(IndirectObject(num, gen, value), b_offset=begin, e_offset=end)
+        return value
 
     @staticmethod
     def _set_resolved_length(d, value):
