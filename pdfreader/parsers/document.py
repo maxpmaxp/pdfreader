@@ -2,11 +2,13 @@ import logging
 import re
 
 from ..constants import WHITESPACE_CODES, EOL, SP
-from ..exceptions import ParseException, ParserException
+from ..exceptions import EncryptionException, ParseException, ParserException
 from ..types import *
 from ..types.xref import TYPE_FREE, TYPE_IN_USE
 
 from .base import BasicTypesParser, _UNSET
+
+log = logging.getLogger(__name__)
 
 
 class BruteForceRecursion(Exception):
@@ -483,6 +485,8 @@ class RegistryPDFParser(PDFParser):
         self._record_indirect_object_offsets = registry.cache_size is not None
         self.registry.set_object_loader(self.locate_object)
         self.security_handler = security_handler
+        #: ids (number, generation) of indirect objects that are never encrypted (Encrypt dictionary)
+        self.unencrypted_object_ids = frozenset()
         self.header = self.pdf_header()
         self.trailer = self.pdf_trailer(index_data)
         self.xref_index = XRef.build_lookup(self.trailer.xrefs)
@@ -516,11 +520,50 @@ class RegistryPDFParser(PDFParser):
         )
 
     def decrypt_indirect_object_if_necessary(self, obj):
-        if self.security_handler and isinstance(obj.val, (String, Stream, HexString)):
-            res = self.security_handler.decrypt(obj)
-        else:
-            res = obj
-        return res
+        handler = self.security_handler
+        if not handler or obj.id in self.unencrypted_object_ids:
+            return obj
+        value = obj.val
+        if isinstance(value, (String, Stream, HexString)):
+            res = handler.decrypt(obj)
+            if not isinstance(res, IndirectObject):
+                # handlers return the bare decrypted String for string objects
+                res = IndirectObject(obj.num, obj.gen, res)
+            if isinstance(value, Stream) and value.dictionary.get("Type") != "XRef":
+                self._decrypt_nested_strings(handler, obj, value.dictionary)
+            return res
+        if isinstance(value, (dict, list)):
+            self._decrypt_nested_strings(handler, obj, value)
+        return obj
+
+    @staticmethod
+    def _is_signature_dictionary(value):
+        """ Signature dictionaries (ISO 32000-1, 12.8.1) may omit /Type, so /ByteRange counts too """
+        return isinstance(value, dict) and (
+            value.get("Type") in ("Sig", "DocTimeStamp") or "ByteRange" in value
+        )
+
+    def _decrypt_nested_strings(self, handler, obj, container):
+        """ Decrypts, in place, strings nested in dictionaries and arrays of an indirect object
+            with the key of that object (ISO 32000-1, 7.6.1). The /Contents of a signature
+            dictionary is not encrypted. Undecryptable strings stay unchanged.
+            Decrypted strings are always bytes (:class:`String`), also for hex string input.
+        """
+        stack = [container]
+        while stack:
+            current = stack.pop()
+            items = current.items() if isinstance(current, dict) else enumerate(current)
+            skip_contents = self._is_signature_dictionary(current)
+            for key, item in list(items):
+                if isinstance(item, (String, HexString)):
+                    if skip_contents and key == "Contents":
+                        continue
+                    try:
+                        current[key] = handler.decrypt(IndirectObject(obj.num, obj.gen, item))
+                    except EncryptionException:
+                        log.debug("Cannot decrypt a string nested in object %s, left unchanged", obj.id)
+                elif isinstance(item, (dict, list)):
+                    stack.append(item)
 
     def locate_object_in_registry(self, num, gen):
         """ locate in registry """
@@ -726,32 +769,34 @@ class RegistryPDFParser(PDFParser):
         """ Locates object backwards starting from trailer.
         """
         saved_state = self.get_state()
-
-        self.reset(self.xref_offset())
-
-        expected_obj = "{} {} obj".format(num, gen).encode()
-        chunk_len = len(expected_obj)
-        obj_header = self.read(chunk_len)
-
         try:
-            while obj_header != expected_obj:
-                self.skip_backwards_until(b"endobj")
-                self.skip_backwards_until(b"endobj")
-                self.read(6)
-                self.maybe_spaces_or_comments()
-                obj_header = self.read(chunk_len)
-                if len(obj_header) < chunk_len:
-                    return
-        except TypeError:
-            # Issue 135: https://github.com/maxpmaxp/pdfreader/issues/135
-            logging.debug("Failed to locate backwards from trailer")
-            return
+            self.reset(self.xref_offset())
 
-        self.read_backward(chunk_len)
-        obj = self.indirect_object()
-        self.registry.register(obj)
-        self.set_state(saved_state)
-        return obj.val
+            expected_obj = "{} {} obj".format(num, gen).encode()
+            chunk_len = len(expected_obj)
+            obj_header = self.read(chunk_len)
+
+            try:
+                while obj_header != expected_obj:
+                    self.skip_backwards_until(b"endobj")
+                    self.skip_backwards_until(b"endobj")
+                    self.read(6)
+                    self.maybe_spaces_or_comments()
+                    obj_header = self.read(chunk_len)
+                    if len(obj_header) < chunk_len:
+                        return
+            except TypeError:
+                # Issue 135: https://github.com/maxpmaxp/pdfreader/issues/135
+                logging.debug("Failed to locate backwards from trailer")
+                return
+
+            self.read_backward(chunk_len)
+            obj = self.indirect_object()
+            self.registry.register(obj)
+            return obj.val
+        finally:
+            # Leave the parser where it was on every exit path.
+            self.set_state(saved_state)
 
     def skip_until_next_indirect_object(self):
         """ This method is just an attempt to locate end of the current object, and may get broken by some

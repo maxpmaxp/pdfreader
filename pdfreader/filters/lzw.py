@@ -10,6 +10,8 @@ from itertools import takewhile
 
 from .predictors import _remove_predictors
 
+log = logging.getLogger(__name__)
+
 filter_names = ('LZWDecode', 'LZW')
 
 CLEAR_CODE = 256
@@ -19,6 +21,28 @@ DEFAULT_MIN_BITS = 9
 DEFAULT_MAX_BITS = 12
 
 
+def _early_change(params):
+    """EarlyChange decode parameter (ISO 32000-1, 7.4.4.2): 1 by default."""
+    value = params.get("EarlyChange", 1)
+    if value in (0, 1) and not isinstance(value, float):
+        return int(value)
+    log.warning("Ignoring invalid LZWDecode EarlyChange value %r; using 1", value)
+    return 1
+
+
+def _trim_to_predictor_rows(data, params):
+    """Drop the trailing incomplete row of damaged, PNG-predicted data."""
+    predictor = params.get("Predictor")
+    columns = params.get("Columns") or 1
+    colors = params.get("Colors", 1)
+    bits = params.get("BitsPerComponent", 8)
+    if (isinstance(predictor, int) and 10 <= predictor <= 15 and
+            all(isinstance(v, int) and v > 0 for v in (columns, colors, bits))):
+        row_size = (columns * colors * bits + 7) // 8 + 1
+        return data[:len(data) - len(data) % row_size]
+    return data
+
+
 def decode(data, params):
     """
     >>> data = b'9\\x98M\\xa7\\x03a\\x94@t2\\x9e\\x0e\\x90\\x00'
@@ -26,8 +50,18 @@ def decode(data, params):
     b'sample text'
 
     """
+    early_change = _early_change(params)
+    damaged = False
     try:
-        data = decompress(data)
+        data = decompress(data, early_change)
+    except LZWDataError as error:
+        log.warning("Damaged LZW stream, returning the %d bytes decoded before the error: %s",
+                    len(error.partial), error)
+        data = error.partial
+        damaged = True
+    try:
+        if damaged:
+            data = _trim_to_predictor_rows(data, params)
         data = _remove_predictors(
             data,
             params.get("Predictor"),
@@ -36,12 +70,20 @@ def decode(data, params):
             params.get("BitsPerComponent", 8),
         )
     except ValueError:
-        logging.exception("Skipping broken stream")
+        log.exception("Skipping broken stream")
         data = b''
     return data
 
 
-def decompress(compressed_bytes):
+class LZWDataError(ValueError):
+    """Invalid LZW data; ``partial`` holds the bytes decoded before it."""
+
+    def __init__(self, message, partial=b''):
+        ValueError.__init__(self, message)
+        self.partial = partial
+
+
+def decompress(compressed_bytes, early_change=1):
     """
     >>> decompress(b'9\\x98M\\xa7\\x03a\\x94@t2\\x9e\\x0e\\x90\\x00')
     b'sample text'
@@ -49,7 +91,7 @@ def decompress(compressed_bytes):
     b'\\x00\\x7f\\xff'
 
     """
-    decoder = ByteDecoder()
+    decoder = ByteDecoder(early_change)
     return decoder.decodefrombytes(compressed_bytes)
 
 
@@ -62,12 +104,15 @@ class ByteDecoder(object):
     See L{ByteDecoder} for a usage example.
     """
 
-    def __init__(self):
+    def __init__(self, early_change=1):
         """
+        early_change is the PDF /EarlyChange parameter: 1 (default) widens
+        the codes one code early, 0 as late as possible.
         """
 
         self._decoder = Decoder()
-        self._unpacker = BitUnpacker(initial_code_size=self._decoder.code_size())
+        self._unpacker = BitUnpacker(initial_code_size=self._decoder.code_size(),
+                                     early_change=early_change)
         self.remaining = []
 
     def decodefrombytes(self, bytesource):
@@ -92,12 +137,15 @@ class BitUnpacker(object):
     about code size changes and control codes.
     """
 
-    def __init__(self, initial_code_size):
+    def __init__(self, initial_code_size, early_change=1):
         """
         initial_code_size is the starting size of the codebook
         associated with the to-be-unpacked stream.
+        early_change (PDF /EarlyChange, 1 or 0) tells whether the code width
+        grows one code early (1, the default) or as late as possible (0).
         """
         self._initial_code_size = initial_code_size
+        self._early_change = early_change
 
     def unpack(self, bytesource):
         """
@@ -151,9 +199,8 @@ class BitUnpacker(object):
                     codesize = self._initial_code_size
                     pointwidth = minwidth
                 else:
-                    # is this too late?
                     while (pointwidth < DEFAULT_MAX_BITS and
-                           codesize >= (2 ** pointwidth)):
+                           codesize + self._early_change > (2 ** pointwidth)):
                         pointwidth = pointwidth + 1
 
                 if codepoint == END_OF_INFO_CODE:
@@ -206,10 +253,13 @@ class Decoder(object):
         """
         codepoints = [cp for cp in codepoints]
 
-        decoded = b''
+        decoded = []
         for cp in codepoints:
-            decoded += self._decode_codepoint(cp)
-        return decoded
+            try:
+                decoded.append(self._decode_codepoint(cp))
+            except ValueError as error:
+                raise LZWDataError(str(error), b''.join(decoded)) from error
+        return b''.join(decoded)
 
     def _decode_codepoint(self, codepoint):
         """
