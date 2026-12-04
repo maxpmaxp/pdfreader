@@ -49,10 +49,17 @@ Fixes
   ``endstream`` instead of raising ``TypeError`` or ``BufferReadError``, a
   missing ``/Length`` no longer drops the stream, and a reference with the wrong
   generation or a huge length no longer hangs the parser
-
-Features
-~~~~~~~~
-
+- make ``to_Pillow()`` raise ``ImageConversionError`` before allocating when
+  the decoded data is short of what the declared ``/Width``, ``/Height``,
+  components and bit depth need by more than 1 MiB and by more than the data
+  present, instead of allocating gigabytes; images whose data backs their
+  declared size, however large, and slightly truncated images still convert
+  as before. Bilevel ``JBIG2Decode`` images (1-bit gray or indexed, image
+  masks; the data is not decoded) are exempt from that check but are rejected
+  above twice ``Image.MAX_IMAGE_PIXELS``, and
+  ``DecompressionBombError`` from Pillow is wrapped in ``ImageConversionError``.
+  RGB and CMYK images at 1 or 2 bits per component are still read as 8 bit
+  data, so they are only rejected when the data is far too short
 - add ``--password``, ``--password-file`` and ``--password-env`` to the
   command line, distinct exit statuses (3 for encryption problems, 4 for other
   PDF errors, 141 for a closed output pipe), quiet library logging by default
@@ -79,6 +86,8 @@ Packaging and tests
   distribution so its tests run, and leave test modules out of the wheel
 - run test discovery relative to the package and fail when nothing is found
   (``pdfreader.filters`` tests were also running twice)
+- add type stubs for the public ``pdfreader.types`` package and check them
+  with ``mypy.stubtest``
 - run ``mypy.stubtest`` from ``scripts/check_stubs.py`` and fix stub drift
 - raise the coverage floor to 86 percent and add a mutation-based contract
   test for the exceptions that malformed input may raise
