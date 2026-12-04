@@ -313,6 +313,29 @@ class Buffer(object):
             return None
         return max(0, end - max(0, self.position))
 
+    def peek_at(self, offset, size):
+        """Returns up to ``size`` bytes found at the absolute ``offset``.
+
+        The buffer position and window are not changed. An out of range
+        ``offset`` or a read error gives ``b''``.
+
+        >>> Buffer(b'0123456789', 0, 4).peek_at(3, 4)
+        b'3456'
+        >>> Buffer(b'0123456789', 0, 4).peek_at(100, 4)
+        b''
+        """
+        if offset < 0 or size <= 0:
+            return b''
+        try:
+            return self._read_chunk(offset, size)
+        except (OSError, ValueError):
+            return b''
+        finally:
+            try:
+                self.fileobj.seek(max(0, self.position))
+            except (OSError, ValueError):
+                pass
+
     def _raise_forward_read_error(self, remaining, message):
         # Skip the unread bytes in O(1). The window is reloaded lazily by
         # ``current`` if the new index falls outside of it.
