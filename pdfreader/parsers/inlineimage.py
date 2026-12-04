@@ -98,6 +98,12 @@ class InlineImageParser(BasicTypesParser):
             self.set_state(state)
 
     def _find_inline_image_end(self, start):
+        """Locate the EI terminator, return (position, fallback_used).
+
+        A strictly delimited EI followed by plausible content always wins.
+        The first loosely delimited candidate (EI glued to the data on one
+        side) is used only when no strict candidate exists.
+        """
         search_position = start
         fallback_position = None
         while True:
@@ -107,10 +113,7 @@ class InlineImageParser(BasicTypesParser):
                 return fallback_position, fallback_position is not None
             position = self.buffer.position + distance
             if self._inline_image_end_is_valid(position):
-                return (
-                    fallback_position or position,
-                    fallback_position is not None,
-                )
+                return position, False
             if fallback_position is None and self._inline_image_end_is_valid(
                     position, strict=False):
                 fallback_position = position
