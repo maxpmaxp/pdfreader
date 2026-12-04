@@ -16,7 +16,23 @@ PDF-native objects, layout analysis, page rendering, or document mutation.
 
 This is a capability guide, not a benchmark. It makes no general speed or
 memory ranking: PDF producers, file size, content streams, and the extraction
-operation all affect results.
+operation all affect results. Statements about other projects were checked
+against their public documentation when this page was written; those projects
+change, so confirm details in their current documentation before deciding.
+
+Short version
+-------------
+
+* Need to **write or modify** PDFs: ``pypdf`` (or ``PyMuPDF``). Not pdfreader.
+* Need **page rendering** or non-PDF formats: ``PyMuPDF``.
+* Need **character coordinates or tables** from machine-generated PDFs:
+  ``pdfplumber``.
+* Need **read-only access to PDF objects, streams, and content-stream text**,
+  with its own Python parser (no separate PDF engine) and explicit diagnostics
+  for unmapped glyphs:
+  ``pdfreader``.
+* Scanned pages with no text layer need OCR with any of them; see
+  :doc:`images`.
 
 At a glance
 -----------
@@ -44,13 +60,14 @@ At a glance
        mode in its current documentation.
      - Text extraction still depends on how the source PDF encodes text and
        is not OCR. Image and cryptography features may require its optional
-       extras; review its current installation guidance.
+       extras (``crypto`` for AES, ``image`` for image extraction, ``full`` for
+       all); review its current installation guidance.
      - You need to read and write PDFs, merge or split pages, or update PDF
        metadata in Python.
    * - ``pdfplumber``
      - Detailed character, line, rectangle, curve, and image metadata;
        coordinate-aware text extraction, table extraction, and visual
-       debugging. It is built on ``pdfminer.six``.
+       debugging (``Page.to_image()``). It is built on ``pdfminer.six``.
      - It works best on machine-generated PDFs, and its image objects do not
        directly reconstruct image content. It is not an OCR, generation, or
        PDF-modification tool.
@@ -60,8 +77,9 @@ At a glance
      - A broad binding to MuPDF for PDF and other document formats, including
        text extraction, page rendering, image work, annotations, and document
        manipulation. Its documentation also describes OCR integrations.
-     - It has a native engine and its licensing and distribution terms need to
-       be reviewed for the application. Its object model is different from
+     - It wraps a native engine (MuPDF). PyMuPDF and MuPDF are offered under
+       the AGPL or under a commercial license from Artifex, so review which
+       terms apply to your application. Its object model is different from
        pdfreader's low-level Python PDF objects.
      - You need a rendering-capable, broad document toolkit and accept its
        native-runtime and licensing considerations.
@@ -123,22 +141,24 @@ avoid inferring a general damaged-file guarantee from a single fixture.
 Dependencies and deployment
 ----------------------------
 
-The current pdfreader package uses no separate PDF engine. Its normal runtime
-dependencies include Pillow for the image adapter, PyCryptodome for supported
-encryption handling, and the other packages declared by the release. There is
-no optional ``pdfreader`` engine extra required for the APIs described here.
+The current pdfreader package uses no separate PDF engine. Its declared runtime
+dependencies are ``bitarray``, ``pillow`` (image adapter), ``pycryptodome``
+(supported encryption handling), ``python-dateutil``, and, on older Python
+versions, ``importlib_resources``. No optional extra is needed for the APIs
+described in this documentation. Check ``setup.py`` of the release you install.
 
 The other projects have different deployment choices. ``pypdf`` documents
 optional extras for some cryptography and image tasks. ``pdfplumber`` brings
 the ``pdfminer.six`` parsing stack. PyMuPDF bundles or loads the MuPDF engine,
-so review its current installation, licensing, and redistribution terms before
-shipping it.
+so review its current installation and its AGPL or commercial licensing terms
+before shipping it.
 
 Read the current project documentation before pinning a dependency:
 
 * `pypdf installation and optional dependencies <https://pypdf.readthedocs.io/en/latest/user/installation.html>`_
 * `pypdf text extraction <https://pypdf.readthedocs.io/en/latest/user/extract-text.html>`_
-* `pdfplumber capabilities and limitations <https://github.com/jsvine/pdfplumber#comparison-to-other-libraries>`_
+* `pdfplumber README <https://github.com/jsvine/pdfplumber>`_ (see its
+  "Comparison to other libraries" section)
 * `PyMuPDF feature comparison <https://pymupdf.readthedocs.io/en/latest/about.html>`_
 * `PyMuPDF image extraction and rendering <https://pymupdf.readthedocs.io/en/latest/recipes-images.html>`_
 
