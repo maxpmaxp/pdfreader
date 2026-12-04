@@ -12,7 +12,11 @@ log = logging.getLogger(__name__)
 
 
 class BruteForceRecursion(Exception):
-    pass
+    """A lookup needs an object that a brute-force scan has not reached yet."""
+
+    def __init__(self, awaited=None):
+        super(BruteForceRecursion, self).__init__(awaited)
+        self.awaited = awaited  # (num, gen) of the awaited object, when known
 
 
 class PDFParser(BasicTypesParser):
@@ -684,7 +688,7 @@ class RegistryPDFParser(PDFParser):
 
         while not self.registry.is_registered(num, gen):
             if (num, gen) in self.brute_force_lookup_stack:
-                raise BruteForceRecursion()
+                raise BruteForceRecursion((num, gen))
             try:
                 self.brute_force_lookup_stack.append((num, gen))
                 _ = self.next_brute_force_object()
@@ -715,54 +719,89 @@ class RegistryPDFParser(PDFParser):
             And sample PDFUA-Reference-09_(English-invoice).pdf attached to:
             https://github.com/maxpmaxp/pdfreader/issues/41
         """
-        tasks_stack = [self.brute_force_state]
-        deepest_state = None
-        # (object start, deepest object start) pairs that already failed with
-        # BruteForceRecursion. Meeting a pair again means the nested lookup made
-        # no progress (the awaited object does not exist), so the object is
-        # parsed once more with its stream length lookup disabled instead of
-        # being retried forever.
-        recursions = set()
-        no_progress = set()
-        deepest_position = None
-        while tasks_stack:
-            bf_state = tasks_stack.pop()
+        cursor = self.brute_force_state
+        # Objects whose /Length points at a not yet scanned object. Each one is
+        # parked together with the (num, gen) it awaits and retried as soon as
+        # that object has been scanned (or once the input has ended), so every
+        # object is parsed a bounded number of times however far away the
+        # length object is.
+        parked = {}  # start position -> (state, awaited)
+        waiting = {}  # awaited (num, gen) -> start positions
+        retry = []  # (state, start) pairs ready to be parsed again
+        no_progress = set()  # starts that are parsed with the length lookup disabled
+        ended = False
+        obj = None
+        while True:
+            if retry:
+                bf_state, start = retry.pop()
+                scanning = False
+            elif not ended:
+                bf_state, start = cursor, None
+                scanning = True
+            elif parked:
+                # Input ended: the awaited objects do not exist. Parse what is
+                # left without length lookups.
+                for start, (state, _) in parked.items():
+                    no_progress.add(start)
+                    retry.append((state, start))
+                parked.clear()
+                waiting.clear()
+                continue
+            else:
+                break
             self.set_state(bf_state)
             self.maybe_spaces_or_comments()
-            start = self.buffer.position
+            if scanning:
+                start = self.buffer.position
             self._skip_length_lookup = start in no_progress
             outer_bf_parsing, self._bf_parsing = self._bf_parsing, True
             try:
-                obj = self.body_element() # can be either indirect object, startxref or trailer
-            except BruteForceRecursion:
-                tasks_stack.append(bf_state)
-                try:
-                    self.skip_until_next_indirect_object()
-                except ParserException:
-                    # Nothing left to scan after this object: stop waiting.
-                    no_progress.add(start)
+                obj = self.body_element()  # can be either indirect object, startxref or trailer
+            except BruteForceRecursion as recursion:
+                awaited = recursion.awaited
+                if start in no_progress:
+                    # Hard progress guard: the length lookup was already disabled,
+                    # so this object is given up instead of being retried again.
                     continue
-                key = (start, self.buffer.position)
-                if deepest_state is None or key[1] > deepest_position:
-                    # keep the furthest point reached, so that the next scan
-                    # resumes there instead of re-walking the deferred objects
-                    deepest_state = self.get_state()
-                    deepest_position = key[1]
-                if key in recursions:
+                if awaited is None or self.registry.is_registered(*awaited):
+                    # Waiting would not help: parse the object once more without
+                    # resolving its length.
                     no_progress.add(start)
-                else:
-                    recursions.add(key)
-                    tasks_stack.append(self.get_state())
+                    retry.append((bf_state, start))
+                    continue
+                if scanning:
+                    try:
+                        self.skip_until_next_indirect_object()
+                    except ParserException:
+                        # Nothing left to scan after this object: stop waiting.
+                        no_progress.add(start)
+                        retry.append((bf_state, start))
+                        ended = True
+                        continue
+                    cursor = self.get_state()
+                parked[start] = (bf_state, awaited)
+                waiting.setdefault(awaited, []).append(start)
             except ParserException:
-                if not (recursions and tasks_stack):
+                if not scanning:
+                    continue
+                if not parked:
                     raise
                 # The scan ran out of parsable objects while earlier ones are
                 # still waiting for theirs: go back and finish those.
+                ended = True
+            else:
+                if scanning:
+                    cursor = self.get_state()
+                key = (getattr(obj, 'num', None), getattr(obj, 'gen', None))
+                for ready in waiting.pop(key, ()):
+                    retry.append((parked.pop(ready)[0], ready))
+                if scanning and not parked and not retry:
+                    break
             finally:
                 self._skip_length_lookup = False
                 self._bf_parsing = outer_bf_parsing
 
-        self.brute_force_state = deepest_state or self.get_state() # save state for the next BF
+        self.brute_force_state = cursor  # save state for the next BF
         return obj
 
     def locate_backwards_from_trailer(self, num, gen):
@@ -891,13 +930,21 @@ class RegistryPDFParser(PDFParser):
                     # (that re-parses the rest of the file once per stream). Use what
                     # is known; otherwise let the scan defer this object until the
                     # length object has been scanned, or give up on the lookup.
-                    found, value = self._locate_known_object(length.num, length.gen)
+                    try:
+                        found, value = self._locate_known_object(length.num, length.gen)
+                    except BruteForceRecursion:
+                        # A nested stream length leads back to an object being
+                        # located by the running scan. Only a scan that may wait
+                        # can pass this up; otherwise the length stays unresolved.
+                        if not self._skip_length_lookup:
+                            raise
+                        found, value = True, None
                     if found:
                         self._set_resolved_length(d, value)
                     else:
                         awaiting_length_object = True
                         if not self._skip_length_lookup:
-                            raise BruteForceRecursion()
+                            raise BruteForceRecursion((length.num, length.gen))
                 else:
                     self._set_resolved_length(d, self.locate_object(length.num, length.gen))
             except (ParseException, RecursionError):
