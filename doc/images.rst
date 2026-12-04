@@ -1,150 +1,232 @@
 .. meta::
-   :description: Extract PDF image XObjects, inline images, and image masks with pdfreader and convert supported image data to Pillow images.
-   :og:title: Extract images from PDF pages with pdfreader
-   :og:description: Choose between PDFDocument resources and SimplePDFViewer canvases for PDF image extraction, including inline images and masks.
+   :description: Extract images from a PDF in Python with pdfreader: image XObjects, inline images and masks, saved with Pillow. Includes the colour spaces and filters to_Pillow supports.
+   :og:title: How to extract images from a PDF in Python with pdfreader
+   :og:description: Save PDF image XObjects and inline images as PNG or JPEG with Pillow, and know which colour spaces and filters pdfreader converts.
    :og:site_name: pdfreader documentation
    :og:type: article
 
-Extract images from PDF pages with pdfreader
-============================================
+.. testsetup::
 
-pdfreader exposes the image objects stored in a PDF. It does not rasterize a
-complete page. There are two image forms to account for:
-
-* image XObjects referenced from a page resource dictionary; and
-* inline images embedded in a page content stream between ``BI``, ``ID``, and
-  ``EI`` operators.
-
-Use :class:`~pdfreader.viewer.SimplePDFViewer` when the application already
-works page by page. Use :class:`~pdfreader.document.PDFDocument` when it needs
-to inspect resource dictionaries or other PDF objects directly. The existing
-:doc:`examples/extract_image` page shows both approaches with repository
-fixtures.
-
-Extract images from a rendered page
------------------------------------
-
-After :meth:`~pdfreader.viewer.SimplePDFViewer.render`, top-level image
-XObjects are in the canvas ``images`` dictionary and inline images are in the
-``inline_images`` list:
-
-.. code-block:: python
-
-  from io import BytesIO
-
-  from PIL import Image as PillowImage
-  from pdfreader import SimplePDFViewer
-  from pdfreader.filters import apply_filter
-
-
-  def to_pillow(image):
-      filters = image.Filter
-      if not isinstance(filters, (list, tuple)):
-          filters = [filters] if filters else []
-      jpeg_index = next(
-          (index for index, name in enumerate(filters)
-           if name in ("DCTDecode", "JPXDecode")),
-          None,
-      )
-      if jpeg_index is None:
-          return image.to_Pillow()
-      if jpeg_index != len(filters) - 1:
-          raise ValueError("JPEG filter must be last")
-      has_stream = hasattr(image, "stream")
-      data = image.stream if has_stream else image.data
-      params = image.DecodeParms
-      for index, filter_name in enumerate(filters[:jpeg_index]):
-          if isinstance(params, (list, tuple)):
-              filter_params = params[index] if index < len(params) else None
-          else:
-              filter_params = params
-          data = apply_filter(filter_name, data, filter_params)
-      pil_image = PillowImage.open(BytesIO(data))
-      pil_image.load()
-      return pil_image
-
-  with open("document.pdf", "rb") as stream:
-      viewer = SimplePDFViewer(stream)
-      viewer.navigate(1)
-      viewer.render()
-
-      for name, image in viewer.canvas.images.items():
-          to_pillow(image).save("xobject-{}.png".format(name))
-
-      for number, image in enumerate(viewer.canvas.inline_images):
-          to_pillow(image).save("inline-{}.png".format(number))
-
-``images`` is keyed by the resource name used by the page. Form XObjects are
-rendered into nested canvases for text, but the current ``FormViewer`` does not
-populate nested image collections for image ``Do`` operations. Use
-``Resources.from_page(page).XObject`` to inspect page-level PDF-native image
-resources. When an image is referenced only from a form, inspect that form's
-own resource dictionary too; nested forms can have another ``Resources.XObject``
-dictionary of their own. For example:
-
-.. code-block:: python
-
-  from pdfreader import PDFDocument
+  import os.path
+  from pdfreader import PDFDocument, SimplePDFViewer
   from pdfreader.viewer.resources import Resources
+  crash_report = os.path.join(samples_dir, 'example-text-crash-report.pdf')
+  tutorial = os.path.join(samples_dir, 'tutorial-example.pdf')
 
+How to extract images from a PDF in Python with pdfreader
+=========================================================
 
-  def image_xobjects(resources):
-      for name, xobject in resources.XObject.items():
-          if getattr(xobject, "Subtype", None) == "Image":
-              yield name, xobject
-          elif getattr(xobject, "Subtype", None) == "Form" and xobject.Resources:
-              yield from image_xobjects(Resources(**xobject.Resources))
+pdfreader returns the image objects stored in a PDF. It does not rasterize a
+page. A PDF holds images in two forms:
 
-  with open("document.pdf", "rb") as stream:
-      document = PDFDocument(stream)
-      page = document.page(1)
-      for name, image in image_xobjects(Resources.from_page(page)):
-          print(name, image.Width, image.Height)
+* image XObjects, referenced by name from a page's resource dictionary; and
+* inline images, embedded in the page content stream between ``BI``, ``ID``
+  and ``EI`` operators.
 
-Use a renderer when the application needs images after complete form
-composition.
+Use :class:`~pdfreader.viewer.SimplePDFViewer` when you already work page by
+page. Use :class:`~pdfreader.document.PDFDocument` to inspect resource
+dictionaries directly. See :doc:`examples/document_vs_viewer` for the
+difference, and :doc:`examples/extract_image` for more worked examples.
 
-Inspect image resources directly
----------------------------------
+The shortest answer: save every top-level image on page 1
+---------------------------------------------------------
 
-For low-level access, resolve the page's resource entry with
-:class:`~pdfreader.document.PDFDocument`:
+The first page of the sample :download:`traffic crash report
+<examples/pdfs/example-text-crash-report.pdf>` has two image XObjects.
 
-.. code-block:: python
+.. doctest::
 
-  from pdfreader import PDFDocument
-  from pdfreader.viewer.resources import Resources
+  >>> with open(crash_report, "rb") as fd:
+  ...     viewer = SimplePDFViewer(fd)
+  ...     viewer.render()
+  ...     for name, image in viewer.canvas.images.items():
+  ...         pil_image = image.to_Pillow()
+  ...         print(name, image.Filter, pil_image.mode, pil_image.size)
+  ...         pil_image.save("page1-{}.png".format(name))
+  Im5 FlateDecode RGB (225, 51)
+  Im8 DCTDecode RGB (1050, 714)
 
-  with open("document.pdf", "rb") as stream:
-      document = PDFDocument(stream)
-      page = document.page(1)
-      xobjects = Resources.from_page(page).XObject
+``viewer.canvas.images`` maps the resource name used on the page to an
+:class:`~pdfreader.types.objects.Image`. ``viewer.canvas.inline_images`` is a
+list of inline images (empty on this page). To process every page, iterate
+the viewer or call :meth:`~pdfreader.viewer.SimplePDFViewer.navigate` and
+:meth:`~pdfreader.viewer.SimplePDFViewer.render` for each page; the canvas is
+reset on every navigation.
 
-      for name in xobjects:
-          image = xobjects[name]
-          if getattr(image, "Subtype", None) == "Image":
-              print(name, image.Width, image.Height, image.Filter)
+What ``to_Pillow()`` converts, and what it does not
+---------------------------------------------------
 
-``Resources.from_page`` applies inherited page-tree resource dictionaries. The
-image object exposes its PDF dictionary attributes, encoded ``stream``, and
-decoded :attr:`~pdfreader.types.objects.Image.filtered` stream. Use
-:meth:`~pdfreader.types.objects.Image.to_Pillow` when the application needs a
-Pillow object rather than PDF-native bytes.
+:meth:`~pdfreader.types.objects.Image.to_Pillow` is a convenience converter,
+not a full PDF image decoder. This is what the current code does (read from
+``pdfreader/pillow.py``):
 
-Masks and conversion limits
-----------------------------
+========================================  =====================================
+Image                                     Result
+========================================  =====================================
+Last filter ``DCTDecode`` or              Pillow opens the raw stream bytes
+``JPXDecode``                             (``image.stream``) as a JPEG or
+                                          JPEG 2000 file. Only the **last**
+                                          filter is checked; any earlier
+                                          filter, such as ``FlateDecode``, is
+                                          not applied first.
+Filter ``CCITTFaxDecode``, or             Mode ``1`` (1 bit per pixel) built
+``ImageMask`` true                        from the decoded data.
+``DeviceRGB``, ``RGB``, ``CalRGB``        Mode ``RGB``.
+``DeviceCMYK``, ``CMYK``, ``CalCMYK``     Mode ``CMYK``.
+``DeviceGrey``, ``G``, ``CalGrey``        Mode ``L``.
+``DeviceGray`` (the spelling used by      Mode ``P``, not ``L``. The converter
+the PDF specification)                    matches ``DeviceGrey`` only.
+``ICCBased``                              Chosen by component count ``N``: 1,
+                                          3 or 4 map to grey, RGB or CMYK. The
+                                          ICC profile itself is ignored.
+``Indexed``                               Mode ``P`` with the palette from the
+                                          lookup table.
+Any other name (``CalGray``,              Mode ``P``. Colours are probably
+``Separation``, ``DeviceN``, ``Lab``)     wrong; inspect the PDF attributes.
+========================================  =====================================
 
-An image with ``ImageMask`` set is a stencil mask, not necessarily a complete
-standalone picture. It is available through the same image collections; see
-the mask example in :doc:`examples/extract_image`.
+Other limits to know about:
 
-``to_Pillow()`` converts image data using the image filters and color spaces
-supported by the current parser and Pillow. It can fail for a malformed image
-or a PDF feature that this release does not decode. Inspect the PDF attributes
-and ``filtered`` data when the application needs to diagnose that boundary.
+* A colour space given as an array is read as ``[name, base, hival, lookup]``
+  (the ``Indexed`` layout). An array colour space with fewer elements has no
+  conversion path and is not supported.
+* If the decoded data is shorter or longer than the size implied by the
+  width, height and mode, the converter pads with zeros or truncates instead
+  of raising. A damaged image can therefore convert to a visibly broken
+  picture without an error.
+* ``Decode`` arrays on non-mask images, ``SMask`` soft masks and ``Mask``
+  colour-key masks are not applied. A base image and its mask are separate
+  objects.
+* The output is the image as stored. It is not composited with the page and
+  is not clipped, rotated or scaled as drawn.
 
-Pillow is a normal runtime dependency of the current pdfreader package, so no
-separate image extra or external PDF engine is required for this API. This
-workflow does not provide OCR, page rendering, or image editing. For scanned
-pages, extract the image and pass it to a separate OCR or image-processing
-workflow.
+You can check the colour-space mapping yourself:
+
+.. doctest::
+
+  >>> from pdfreader.types.objects import Image
+  >>> [Image.get_pil_colorspace(cs) for cs in ("DeviceRGB", "DeviceGrey", "DeviceGray")]
+  ['RGB', 'L', 'P']
+
+For the last rows of the table, read the raw attributes (``image.ColorSpace``,
+``image.BitsPerComponent``, ``image.filtered``) and decode them with a library
+that implements the colour space.
+
+Handle JPEG images that have an earlier filter
+----------------------------------------------
+
+A PDF may chain filters, for example ``[/FlateDecode /DCTDecode]``. Because
+``to_Pillow()`` skips the earlier filters, apply them yourself and open the
+JPEG data with Pillow. The helper below does that and falls back to
+``to_Pillow()`` for everything else.
+
+.. doctest::
+
+  >>> from io import BytesIO
+  >>> from PIL import Image as PillowImage
+  >>> from pdfreader.filters import apply_filter
+  >>> def to_pillow(image):
+  ...     filters = image.Filter
+  ...     if not isinstance(filters, (list, tuple)):
+  ...         filters = [filters] if filters else []
+  ...     jpeg_index = next(
+  ...         (i for i, name in enumerate(filters) if name in ("DCTDecode", "JPXDecode")),
+  ...         None,
+  ...     )
+  ...     if jpeg_index is None:
+  ...         return image.to_Pillow()
+  ...     if jpeg_index != len(filters) - 1:
+  ...         raise ValueError("JPEG filter must be last")
+  ...     data = image.stream if hasattr(image, "stream") else image.data
+  ...     params = image.DecodeParms
+  ...     for i, filter_name in enumerate(filters[:jpeg_index]):
+  ...         if isinstance(params, (list, tuple)):
+  ...             filter_params = params[i] if i < len(params) else None
+  ...         else:
+  ...             filter_params = params
+  ...         data = apply_filter(filter_name, data, filter_params)
+  ...     pil_image = PillowImage.open(BytesIO(data))
+  ...     pil_image.load()
+  ...     return pil_image
+  >>> with open(crash_report, "rb") as fd:
+  ...     viewer = SimplePDFViewer(fd)
+  ...     viewer.render()
+  ...     photo = to_pillow(viewer.canvas.images["Im8"])
+  >>> photo.format, photo.mode, photo.size
+  ('JPEG', 'RGB', (1050, 714))
+
+The sample file has a plain single-filter JPEG, so this run does not exercise
+the filter-chain branch. No repository sample covers that branch.
+
+Find images that are used only inside forms
+-------------------------------------------
+
+Form XObjects are rendered into nested canvases (``viewer.canvas.forms``) for
+text, but the current ``FormViewer`` does not fill nested ``images``
+collections for image ``Do`` operators. To list every image a page can reach,
+including images used only inside forms, walk the resource dictionaries. The
+page's own resources come from ``Resources.from_page``, which applies
+resources inherited from the page tree:
+
+.. doctest::
+
+  >>> def image_xobjects(resources):
+  ...     for name, xobject in resources.XObject.items():
+  ...         if getattr(xobject, "Subtype", None) == "Image":
+  ...             yield name, xobject
+  ...         elif getattr(xobject, "Subtype", None) == "Form" and xobject.Resources:
+  ...             yield from image_xobjects(Resources(**xobject.Resources))
+  >>> with open(crash_report, "rb") as fd:
+  ...     document = PDFDocument(fd)
+  ...     page = document.page(1)
+  ...     for name, image in image_xobjects(Resources.from_page(page)):
+  ...         print(name, image.Width, image.Height)
+  Im5 225 51
+  Im8 1050 714
+
+The walk does not apply the form matrix, so it tells you which images exist,
+not where they are drawn. The sample has no forms, so the form branch is not
+exercised here.
+
+Extract image masks and inline images
+-------------------------------------
+
+An image with ``ImageMask`` true is a stencil: it controls where a colour is
+painted and may not look like a picture on its own. Inline images, including
+masks, are in ``canvas.inline_images``. On page 5 of the :download:`tutorial
+sample <examples/pdfs/tutorial-example.pdf>`:
+
+.. doctest::
+
+  >>> with open(tutorial, "rb") as fd:
+  ...     viewer = SimplePDFViewer(fd)
+  ...     viewer.navigate(5)
+  ...     viewer.render()
+  ...     masks = [img for img in viewer.canvas.inline_images if img.ImageMask]
+  >>> [(m.Width, m.Height, m.to_Pillow().mode) for m in masks[:2]]
+  [(128, 128, '1'), (488, 145, '1')]
+
+Common errors
+-------------
+
+Pillow raises ``UnidentifiedImageError`` or ``OSError``
+  Pillow could not read a ``DCTDecode`` or ``JPXDecode`` stream, for example
+  because an earlier filter was not applied. Use the helper above.
+
+Wrong colours but no error
+  Compare ``image.ColorSpace`` with the table above. ``DeviceGray`` and other
+  unlisted spaces fall into mode ``P``.
+
+``InvalidPasswordError``
+  The file is encrypted and the password is missing or wrong. Pass
+  ``password=...`` when opening the file; see :doc:`tutorial`. The exception is
+  :class:`~pdfreader.exceptions.InvalidPasswordError`.
+
+Related
+-------
+
+Pillow is a normal runtime dependency of pdfreader, so no extra install is
+needed. This workflow does not provide OCR, page rendering or image editing.
+For scanned pages, extract the page image and pass it to an OCR engine (the
+pattern is in :doc:`examples/integration-recipes`). See also :doc:`faq` and
+:doc:`examples/index`.
