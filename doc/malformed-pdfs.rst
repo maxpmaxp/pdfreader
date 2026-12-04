@@ -233,10 +233,25 @@ This also applies when ``/Length`` is an indirect reference that resolves to
 such a value. In every other case, including a missing ``/Length``, a reference
 to an object that does not exist, a reference chain or cycle, and a length that
 is too large, the parser scans for ``endstream`` instead and returns the data
-found before it. A missing ``/Length`` entry is filled in with the length of
-the data found; an unusable one keeps what the file declared (a reference stays a reference). A stream
-with no ``endstream`` at all still raises a
+found before it. A stream with no ``endstream`` at all still raises a
 :class:`~pdfreader.exceptions.ParserException`.
+
+Two attributes tell what happened, whichever way the length was found (direct
+value, quick read of a plain integer object, full object lookup, or scanning):
+
+* ``declared_length`` is what the file said and never changes: an integer, an
+  :class:`~pdfreader.types.native.IndirectReference`, whatever other object was
+  there, or ``None`` when ``/Length`` was missing.
+* ``length`` is the length of the data actually returned, ``len(stream.stream)``.
+
+The dictionary entry ``stream['Length']`` is kept for compatibility. It is the
+integer when the file declared one or referred to an integer object, even if it
+is wrong; it is the data length when ``/Length`` was missing; and it keeps the
+declared reference when the reference could not be resolved to an integer. A
+reference to a length object that is missing from the xref and is only found
+by scanning is resolved when the scan has already reached that object by the
+time the stream is returned; otherwise the entry still shows the reference. Use
+``length`` when the real size matters.
 
 A reference to an object that is not defined, for example one whose generation
 number does not match, is the null object, as ISO 32000-1 requires; looking it

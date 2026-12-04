@@ -70,6 +70,9 @@ def apply_filter_multi(filters, binary, params):
     return binary
 
 
+_DECLARED_FROM_DICTIONARY = object()
+
+
 class Stream(object):
     """ binary stream: dictionary and binary data
         common keys:
@@ -78,9 +81,23 @@ class Stream(object):
         DecodeParms - dict or array
         F - file specification
 
+    Besides the dictionary entries, a stream exposes two read-only facts about its length:
+
+    ``declared_length``
+        What the file declared as ``/Length``: an integer, an
+        :class:`~pdfreader.types.native.IndirectReference`, any other object the file
+        put there, or ``None`` when the entry was missing. It never changes after parsing.
+
+    ``length``
+        The effective length of the data, ``len(stream.stream)``.
+
+    ``/Length`` is only a hint, see :ref:`malformed-stream-lengths`. The dictionary entry
+    ``stream['Length']`` is an integer whenever the declared value was an integer or a
+    reference to an integer object, and is filled in with the data length when it was missing.
+    It keeps what the file declared otherwise.
     """
 
-    def __init__(self, info_dict, binary_stream):
+    def __init__(self, info_dict, binary_stream, declared_length=_DECLARED_FROM_DICTIONARY):
         if not isinstance(info_dict, Dictionary):
             raise AssertionError
         if not isinstance(binary_stream, bytes):
@@ -97,6 +114,12 @@ class Stream(object):
 
         self.dictionary = info_dict
         self.stream = binary_stream
+        self.declared_length = declared if declared_length is _DECLARED_FROM_DICTIONARY else declared_length
+
+    @property
+    def length(self):
+        """ :return: int, effective length of the data (``len(stream)``) """
+        return len(self.stream)
 
     def __getitem__(self, item):
         return self.dictionary.__getitem__(item)
@@ -111,7 +134,10 @@ class Stream(object):
         data = self.stream
         if len(data) > 25:
             data = (self.stream[:25] + b' ...')
-        return "<Stream:len={},data={}>".format(self.dictionary["Length"], repr(data))
+        length = self.dictionary["Length"]
+        if not isinstance(length, int):
+            length = len(self.stream)  # /Length kept the declared reference
+        return "<Stream:len={},data={}>".format(length, repr(data))
 
     def type(self):
         return self.get('Type')
@@ -129,7 +155,7 @@ class Stream(object):
 
     @classmethod
     def from_stream(cls, other):
-        return cls(other.dictionary, other.stream)
+        return cls(other.dictionary, other.stream, other.declared_length)
 
     def __getattr__(self, item):
         return self.dictionary.get(item)
