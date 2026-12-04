@@ -4,4 +4,4 @@ pillow>=7.1.0
 pycryptodome==3.19.1
 python-dateutil==2.8.1
 importlib_resources>=5.4,<6; python_version < "3.9"
-setuptools>=40.8.0
+setuptools>=40.9.0
