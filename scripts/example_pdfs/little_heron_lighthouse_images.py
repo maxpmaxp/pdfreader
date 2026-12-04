@@ -13,9 +13,8 @@ Corner cases covered (every image is an XObject on the single page):
   of a stream (issue #98, "Not enough image data": ``to_Pillow()`` failed on
   ``HexString`` lookups).
 * ``img1`` 96x64 ``/DeviceRGB`` 8 bit Flate: plain truecolour (mode ``RGB``).
-* ``img2`` 64x64 ``/DeviceGray`` 8 bit Flate: documents the known limitation
-  that only the spelling ``DeviceGrey`` is mapped to mode ``L`` (see
-  doc/images.rst); ``DeviceGray`` falls back to mode ``P``.
+* ``img2`` 64x64 ``/DeviceGray`` 8 bit Flate: a gray image, converted to
+  mode ``L`` like the misspelt ``DeviceGrey`` (see doc/images.rst).
 * ``img3`` 64x64 ``/ImageMask true`` 1 bit, no filter: a stencil (the
   ``ImageMask`` branch of ``to_Pillow()``, mode ``1``).
 * ``img4`` 48x48 ``/DeviceRGB`` JPEG (``/DCTDecode``): the DCT branch

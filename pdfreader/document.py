@@ -12,7 +12,7 @@ from .parsers import RegistryPDFParser
 from .page_tree import PageTreeIndex
 from .index import PersistentIndex
 from .input import RandomAccessInput
-from .securityhandler import security_handler_factory
+from .securityhandler import normalize_password, security_handler_factory
 from .types import (
     IndirectObject, Stream, Array, Dictionary, IndirectReference,
     Page, clear_resolved_object_caches, obj_factory,
@@ -27,7 +27,9 @@ class PDFDocument(object):
     :param fobj: file-like object: binary file descriptor, BytesIO stream etc.
     :param index: Optional PersistentIndex sidecar. Loading is read-only;
                   saving is explicit with save_index.
-    :param password: Optional. Password to access PDF content. Defaults to the empty string.
+    :param password: Optional. Password to access PDF content, as ``str`` (encoded as UTF-8) or as already encoded ``bytes``.
+        ``None`` and the default empty string mean no password. Ignored for unencrypted PDFs.
+        Any other type raises :class:`TypeError`.
     :param cache_limits: Optional :class:`pdfreader.CacheLimits`. Defaults to
                         unlimited caches for backward compatibility.
     :param use_mmap: If true, use a memory map for eligible local regular
@@ -50,6 +52,7 @@ class PDFDocument(object):
     ):
         """ Constructor method
         """
+        password = normalize_password(password)
         if index is not None and not isinstance(index, PersistentIndex):
             raise TypeError("index must be a PersistentIndex")
         self._persistent_index = index

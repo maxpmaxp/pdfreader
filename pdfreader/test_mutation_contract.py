@@ -17,11 +17,12 @@ SAMPLES_DIR = os.path.join(
     os.path.dirname(os.path.dirname(__file__)), "doc", "examples", "pdfs",
 )
 
-# Built-in exceptions that still escape from low-level code on some damaged
-# inputs. They are known gaps in the contract, tolerated here so the suite
-# stays green, and tracked so no *new* kind of exception can appear. Set
-# PDFREADER_STRICT_CONTRACT=1 to require a PDFException for every failure.
-KNOWN_ESCAPES = (KeyError, TypeError, IndexError)
+# Built-in exceptions that may escape from low-level code on damaged inputs.
+# None is tolerated for the sample mutations below (the fuzz harness under
+# fuzz/ still explores far more inputs and keeps its own tolerated set); add a
+# type here only as a tracked, temporary gap. Set PDFREADER_STRICT_CONTRACT=1
+# to require a PDFException for every failure regardless of this list.
+KNOWN_ESCAPES = ()
 STRICT = os.environ.get("PDFREADER_STRICT_CONTRACT") == "1"
 
 MAX_PAGES = 3

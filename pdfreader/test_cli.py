@@ -357,6 +357,180 @@ class CLITests(unittest.TestCase):
         self.assertEqual(cli.EXIT_BROKEN_PIPE, status)
         self.assertEqual(b"", error)
 
+    def _destination_pdf(self):
+        repo = os.path.dirname(os.path.dirname(__file__))
+        if repo not in sys.path:
+            sys.path.insert(0, repo)
+        try:
+            from scripts.example_pdfs.writer import PDFBuilder
+        except ImportError:
+            self.skipTest("example PDF writer is not available")
+        pdf = PDFBuilder()
+        content = pdf.add_stream("", b"")
+        page1 = pdf.reserve()
+        page2 = pdf.reserve()
+        pages = pdf.reserve()
+        links = [
+            "/Dest [%d 0 R /XYZ 10 20.5 null]" % page2,
+            "/Dest (chapter.1)",
+            "/A << /S /GoTo /D [%d 0 R /FitH 300] >>" % page2,
+            "/A << /S /GoTo /D /Intro >>",
+            "/A << /S /GoToR /F (other.pdf) /D [3 /Fit] >>",
+            "/Dest << /D [%d 0 R /Fit] >>" % page2,
+        ]
+        annots = [
+            pdf.add("<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] %s >>" % link)
+            for link in links
+        ]
+        pdf.set(page1, "<< /Type /Page /Parent %d 0 R /MediaBox [0 0 612 792] "
+                       "/Contents %d 0 R /Annots [%s] >>"
+                % (pages, content, " ".join("%d 0 R" % n for n in annots)))
+        pdf.set(page2, "<< /Type /Page /Parent %d 0 R /MediaBox [0 0 612 792] "
+                       "/Contents %d 0 R >>" % (pages, content))
+        pdf.set(pages, "<< /Type /Pages /Kids [%d 0 R %d 0 R] /Count 2 >>"
+                % (page1, page2))
+        root = pdf.add("<< /Type /Catalog /Pages %d 0 R >>" % pages)
+        return pdf.build(root=root), page2
+
+    def test_self_referencing_destination_dictionary_is_bounded(self):
+        # /A << /S /GoTo /D 6 0 R >> with 6 0 obj << /D 6 0 R >> used to
+        # recurse until RecursionError and fail the whole report.
+        cycle = {}
+        cycle["D"] = cycle
+        summary = cli._destination_summary(cycle)
+        depth = 0
+        while isinstance(summary, dict) and "D" in summary:
+            summary = summary["D"]
+            depth += 1
+        self.assertLessEqual(depth, 6)
+
+    def test_destinations_do_not_expand_page_objects(self):
+        data, page2 = self._destination_pdf()
+        status, output, error = self.run_cli(["--json", "--pages", "1", "-"],
+                                             stdin=data)
+        self.assertEqual(0, status, error)
+        annotations = json.loads(output)["pages"][0]["annotations"]
+        page_ref = {"type": "indirect_reference", "number": page2,
+                    "generation": 0}
+        self.assertEqual(
+            [page_ref, "XYZ", 10, "20.5", None], annotations[0]["destination"]
+        )
+        self.assertEqual("chapter.1", annotations[1]["destination"])
+        self.assertEqual(
+            {"type": "GoTo", "destination": [page_ref, "FitH", 300]},
+            annotations[2]["action"],
+        )
+        self.assertEqual("Intro", annotations[3]["action"]["destination"])
+        self.assertEqual([3, "Fit"], annotations[4]["action"]["destination"])
+        self.assertEqual({"D": [page_ref, "Fit"]}, annotations[5]["destination"])
+        self.assertLess(len(output), 4000)
+
+    def test_sample_destination_is_compact(self):
+        status, output, error = self.run_cli([
+            "--json", "--pages", "1",
+            os.path.join(SAMPLES_DIR, "maple-hollow-registration-packet.pdf"),
+        ])
+        self.assertEqual(0, status, error)
+        destinations = [
+            annotation["destination"]
+            for annotation in json.loads(output)["pages"][0]["annotations"]
+            if "destination" in annotation
+        ]
+        self.assertEqual(1, len(destinations))
+        self.assertEqual("indirect_reference", destinations[0][0]["type"])
+        self.assertEqual("Fit", destinations[0][1])
+        self.assertLess(len(json.dumps(destinations[0])), 200)
+
+
+    def test_closed_standard_streams_in_process(self):
+        sample = os.path.join(SAMPLES_DIR, "library-annual-report.pdf")
+        stderr = StringIO()
+        with patch.object(sys, "stdout", None), \
+                patch.object(sys, "stderr", stderr):
+            status = cli.main(["--json", sample])
+        self.assertEqual(cli.EXIT_USAGE, status)
+        self.assertEqual(
+            "pdfreader: standard output is closed; use -o to write a file\n",
+            stderr.getvalue(),
+        )
+        stdout = StringIO()
+        with patch.object(sys, "stdout", stdout), \
+                patch.object(sys, "stderr", None):
+            status = cli.main(["/nonexistent-dir/missing.pdf"])
+        self.assertEqual(cli.EXIT_USAGE, status)
+        self.assertEqual("", stdout.getvalue())
+        with patch.object(sys, "stdin", None), \
+                patch.object(sys, "stderr", stderr):
+            status = cli.main(["-"])
+        self.assertEqual(cli.EXIT_USAGE, status)
+        self.assertIn("standard input is closed", stderr.getvalue())
+
+    def test_full_output_device_is_an_io_failure(self):
+        class FullDevice(object):
+            def write(self, text):
+                raise OSError(28, "No space left on device")
+
+            def flush(self):
+                pass
+
+        stderr = StringIO()
+        with patch.object(sys, "stdout", FullDevice()), \
+                patch.object(sys, "stderr", stderr):
+            status = cli.main([
+                os.path.join(SAMPLES_DIR, "library-annual-report.pdf"),
+            ])
+        self.assertEqual(cli.EXIT_USAGE, status)
+        self.assertEqual(
+            "pdfreader: writing standard output failed: "
+            "No space left on device\n",
+            stderr.getvalue(),
+        )
+
+    def test_output_in_missing_directory_is_a_usage_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            status, output, error = self.run_cli([
+                "-o", os.path.join(directory, "missing", "report.txt"),
+                os.path.join(SAMPLES_DIR, "library-annual-report.pdf"),
+            ])
+        self.assertEqual(cli.EXIT_USAGE, status)
+        self.assertEqual("pdfreader: output directory does not exist\n", error)
+
+    @unittest.skipIf(os.name == "nt", "POSIX descriptors")
+    def test_real_closed_standard_output_and_error(self):
+        sample = os.path.join(SAMPLES_DIR, "library-annual-report.pdf")
+        environment = dict(os.environ)
+        environment["PYTHONPATH"] = os.pathsep.join(
+            [os.path.dirname(os.path.dirname(os.path.dirname(__file__)))]
+            + ([environment["PYTHONPATH"]] if environment.get("PYTHONPATH") else [])
+        )
+
+        def run(command, close_stdout, close_stderr):
+            def preexec():
+                if close_stdout:
+                    os.close(1)
+                if close_stderr:
+                    os.close(2)
+            return subprocess.run(
+                [sys.executable, "-m", "pdfreader"] + command,
+                env=environment, stdin=subprocess.DEVNULL,
+                stdout=None if close_stdout else subprocess.PIPE,
+                stderr=None if close_stderr else subprocess.PIPE,
+                preexec_fn=preexec,
+            )
+
+        result = run(["--json", sample], True, False)
+        self.assertEqual(cli.EXIT_USAGE, result.returncode)
+        self.assertEqual(
+            b"pdfreader: standard output is closed; use -o to write a file\n",
+            result.stderr,
+        )
+        result = run(["--json", sample], False, True)
+        self.assertEqual(0, result.returncode)
+        self.assertEqual("pdfreader.cli", json.loads(result.stdout)["schema"])
+        result = run(["/nonexistent-dir/missing.pdf"], False, True)
+        self.assertEqual(cli.EXIT_USAGE, result.returncode)
+        self.assertEqual(b"", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

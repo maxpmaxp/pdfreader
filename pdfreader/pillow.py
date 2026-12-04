@@ -36,8 +36,10 @@ class PILImageMixin(object):
         stream = bitarray()
         stream.frombytes(self.filtered)
         values = []
-        for i in range(0, len(stream), self.BitsPerComponent):
-            component = stream[i:i + self.BitsPerComponent]
+        # Used for masks and CCITT images (1 bit); /BitsPerComponent is optional for image masks
+        bpc = self.BitsPerComponent or 1
+        for i in range(0, len(stream), bpc):
+            component = stream[i:i + bpc]
             component.reverse()
             component.fill()
             component.reverse()
@@ -256,7 +258,10 @@ class PILImageMixin(object):
         elif cs == 'L' or cs == 'P':
             expected_size = n_pixels
         else:
-            raise "Unsupported image mode: {}".format(cs)
+            raise ImageConversionError(
+                "Unsupported image mode: {}".format(cs),
+                recovery_action="Use image.filtered and decode the image data yourself"
+            )
 
         n_bytes = len(raw)
         # Try to work around broken images

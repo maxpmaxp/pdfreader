@@ -29,7 +29,30 @@ def _strip_pkcs7(data):
     return data
 
 
+def normalize_password(password):
+    """ Returns the password as bytes, the form the PDF algorithms work on.
+
+        ``str`` is encoded as UTF-8, ``bytes`` is used as is and ``None`` means no password.
+        Any other type raises :class:`TypeError`; a ``str`` that cannot be encoded raises :class:`ValueError`.
+    """
+    if password is None:
+        return b''
+    if isinstance(password, bytes):
+        return password
+    if isinstance(password, str):
+        try:
+            return password.encode('utf-8')
+        except UnicodeEncodeError as error:
+            raise ValueError(
+                "password cannot be encoded as UTF-8; pass it as bytes instead"
+            ) from error
+    raise TypeError(
+        "password must be str, bytes or None, not {}".format(type(password).__name__)
+    )
+
+
 def security_handler_factory(docid, encrypt, password=''):
+    password = normalize_password(password)
     try:
         version = encrypt.get('V', 0)
         if version not in SECURITY_HANDLERS_BY_VERSION:
@@ -40,8 +63,9 @@ def security_handler_factory(docid, encrypt, password=''):
         return SECURITY_HANDLERS_BY_VERSION[version](docid, encrypt, password)
     except EncryptionException:
         raise
-    except (AttributeError, IndexError, KeyError, TypeError, UnicodeError,
-            ValueError, struct.error) as error:
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError, struct.error) as error:
+        # The password was normalized above, so these come from the dictionary
+        # itself (a missing /CF, a non-dictionary entry, a short /O or /U, ...).
         raise EncryptionException(
             "The PDF encryption dictionary is invalid.",
             recovery_action="repair the encryption dictionary or use another PDF",
@@ -69,7 +93,7 @@ class StandardSecurityHandler(object):
     def __init__(self, docid, encrypt, password=''):
         self.docid = bytes(bytearray.fromhex(docid[0]))
         self.encrypt = encrypt
-        self.password = password.encode("utf-8")
+        self.password = normalize_password(password)
         self.init()
         return
 

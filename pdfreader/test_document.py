@@ -1,7 +1,10 @@
+import os
+import tempfile
 import unittest
 
 from .cache import CacheLimits, LRUCache
 from .document import PDFDocument
+from .exceptions import PDFException
 from .registry import Registry
 from .types import (
     Array, ArrayBasedObject, Catalog, DictBasedObject, Dictionary,
@@ -190,6 +193,60 @@ class LocateEncryptByRefTest(unittest.TestCase):
 
         self.assertEqual(parser.calls, list(self.STAGES))
         self.assertEqual(result, {'Type': 'Encrypt'})
+
+
+def _minimal_pdf():
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+    ]
+    out = b"%PDF-1.4\n"
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 4\n0000000000 65535 f \n"
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    out += b"trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % xref
+    return out
+
+
+class SmallFileOnDiskTest(unittest.TestCase):
+    """Inputs shorter than the 1024-byte tail window behave like in-memory ones."""
+
+    def write(self, data):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = os.path.join(directory.name, "input.pdf")
+        with open(path, "wb") as target:
+            target.write(data)
+        return path
+
+    def test_a_valid_pdf_under_1024_bytes_opens_from_disk(self):
+        data = _minimal_pdf()
+        self.assertLess(len(data), 1024)
+        path = self.write(data)
+        for use_mmap in (False, True):
+            with self.subTest(use_mmap=use_mmap):
+                with open(path, "rb") as stream:
+                    doc = PDFDocument(stream, use_mmap=use_mmap)
+                    self.assertEqual(len(list(doc.pages())), 1)
+
+    def test_a_truncated_pdf_raises_a_pdf_exception_from_disk(self):
+        sample = os.path.join(
+            os.path.dirname(os.path.dirname(__file__)),
+            "doc", "examples", "pdfs", "library-annual-report.pdf",
+        )
+        with open(sample, "rb") as source:
+            data = source.read()
+        for size in (0, 1, 8, 500, 1023):
+            path = self.write(data[:size])
+            with self.subTest(size=size):
+                with open(path, "rb") as stream:
+                    with self.assertRaises(PDFException):
+                        PDFDocument(stream)
 
 
 if __name__ == '__main__':

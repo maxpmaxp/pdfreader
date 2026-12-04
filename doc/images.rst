@@ -74,8 +74,8 @@ Last filter ``DCTDecode`` (``DCT``) or    Pillow opens the JPEG or JPEG 2000
 Last filter ``CCITTFaxDecode``, or        Mode ``1`` (1 bit per pixel) built
 ``ImageMask`` true                        from the decoded data. The ``Decode``
                                           array ``[1 0]`` is applied here too.
-                                          ``BitsPerComponent`` must be present
-                                          (see the limits below).
+                                          ``BitsPerComponent`` defaults to
+                                          1 (masks may omit it).
 ``DeviceRGB``, ``RGB``, ``CalRGB``        Mode ``RGB``.
 ``DeviceCMYK``, ``CMYK``, ``CalCMYK``     Mode ``CMYK``.
 ``DeviceGray``, ``G``, ``CalGray``        Mode ``L``. Samples of 1, 2, 4 and 8
@@ -107,10 +107,6 @@ Other limits to know about:
   ``Indexed`` images honour 1, 2, 4 and (gray only) 16 bits. An RGB or CMYK
   image with another depth, for example 16 bits, converts without an error to
   a distorted picture.
-* ``to_Pillow()`` reads ``BitsPerComponent`` from the image dictionary and has
-  no default for it. An image mask or inline mask that omits it (legal for
-  masks, where it is 1) raises ``TypeError`` for the ``ImageMask`` and
-  ``CCITTFaxDecode`` path; read ``image.filtered`` yourself in that case.
 * A colour space given as an array is read as ``[name, base, hival, lookup]``
   for ``Indexed`` and by component count for ``ICCBased``; other array colour
   spaces are treated by their family name, as in the last row of the table.

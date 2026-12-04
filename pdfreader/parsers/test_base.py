@@ -8,6 +8,12 @@ from ..exceptions import ParserException
 
 class TestBasicTypesParser(unittest.TestCase):
 
+    def test_unterminated_string_raises_parser_exception(self):
+        for source in (b'(abc', b'(abc(def)', b'(abc\\', b'(', b'(a\\0'):
+            with self.assertRaises(ParserException) as caught:
+                BasicTypesParser(source, 0).string()
+            self.assertTrue(caught.exception.recovery_action)
+
     def test_comment_may_end_at_eof(self):
         parser = BasicTypesParser(b'%comment without trailing newline', 0)
 
