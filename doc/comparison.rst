@@ -1,167 +1,280 @@
 .. meta::
-   :description: Compare pdfreader, pypdf, pdfplumber, and PyMuPDF for PDF parsing, extraction, layout analysis, rendering, and document editing.
-   :og:title: Choose a Python PDF library: pdfreader, pypdf, pdfplumber, or PyMuPDF
-   :og:description: A capability-focused comparison with honest limitations and selection guidance for common PDF engineering use cases.
+   :description: Which Python PDF library should you use? Compare pdfreader, pypdf, pdfplumber, PyMuPDF, pdfminer.six and pikepdf by task, license and limits.
+   :og:title: Choose a Python PDF library: pdfreader, pypdf, pdfplumber, PyMuPDF
+   :og:description: A decision guide with a feature table, task scenarios and honest limits for pdfreader and five other Python PDF libraries.
    :og:site_name: pdfreader documentation
    :og:type: article
+
+.. testsetup::
+
+  import os.path
+  sample = os.path.join(samples_dir, 'tutorial-example.pdf')
 
 Choose a Python PDF library
 ===========================
 
-pdfreader, `pypdf <https://pypdf.readthedocs.io/en/latest/>`_,
-`pdfplumber <https://github.com/jsvine/pdfplumber>`_, and
-`PyMuPDF <https://pymupdf.readthedocs.io/en/latest/>`_ solve overlapping but
-different problems. The right choice depends on whether the application needs
-PDF-native objects, layout analysis, page rendering, or document mutation.
+Python has several widely used PDF libraries. They overlap, but each is built
+for a different job: reading PDF structure, extracting text with layout,
+rendering pages, or editing files. This page helps you pick one for your task
+and says where pdfreader is the wrong choice.
 
-This is a capability guide, not a benchmark. It makes no general speed or
-memory ranking: PDF producers, file size, content streams, and the extraction
-operation all affect results. Statements about other projects were checked
-against their public documentation when this page was written; those projects
-change, so confirm details in their current documentation before deciding.
+*Last verified: 2026-12-04, against pypdf 7.2.0, pdfplumber 0.11.10,
+PyMuPDF 1.28.2, pdfminer.six 20260107 and pikepdf 10.13.0, and this source tree
+of pdfreader (0.2.1.dev0). Newer releases of some of these exist (PyMuPDF has
+since reached 2.x, pikepdf 10.18 and pdfplumber 0.11.11), and their
+requirements differ in places, for example PyMuPDF 2.x and pikepdf 10.18 need
+Python 3.11 or newer.* These projects change; check their current
+documentation before you commit to one.
+This is a capability guide, not a benchmark: it contains no speed or memory
+numbers, because results depend on the file, the producer and the operation.
 
-Short version
--------------
+Which library should I use?
+---------------------------
 
-* Need to **write or modify** PDFs: ``pypdf`` (or ``PyMuPDF``). Not pdfreader.
-* Need **page rendering** or non-PDF formats: ``PyMuPDF``.
-* Need **character coordinates or tables** from machine-generated PDFs:
-  ``pdfplumber``.
-* Need **read-only access to PDF objects, streams, and content-stream text**,
-  with its own Python parser (no separate PDF engine) and explicit diagnostics
-  for unmapped glyphs:
-  ``pdfreader``.
-* Scanned pages with no text layer need OCR with any of them; see
-  :doc:`images`.
+* **Edit, merge, split, encrypt or fill PDFs:** ``pypdf`` (pure Python), or
+  ``pikepdf`` for structural repair and lossless rewriting, or ``PyMuPDF``.
+  Not pdfreader, which is read-only.
+* **Render pages to images:** ``PyMuPDF`` (or ``pypdfium2``, which
+  ``pdfplumber`` itself uses for page images). Not pdfreader.
+* **Text in visual reading order, character coordinates or tables:**
+  ``pdfplumber``, ``pdfminer.six`` or ``PyMuPDF``. ``pypdf`` has a
+  layout-oriented text mode but no table extraction.
+* **Quick text from ordinary PDFs inside a larger editing workflow:**
+  ``pypdf`` or ``PyMuPDF``.
+* **Read-only access to raw PDF objects, streams, fonts and content-stream
+  text, with explicit diagnostics for characters that cannot be mapped to
+  Unicode, from code written in pure Python:** ``pdfreader``.
+* **Scanned pages with no text layer:** every library here needs an OCR
+  engine in addition; see :doc:`images`.
 
-At a glance
------------
+How do the libraries compare?
+-----------------------------
 
 .. list-table::
    :header-rows: 1
-   :widths: 18 27 27 28
+   :widths: 16 14 14 14 14 14 14
 
-   * - Library
-     - Strengths
-     - Limitations and trade-offs
-     - A good fit when
-   * - ``pdfreader``
-     - Read-only access to PDF structure, indirect objects, streams, page
-       resources, metadata, images, and content-stream text. Lazy lookup and
-       opt-in bounded caches are part of the API.
-     - Text is exposed in content-stream order; it does not reconstruct
-       paragraphs, columns, or tables. It does not edit, render complete
-       pages, or perform OCR.
-     - You need a small, inspectable parser boundary and want to reason about
-       the PDF objects an extraction result came from.
-   * - ``pypdf``
-     - General-purpose PDF reader and writer with page operations, metadata,
-       forms, merging, and text extraction, including a layout-oriented text
-       mode in its current documentation.
-     - Text extraction still depends on how the source PDF encodes text and
-       is not OCR. Image and cryptography features may require its optional
-       extras (``crypto`` for AES, ``image`` for image extraction, ``full`` for
-       all); review its current installation guidance.
-     - You need to read and write PDFs, merge or split pages, or update PDF
-       metadata in Python.
-   * - ``pdfplumber``
-     - Detailed character, line, rectangle, curve, and image metadata;
-       coordinate-aware text extraction, table extraction, and visual
-       debugging (``Page.to_image()``). It is built on ``pdfminer.six``.
-     - It works best on machine-generated PDFs, and its image objects do not
-       directly reconstruct image content. It is not an OCR, generation, or
-       PDF-modification tool.
-     - You need to inspect page geometry or extract tables from a
-       machine-generated document.
-   * - ``PyMuPDF``
-     - A broad binding to MuPDF for PDF and other document formats, including
-       text extraction, page rendering, image work, annotations, and document
-       manipulation. Its documentation also describes OCR integrations.
-     - It wraps a native engine (MuPDF). PyMuPDF and MuPDF are offered under
-       the AGPL or under a commercial license from Artifex, so review which
-       terms apply to your application. Its object model is different from
-       pdfreader's low-level Python PDF objects.
-     - You need a rendering-capable, broad document toolkit and accept its
-       native-runtime and licensing considerations.
+   * - Capability
+     - pdfreader
+     - pypdf
+     - pdfplumber
+     - pdfminer.six
+     - PyMuPDF
+     - pikepdf
+   * - License
+     - MIT
+     - BSD-3-Clause
+     - MIT
+     - MIT
+     - AGPL-3.0 or commercial (Artifex)
+     - MPL-2.0
+   * - Implementation
+     - Pure-Python code; installs binary wheels for ``bitarray``, ``pillow``
+       and ``pycryptodome``
+     - Pure-Python code (``cryptography`` is needed only for AES, via the
+       ``crypto`` extra)
+     - Pure-Python code; depends on ``pdfminer.six`` and, for page images,
+       ``pypdfium2`` (native)
+     - Pure-Python code
+     - Native MuPDF (binary wheels)
+     - Native qpdf (binary wheels)
+   * - Python versions
+     - 3.6 to 3.14 tested
+     - 3.10 and newer
+     - 3.8 and newer
+     - 3.10 and newer
+     - 3.10 and newer (1.28.2); 3.11 and newer (2.x)
+     - 3.10 and newer (10.13.0); 3.11 and newer (10.18)
+   * - Read-only?
+     - Yes
+     - No
+     - Yes
+     - Yes
+     - No
+     - No
+   * - Text extraction
+     - Content-stream order, no layout
+     - Plain and layout-oriented modes
+     - Layout-aware, with coordinates
+     - Layout analysis
+     - Plain, blocks, words, HTML, JSON
+     - Not its purpose
+   * - Tables
+     - No
+     - No
+     - Yes
+     - No
+     - Yes (``find_tables``)
+     - No
+   * - Render pages to images
+     - No
+     - No
+     - Yes, through ``pypdfium2``
+     - No
+     - Yes
+     - No
+   * - Extract embedded images
+     - Yes (Pillow conversion has limits)
+     - Yes (needs Pillow)
+     - Positions and attributes
+     - Yes (optional extra)
+     - Yes
+     - Yes
+   * - Edit, merge, split
+     - No
+     - Yes
+     - No
+     - No
+     - Yes
+     - Yes
+   * - AcroForm fields
+     - No dedicated API
+     - Read and write
+     - Not its purpose
+     - Not its purpose
+     - Read and write
+     - Low-level objects
+   * - Encrypted files
+     - RC4 and AES, up to revision 5, password via API only
+     - RC4 built in; AES needs the ``crypto`` extra
+     - Through ``pdfminer.six``
+     - Yes
+     - Yes
+     - Yes
+   * - Raw object and stream access
+     - Central feature
+     - Yes, low-level API
+     - Limited
+     - Limited
+     - Yes, low-level API
+     - Central feature
+   * - Other formats
+     - PDF only
+     - PDF only
+     - PDF only
+     - PDF only
+     - XPS, EPUB, images and more
+     - PDF only
 
-Use-case guidance
------------------
+Notes on the table: ``Yes`` means a documented feature, not a quality
+guarantee; test on your own files. ``pypdfium2`` is a separate library
+(BSD-3-Clause or Apache-2.0) that ``pdfplumber`` pulls in. Python versions are
+the ``Requires-Python`` values of the releases named above (plus the newer
+releases noted in the table); older releases of each library supported older
+Pythons. PyMuPDF's OCR support calls the external
+Tesseract engine rather than bundling it.
 
-Inspect PDF objects and streams
+Which one fits my scenario?
+---------------------------
+
+Extract text from invoices or reports
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If the PDF has a text layer, any of these can work. Start with ``pdfplumber``
+when the values sit in table cells or in columns, since it gives character
+positions and table detection. Use ``pypdf`` or ``PyMuPDF`` for plain text.
+``pdfreader`` returns text in content-stream order, the order the producer
+wrote it. For many generated invoices that is also reading order, but
+multi-column pages and tables can interleave. See :doc:`text-extraction`,
+:doc:`examples/task-recipes` and :doc:`examples/extract_page_text`.
+
+Fill or edit form fields
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use ``pypdf`` or ``PyMuPDF``. pdfreader reads text that a producer drew inside
+form XObjects (:doc:`examples/extract_form_text`) but has no interactive
+AcroForm API and cannot write.
+
+Render pages to images
+~~~~~~~~~~~~~~~~~~~~~~
+
+Use ``PyMuPDF`` or ``pypdfium2``. pdfreader can extract the embedded images and
+convert supported ones with Pillow, but it does not draw a page, and its
+conversion skips some colour spaces and filters (:doc:`images`).
+
+Merge, split, rotate or repair
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use ``pypdf``, ``pikepdf`` or ``PyMuPDF``. ``pikepdf`` is aimed at people who
+know PDF structure and need faithful rewriting or repair.
+
+Process very large files
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+pdfreader resolves objects lazily and offers opt-in bounded caches and
+page-at-a-time streaming (:doc:`large-files`, :doc:`streaming`). Being pure
+Python, it is generally expected to be slower than native engines such as
+MuPDF on CPU-heavy work, so measure both memory and time on your own files.
+The optional ``use_mmap`` mode keeps an in-memory snapshot of the file and
+does not lower peak memory.
+
+Inspect a broken or unusual PDF
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Choose ``pdfreader`` when the application needs the catalog, page tree,
-indirect references, raw or filtered streams, resource dictionaries, or
-document-local glyph diagnostics. Start with
-:class:`~pdfreader.document.PDFDocument`; use
-:class:`~pdfreader.viewer.SimplePDFViewer` when page content operators must be
-interpreted. The result is deliberately close to the PDF structure rather
-than a reconstructed visual document.
+pdfreader is designed for looking at what is in the file: catalog, page tree,
+indirect objects, raw or decoded streams, fonts and CMaps. It can do limited
+best-effort lookup when the cross-reference data is damaged, but it does not
+repair files (:doc:`malformed-pdfs`). ``pikepdf`` is the stronger choice when
+you need to repair or rewrite, and ``pypdf`` and ``PyMuPDF`` also try to
+recover damaged files. Behaviour on damaged input varies by file, so test
+each candidate on your corpus.
 
-Extract text for an application
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Find out why some characters are missing or wrong
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Use ``pdfreader`` when content-stream order and explicit PDF-level control are
-useful, or when unresolved glyphs need structured diagnostics and a
-document-local resolver. Use ``pdfplumber`` when character positions, layout
-objects, search coordinates, or tables are central. Use ``pypdf`` or
-``PyMuPDF`` when their higher-level text APIs fit the application and the
-application does not need pdfreader's object model. None of these choices
-removes the need to test representative PDFs; scanned pages may need OCR.
+pdfreader can collect structured diagnostics for glyph codes it cannot map to
+Unicode and accept a document-local resolver (:doc:`text-extraction`).
 
-Extract images or render pages
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+What pdfreader looks like
+-------------------------
 
-``pdfreader`` exposes image XObjects and inline images and can convert
-supported image objects to Pillow images, but it does not render a complete
-page. ``pdfplumber`` exposes image positions and attributes but documents no
-direct reconstruction of image content. ``PyMuPDF`` is the natural candidate
-when page rasterization or a broader rendering toolkit is a requirement. With
-``pypdf``, check the current image-extraction and optional-dependency guidance
-for the image formats in the input corpus.
+.. doctest::
 
-Modify, merge, or write PDFs
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  >>> from pdfreader import SimplePDFViewer
+  >>> with open(sample, "rb") as stream:
+  ...     viewer = SimplePDFViewer(stream)
+  ...     viewer.navigate(1)
+  ...     viewer.render()
+  ...     first_page_text = "".join(viewer.canvas.strings)
+  >>> first_page_text.strip()[:33]
+  'Plaintiff’s Complaint Page 1 of 3'
 
-Do not choose ``pdfreader`` for document mutation: its API is read-only. Start
-with ``pypdf`` for Python PDF reading and writing, page merging, or metadata
-updates. Consider ``PyMuPDF`` when mutation must be combined with rendering or
-other MuPDF capabilities. ``pdfplumber`` is focused on inspection and
-extraction, not generation or modification.
+When not to use pdfreader
+-------------------------
 
-Handle malformed or untrusted input
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+* You need to create, modify, merge, split or sign PDFs.
+* You need rendered page images or non-PDF formats.
+* You need text in visual reading order, columns or tables.
+* You need OCR (it only decodes text that is encoded in the file).
+* You need maximum speed on large batches; it is pure Python.
+* You need to fill or read interactive form fields.
+* You must open encrypted files that use security handler revision 6, or
+  that need a password from the command line (see
+  :doc:`pdf-compatibility`).
+* You need image decoding for JBIG2 or JPEG 2000 streams, or reliable
+  conversion of Separation, DeviceN, Lab or soft-masked images (see
+  :doc:`pdf-compatibility` and :doc:`images`).
 
-``pdfreader`` can perform limited best-effort object lookup when an index is
-incomplete, but it is not a PDF repair or sanitization tool. A successful parse
-still needs application-level verification. Compare the parser behavior and
-error handling of the candidate libraries against the actual input corpus;
-avoid inferring a general damaged-file guarantee from a single fixture.
+pdfreader targets the PDF 1.7 data model and recognizes PDF 2.0 file headers;
+it does not claim full ISO 32000-2 support. Its runtime dependencies are
+``bitarray``, ``pillow``, ``pycryptodome`` and ``python-dateutil`` (plus
+``importlib_resources`` on older Pythons); no separate PDF engine is needed.
+It ships type stubs and a ``pdfreader`` command-line tool that prints text,
+metadata and image descriptors as text or JSON (:doc:`cli`).
 
-Dependencies and deployment
-----------------------------
+Where to check the other projects
+---------------------------------
 
-The current pdfreader package uses no separate PDF engine. Its declared runtime
-dependencies are ``bitarray``, ``pillow`` (image adapter), ``pycryptodome``
-(supported encryption handling), ``python-dateutil``, and, on older Python
-versions, ``importlib_resources``. No optional extra is needed for the APIs
-described in this documentation. Check ``setup.py`` of the release you install.
+* `pypdf documentation <https://pypdf.readthedocs.io/en/stable/>`_, including
+  its `installation guide
+  <https://pypdf.readthedocs.io/en/stable/user/installation.html>`_ for extras
+* `pdfplumber on GitHub <https://github.com/jsvine/pdfplumber>`_
+* `pdfminer.six on GitHub <https://github.com/pdfminer/pdfminer.six>`_
+* `PyMuPDF documentation <https://pymupdf.readthedocs.io/en/latest/>`_,
+  including its `about page
+  <https://pymupdf.readthedocs.io/en/latest/about.html>`_ on licensing
+* `pikepdf documentation <https://pikepdf.readthedocs.io/en/latest/>`_
+* `pypdfium2 on GitHub <https://github.com/pypdfium2-team/pypdfium2>`_
 
-The other projects have different deployment choices. ``pypdf`` documents
-optional extras for some cryptography and image tasks. ``pdfplumber`` brings
-the ``pdfminer.six`` parsing stack. PyMuPDF bundles or loads the MuPDF engine,
-so review its current installation and its AGPL or commercial licensing terms
-before shipping it.
-
-Read the current project documentation before pinning a dependency:
-
-* `pypdf installation and optional dependencies <https://pypdf.readthedocs.io/en/latest/user/installation.html>`_
-* `pypdf text extraction <https://pypdf.readthedocs.io/en/latest/user/extract-text.html>`_
-* `pdfplumber README <https://github.com/jsvine/pdfplumber>`_ (see its
-  "Comparison to other libraries" section)
-* `PyMuPDF feature comparison <https://pymupdf.readthedocs.io/en/latest/about.html>`_
-* `PyMuPDF image extraction and rendering <https://pymupdf.readthedocs.io/en/latest/recipes-images.html>`_
-
-For pdfreader-specific examples, continue with :doc:`text-extraction`,
-:doc:`images`, :doc:`metadata`, :doc:`large-files`, or
-:doc:`malformed-pdfs`.
+Continue with pdfreader in :doc:`tutorial`, :doc:`faq`, :doc:`metadata`,
+:doc:`streaming` and :doc:`large-files`.
