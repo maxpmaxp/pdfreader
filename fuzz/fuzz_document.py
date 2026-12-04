@@ -4,10 +4,10 @@ Malformed input must raise only the documented ``PDFException`` hierarchy.
 Any other exception (``RecursionError``, ``MemoryError``, ``ValueError``,
 ...) is a crash, and a hang is reported by the fuzzer's per-input timeout.
 
-``KeyError``, ``AttributeError``, ``TypeError`` and ``IndexError`` are known
-gaps of that contract that still escape from low-level code (the same four are
-tolerated by ``pdfreader/test_mutation_contract.py``). They are tolerated here
-too, so the first one does not stop the run and hide new findings. Set
+``KeyError``, ``TypeError`` and ``IndexError`` are known gaps of that contract
+that still escape from low-level code (the same three are tolerated by
+``pdfreader/test_mutation_contract.py``). They are tolerated here too, so the
+first one does not stop the run and hide new findings. Set
 ``PDFREADER_STRICT_CONTRACT=1``, as for the test suite, to treat them as
 crashes.
 """
@@ -23,7 +23,7 @@ with atheris.instrument_imports(include=["pdfreader"]):
     from pdfreader import PDFDocument, PDFException, SimplePDFViewer
 
 MAX_PAGES = 3
-KNOWN_ESCAPES = (KeyError, AttributeError, TypeError, IndexError)
+KNOWN_ESCAPES = (KeyError, TypeError, IndexError)
 if os.environ.get("PDFREADER_STRICT_CONTRACT") == "1":
     KNOWN_ESCAPES = ()
 
