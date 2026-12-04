@@ -18,6 +18,50 @@ log = logging.getLogger(__name__)
 
 filter_names = ('CCITTFaxDecode', 'CCF')
 
+# Resource limits. Columns and Rows come from the (untrusted) stream
+# dictionary and one coded row can be as small as a single bit, so the output
+# size is bounded explicitly. 2**17 columns is 6.5 times wider than a 600 dpi
+# A0 sheet; 2**28 pixels (32 MiB of packed output) is a 16384 x 16384 page.
+MAX_COLUMNS = 1 << 17
+MAX_PIXELS = 1 << 28
+
+_WHITE_IS_1 = bytes(bytearray([48, 49]) + bytearray(254))
+_BLACK_IS_1 = bytes(bytearray([49, 48]) + bytearray(254))
+
+
+def _blank_line(width):
+    return array.array('b', b'\x01') * width
+
+
+def _row_changes(line):
+    """Positions where a row (1 white, 0 black) changes colour, starting white.
+
+    Costs one C-level scan per run instead of a Python step per pixel.
+    """
+    if hasattr(line, 'tobytes'):
+        data = line.tobytes()
+    else:
+        data = bytes(bytearray(line))
+    changes = []
+    position = 0
+    wanted = b'\x00'
+    while True:
+        position = data.find(wanted, position)
+        if position < 0:
+            return changes
+        changes.append(position)
+        wanted = b'\x01' if wanted == b'\x00' else b'\x00'
+
+
+def _pack_row(bits, reverse):
+    """Pack a row of 0/1 values MSB first, zero padding the last byte."""
+    count = len(bits)
+    if not count:
+        return b''
+    text = bits.tobytes().translate(_BLACK_IS_1 if reverse else _WHITE_IS_1)
+    text += b'0' * (-count % 8)
+    return int(text, 2).to_bytes(len(text) // 8, 'big')
+
 
 ##  BitParser
 ##
@@ -319,10 +363,14 @@ class CCITTG4Parser(BitParser):
     class ByteSkip(Exception):
         pass
 
-    def __init__(self, width, bytealign=False):
+    def __init__(self, width, bytealign=False, rows=0):
         BitParser.__init__(self)
+        if not 0 < width <= MAX_COLUMNS:
+            raise self.InvalidData(
+                "Unsupported CCITT image width {}".format(width))
         self.width = width
         self.bytealign = bytealign
+        self.rows = rows
         self.reset()
 
     def feedbytes(self, data):
@@ -415,7 +463,7 @@ class CCITTG4Parser(BitParser):
 
     def reset(self):
         self._y = 0
-        self._curline = array.array('b', [1]*self.width)
+        self._curline = _blank_line(self.width)
         self._reset_line()
         self._accept = self._parse_mode
         self._state = self.MODE
@@ -426,88 +474,62 @@ class CCITTG4Parser(BitParser):
 
     def _reset_line(self):
         self._refline = self._curline
-        self._curline = array.array('b', [1]*self.width)
+        self._refchanges = _row_changes(self._refline)
+        self._curline = _blank_line(self.width)
         self._curpos = -1
         self._color = 1
 
     def _flush_line(self):
         if self.width <= self._curpos:
+            if MAX_PIXELS < self.width * (self._y + 1):
+                raise self.InvalidData("CCITT image is too large")
             self.output_line(self._y, self._curline)
             self._y += 1
+            if self.rows and self.rows <= self._y:
+                raise self.EOFB
             self._reset_line()
             if self.bytealign:
                 raise self.ByteSkip
 
+    def _find_b1_b2(self):
+        """Reference-row changing elements b1 and b2 (T.6, 2.2)."""
+        changes = self._refchanges
+        index = bisect.bisect_right(changes, self._curpos)
+        if index % 2 != (0 if self._color else 1):
+            index += 1
+        b1 = changes[index] if index < len(changes) else self.width
+        b2 = changes[index + 1] if index + 1 < len(changes) else self.width
+        return b1, b2
+
+    def _fill(self, start, end, color):
+        if start < end:
+            self._curline[start:end] = array.array('b', [color]) * (end - start)
+
     def _do_vertical(self, dx):
-        #print '* vertical(%d): curpos=%r, color=%r' % (dx, self._curpos, self._color)
-        #print '  refline:', self._get_refline(self._curpos+1)
-        x1 = self._curpos+1
-        while 1:
-            if x1 == 0:
-                if (self._color == 1 and self._refline[x1] != self._color):
-                    break
-            elif x1 == len(self._refline):
-                break
-            elif (self._refline[x1-1] == self._color and
-                  self._refline[x1] != self._color):
-                break
-            x1 += 1
-        x1 += dx
+        x1 = self._find_b1_b2()[0] + dx
         x0 = max(0, self._curpos)
         x1 = max(0, min(self.width, x1))
         if x1 < x0:
-            for x in range(x1, x0):
-                self._curline[x] = self._color
-        elif x0 < x1:
-            for x in range(x0, x1):
-                self._curline[x] = self._color
+            self._fill(x1, x0, self._color)
+        else:
+            self._fill(x0, x1, self._color)
         self._curpos = x1
         self._color = 1-self._color
 
     def _do_pass(self):
-        #print '* pass: curpos=%r, color=%r' % (self._curpos, self._color)
-        #print '  refline:', self._get_refline(self._curpos+1)
-        x1 = self._curpos+1
-        while 1:
-            if x1 == 0:
-                if (self._color == 1 and self._refline[x1] != self._color):
-                    break
-            elif x1 == len(self._refline):
-                break
-            elif (self._refline[x1-1] == self._color and
-                  self._refline[x1] != self._color):
-                break
-            x1 += 1
-        while 1:
-            if x1 == 0:
-                if (self._color == 0 and self._refline[x1] == self._color):
-                    break
-            elif x1 == len(self._refline):
-                break
-            elif (self._refline[x1-1] != self._color and
-                  self._refline[x1] == self._color):
-                break
-            x1 += 1
-        for x in range(self._curpos, x1):
-            self._curline[x] = self._color
+        x1 = self._find_b1_b2()[1]
+        self._fill(max(0, self._curpos), x1, self._color)
         self._curpos = x1
 
     def _do_horizontal(self, n1, n2):
-        #print '* horizontal(%d,%d): curpos=%r, color=%r' % (n1, n2, self._curpos, self._color)
         if self._curpos < 0:
             self._curpos = 0
         x = self._curpos
-        for _ in range(n1):
-            if len(self._curline) <= x:
-                break
-            self._curline[x] = self._color
-            x += 1
-        for _ in range(n2):
-            if len(self._curline) <= x:
-                break
-            self._curline[x] = 1-self._color
-            x += 1
-        self._curpos = x
+        end1 = min(self.width, x + n1)
+        self._fill(x, end1, self._color)
+        end2 = min(self.width, end1 + n2)
+        self._fill(end1, end2, 1-self._color)
+        self._curpos = end2
 
     def _do_uncompressed(self, bits):
         #print '* uncompressed(%r): curpos=%r' % (bits, self._curpos)
@@ -528,6 +550,9 @@ class CCITTG3Parser:
 
     def __init__(self, width, bytealign=False, end_of_line=False,
                  end_of_block=True, rows=0, damaged_rows_before_error=0, k=0):
+        if not 0 < width <= MAX_COLUMNS:
+            raise self.InvalidData(
+                "Unsupported CCITT image width {}".format(width))
         self.width = width
         # K > 0: mixed one- and two-dimensional coding (T.4, 4.2); every row
         # is preceded by a tag bit, 1 for a 1-D row and 0 for a 2-D row.
@@ -543,6 +568,8 @@ class CCITTG3Parser:
         self._damaged_rows = 0
         self._last_line = None
         self._last_line_damaged = False
+        self._changes = []
+        self._changes_of = None
         self._align_after_eol = None
 
     def feedbytes(self, data):
@@ -661,11 +688,13 @@ class CCITTG3Parser:
         if self._last_line is not None and not self._last_line_damaged:
             line = self._last_line
         else:
-            line = array.array('b', [1] * self.width)
+            line = _blank_line(self.width)
         self._output_line(line, damaged=True)
         return True
 
     def _output_line(self, line, damaged):
+        if MAX_PIXELS < self.width * (self._y + 1):
+            raise self.InvalidData("CCITT image is too large")
         self.output_line(self._y, line)
         self._y += 1
         self._last_line = line
@@ -683,7 +712,7 @@ class CCITTG3Parser:
         return node
 
     def _decode_line(self):
-        line = array.array('b', [1] * self.width)
+        line = _blank_line(self.width)
         position = 0
         color = 1
         while True:
@@ -708,12 +737,11 @@ class CCITTG3Parser:
         reference = self._last_line
         changes = []
         if reference is not None:
-            previous = 1
-            for index in range(width):
-                if reference[index] != previous:
-                    changes.append(index)
-                    previous = reference[index]
-        line = array.array('b', [1] * width)
+            if self._changes_of is not reference:
+                self._changes = _row_changes(reference)
+                self._changes_of = reference
+            changes = self._changes
+        line = _blank_line(width)
         a0 = -1
         color = 1
         while a0 < width:
@@ -776,22 +804,16 @@ class CCITTG3Parser:
 ##
 class CCITTFaxDecoder(CCITTG4Parser):
 
-    def __init__(self, width, bytealign=False, reversed=False):
-        CCITTG4Parser.__init__(self, width, bytealign=bytealign)
+    def __init__(self, width, bytealign=False, reversed=False, rows=0):
+        CCITTG4Parser.__init__(self, width, bytealign=bytealign, rows=rows)
         self.reversed = reversed
-        self._buf = b''
+        self._rows = []
 
     def close(self):
-        return self._buf
+        return b''.join(self._rows)
 
     def output_line(self, y, bits):
-        bytes = array.array('B', [0]*((len(bits)+7)//8))
-        if self.reversed:
-            bits = [1-b for b in bits]
-        for (i, b) in enumerate(bits):
-            if b:
-                bytes[i//8] += (128, 64, 32, 16, 8, 4, 2, 1)[i % 8]
-        self._buf += bytes.tobytes()
+        self._rows.append(_pack_row(bits, self.reversed))
 
 
 class CCITTG3FaxDecoder(CCITTG3Parser):
@@ -816,14 +838,7 @@ class CCITTG3FaxDecoder(CCITTG3Parser):
         return b''.join(self._rows)
 
     def output_line(self, y, bits):
-        bytes = array.array('B', [0] * ((len(bits) + 7) // 8))
-        if self.reversed:
-            bits = [1 - bit for bit in bits]
-        for (index, bit) in enumerate(bits):
-            if bit:
-                bytes[index // 8] += (
-                    128, 64, 32, 16, 8, 4, 2, 1)[index % 8]
-        self._rows.append(bytes.tobytes())
+        self._rows.append(_pack_row(bits, self.reversed))
 
 
 def ccittfaxdecode(data, params):
@@ -832,7 +847,9 @@ def ccittfaxdecode(data, params):
     bytealign = params.get('EncodedByteAlign')
     reversed = params.get('BlackIs1')
     if K < 0:
-        parser = CCITTFaxDecoder(cols, bytealign=bytealign, reversed=reversed)
+        parser = CCITTFaxDecoder(
+            cols, bytealign=bytealign, reversed=reversed,
+            rows=params.get('Rows', 0))
     else:
         parser = CCITTG3FaxDecoder(
             cols,
