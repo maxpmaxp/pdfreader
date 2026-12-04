@@ -1,7 +1,7 @@
 from ..buffer import Buffer
 from ..constants import WHITESPACES, EOL, DELIMITERS, CR, LF, STRING_ESCAPED, DEFAULT_ENCODING
 from ..types import *
-from ..exceptions import ParserException
+from ..exceptions import BufferReadError, ParserException
 
 
 class BasicTypesParser(object):
@@ -426,6 +426,37 @@ class BasicTypesParser(object):
         self.maybe_spaces_or_comments()
         return self._stream(d)
 
+    def _stream_length(self, d):
+        """
+        Returns the declared stream length if it can be trusted as a hint, otherwise ``None``.
+
+        ``/Length`` is only a hint: it is accepted when it is an integer (not a
+        boolean, real, name, reference, null, ...), is not negative and does not
+        exceed the number of bytes left in the input. Anything else (including a
+        missing entry) makes the caller locate the data by scanning for ``endstream``.
+
+        >>> p = BasicTypesParser(b'0123456789ABC', 0)
+        >>> p._stream_length(dict(Length=10)), p._stream_length(dict(Length=0))
+        (10, 0)
+        >>> p._stream_length(dict(Length=-1)) is None
+        True
+        >>> p._stream_length(dict(Length=1.0)) is None
+        True
+        >>> p._stream_length(dict(Length=True)) is None
+        True
+        >>> p._stream_length(dict(Length=10**15)) is None
+        True
+        >>> p._stream_length(dict()) is None
+        True
+        """
+        length = d.get('Length')
+        if not isinstance(length, int) or isinstance(length, bool) or length < 0:
+            return None
+        available = self.buffer.remaining_bytes()
+        if available is not None and length > available:
+            return None
+        return length
+
     def _stream(self, d):
         """
         Parses binary data which is part of Stream object itself
@@ -457,7 +488,7 @@ class BasicTypesParser(object):
         >>> BasicTypesParser(s, 0)._stream(d).stream
         b'***data***'
         """
-        length = d['Length']
+        length = self._stream_length(d)
         token = self.read(6)
         if token != b'stream':
             self.on_parser_error("stream expected")
@@ -471,20 +502,28 @@ class BasicTypesParser(object):
 
         state = self.get_state()
 
-        data = self.read(length)
-        # According to the spec EOL should be after the data and before endstream
-        # But some files do not follow this.
-        #
-        # See data/leesoil-cases-2.pdf
-        #
-        # self.eol()
-        self.maybe_spaces()
-        token = self.read(9)
-        if token != b'endstream':
-            # Work around wrong length. See https://github.com/maxpmaxp/pdfreader/issues/68
-            err_state = self.get_state()
+        data = None
+        if length is not None:
+            try:
+                data = self.read(length)
+                # According to the spec EOL should be after the data and before endstream
+                # But some files do not follow this.
+                #
+                # See data/leesoil-cases-2.pdf
+                #
+                # self.eol()
+                self.maybe_spaces()
+                if self.read(9) != b'endstream':
+                    data = None
+            except BufferReadError:
+                data = None
+        if data is None:
+            # /Length is a hint only: it is missing, unusable, or does not
+            # lead to `endstream`. Work around it by scanning for the keyword.
+            # See https://github.com/maxpmaxp/pdfreader/issues/68
             logging.debug("Wrong stream length: {}. Trying to work around the issue.".format(length))
             self.record_boundary_scan('endstream_fallbacks')
+            err_state = self.get_state()
             self.set_state(state)
             data = self.buffer.read_until(b'endstream')
             if data is None:
@@ -493,6 +532,9 @@ class BasicTypesParser(object):
             while data and data[-1:] in EOL:
                 data = data[:-1]
 
+        if 'Length' not in d:
+            # Stream requires /Length. A missing entry is filled with the real data length.
+            d['Length'] = len(data)
         return Stream(d, data)
 
     def hexstring(self):

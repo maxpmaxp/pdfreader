@@ -89,9 +89,11 @@ class Stream(object):
         if "Length" not in info_dict:
             raise KeyError("Missing stream length")
 
-        if info_dict["Length"] != len(binary_stream):
+        declared = info_dict["Length"]
+        if not (isinstance(declared, int) and declared == len(binary_stream)):
             log.debug("Inconsistent stream: defined length {}, real length {}"
-                      .format(info_dict["Length"], len(binary_stream)))
+                      .format(declared if isinstance(declared, int) else type(declared).__name__,
+                              len(binary_stream)))
 
         self.dictionary = info_dict
         self.stream = binary_stream

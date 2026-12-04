@@ -40,6 +40,11 @@ Fixes
 - keep decrypted strings in encrypted files as byte strings, and choose the end
   of an inline image using the image dictionary length and the surrounding
   content stream structure when the terminator is glued to the data
+- treat a stream's ``/Length`` as a hint: a missing, negative, oversized,
+  non-integer, dangling or cyclic ``/Length`` now falls back to scanning for
+  ``endstream`` instead of raising ``TypeError`` or ``BufferReadError``, a
+  missing ``/Length`` no longer drops the stream, and a reference with the wrong
+  generation or a huge length no longer hangs the parser
 
 Features
 ~~~~~~~~

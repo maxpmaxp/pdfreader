@@ -238,6 +238,55 @@ class BufferTest(unittest.TestCase):
         self.assertEqual(buffer.position, -2)
         self.assertIsNone(buffer.next())
 
+    def test_remaining_bytes(self):
+        buffer = Buffer(b'0123456789', 4, 3)
+
+        self.assertEqual(buffer.remaining_bytes(), 6)
+        buffer.read(6)
+        self.assertEqual(buffer.remaining_bytes(), 0)
+        self.assertEqual(buffer.read(0), b'')
+
+    def assertSameLocation(self, expected, actual):
+        self.assertEqual(expected.position, actual.position)
+        self.assertEqual(expected.current, actual.current)
+        for _ in range(4):
+            self.assertEqual(expected.prev(), actual.prev())
+
+    def test_forward_read_error_matches_stepping_one_byte_at_a_time(self):
+        for data, start, block, count in (
+                (b'012', 0, 2, 4), (b'012', 1, 2, 50), (b'0123456789', 3, 4, 40),
+                (b'0123456789', 0, 3, 11), (b'', 0, 2, 5)):
+            actual = Buffer(data, start, block)
+            expected = Buffer(data, start, block)
+            with self.assertRaises(TypeError):
+                actual.read(count)
+            available = max(0, len(data) - start)
+            expected.read(available)
+            for _ in range(count - available):
+                expected.next()
+            self.assertSameLocation(expected, actual)
+
+    def test_read_before_start_error_matches_stepping_one_byte_at_a_time(self):
+        for count in (1, 3, 7):
+            actual = Buffer(b'0123', 0, 2)
+            expected = Buffer(b'0123', 0, 2)
+            actual.prev()
+            expected.prev()
+            with self.assertRaises(TypeError):
+                actual.read(count)
+            for _ in range(count):
+                expected.next()
+            self.assertSameLocation(expected, actual)
+
+    def test_forward_read_error_with_a_huge_count_is_constant_time(self):
+        buffer = Buffer(b'0123', 0, 2)
+
+        with self.assertRaises(TypeError):
+            buffer.read(10 ** 15)
+
+        self.assertEqual(buffer.position, 10 ** 15)
+        self.assertIsNone(buffer.current)
+
 
 if __name__ == '__main__':
     unittest.main()

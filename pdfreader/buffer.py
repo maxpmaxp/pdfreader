@@ -307,9 +307,22 @@ class Buffer(object):
         self.reset(current - distance)
         return True
 
+    def remaining_bytes(self):
+        """Number of bytes between the current position and the end of the input.
+
+        Returns ``None`` when the input size cannot be determined.
+        """
+        try:
+            end = self.fileobj.seek(0, os.SEEK_END)
+            self.fileobj.seek(max(0, self.position))
+        except (AttributeError, OSError, ValueError):
+            return None
+        return max(0, end - max(0, self.position))
+
     def _raise_forward_read_error(self, remaining, message):
-        for _ in range(remaining):
-            self.next()
+        # Skip the unread bytes in O(1). The window is reloaded lazily by
+        # ``current`` if the new index falls outside of it.
+        self.index += remaining
         raise BufferReadError(
             message,
             recovery_action="check that the input is a complete, valid PDF",
