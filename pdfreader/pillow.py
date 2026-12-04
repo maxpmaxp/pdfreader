@@ -99,12 +99,20 @@ class PILImageMixin(object):
         return raw
 
     def _is_passthrough(self):
-        """ True when the last filter does not decode the data (JBIG2Decode returns the encoded
-            bytes), so the length of `filtered` says nothing about the bitmap size """
+        """ True when the data length says nothing about the bitmap size: the last filter does
+            not decode the data (JBIG2Decode returns the encoded bytes) and the image can be
+            bilevel, which is all JBIG2 produces (ISO 32000-1, 7.4.7). An RGB/CMYK or
+            multi-bit image cannot be JBIG2 data, so it is checked like any other. """
         filters = self.Filter
         if isinstance(filters, Array):
             filters = filters[-1] if filters else None
-        return filters in PASSTHROUGH_FILTERS
+        if filters not in PASSTHROUGH_FILTERS:
+            return False
+        if self.ImageMask:
+            return True
+        if self.BitsPerComponent not in (None, 1):
+            return False
+        return self.get_pil_colorspace(self._expanded_colorspace()) in ("L", "P")
 
     def _check_declared_size(self, size, expected_size, available):
         """ Rejects a declared image size that the decoded data cannot back, before anything

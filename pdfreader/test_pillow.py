@@ -1,5 +1,6 @@
 import tracemalloc
 import unittest
+from unittest import mock
 import zlib
 from base64 import a85encode
 from binascii import hexlify
@@ -346,19 +347,41 @@ class TestDeclaredSizeGuard(unittest.TestCase):
         finally:
             Image.MAX_IMAGE_PIXELS = original
 
-    def test_large_uniform_flate_images_are_converted(self):
+    def test_fully_backed_flate_images_above_pixel_limit_are_converted(self):
+        # The decoded length decides, not the size: tiny images with a patched limit
         cases = (
-            (b"/ColorSpace /DeviceGray /BitsPerComponent 8", 4000 * 3000, "L"),
-            (b"/ColorSpace /DeviceRGB /BitsPerComponent 8", 4000 * 3000 * 3, "RGB"),
-            (b"/ColorSpace /DeviceCMYK /BitsPerComponent 8", 4000 * 3000 * 4, "CMYK"),
-            (b"/ColorSpace /DeviceGray /BitsPerComponent 1", 500 * 3000, "L"),
-            (b"/ImageMask true /BitsPerComponent 1", 500 * 3000, "1"),
+            (b"/ColorSpace /DeviceGray /BitsPerComponent 8", 64 * 48, "L"),
+            (b"/ColorSpace /DeviceRGB /BitsPerComponent 8", 64 * 48 * 3, "RGB"),
+            (b"/ColorSpace /DeviceCMYK /BitsPerComponent 8", 64 * 48 * 4, "CMYK"),
+            (b"/ColorSpace /DeviceGray /BitsPerComponent 1", 8 * 48, "L"),
+            (b"/ImageMask true /BitsPerComponent 1", 8 * 48, "1"),
         )
-        for entries, size, mode in cases:
+        with mock.patch.object(Image, "MAX_IMAGE_PIXELS", 100):
+            for entries, size, mode in cases:
+                pil = xobject_image(
+                    b"/Width 64 /Height 48 /Filter /FlateDecode " + entries,
+                    zlib.compress(bytes(size))).to_Pillow()
+                self.assertEqual((pil.mode, pil.size), (mode, (64, 48)), entries)
+
+    def test_jbig2_that_cannot_be_bilevel_is_checked(self):
+        for entries in (b"/ColorSpace /DeviceRGB /BitsPerComponent 8",
+                        b"/ColorSpace /DeviceCMYK /BitsPerComponent 8",
+                        b"/ColorSpace /DeviceGray /BitsPerComponent 8"):
+            self.assert_rejected(
+                b"/Width 8000 /Height 8000 /Filter /JBIG2Decode " + entries, message="needs")
+
+    def test_jbig2_bilevel_variants_are_not_checked(self):
+        # an ImageMask is exempt too, but Pillow itself needs the whole bitmap for it
+        mask = xobject_image(
+            b"/Width 2480 /Height 3508 /Filter /JBIG2Decode /ImageMask true /BitsPerComponent 1",
+            bytes(30000))
+        self.assertTrue(mask._is_passthrough())
+        for entries in (b"/ColorSpace [/Indexed /DeviceRGB 1 <000000FFFFFF>] /BitsPerComponent 1",
+                        b"/ColorSpace /DeviceGray /BitsPerComponent 1"):
             pil = xobject_image(
-                b"/Width 4000 /Height 3000 /Filter /FlateDecode " + entries,
-                zlib.compress(bytes(size))).to_Pillow()
-            self.assertEqual((pil.mode, pil.size), (mode, (4000, 3000)), entries)
+                b"/Width 2480 /Height 3508 /Filter /JBIG2Decode " + entries,
+                bytes(30000)).to_Pillow()
+            self.assertEqual(pil.size, (2480, 3508), entries)
 
     def test_rgb_low_bit_depth_keeps_padding_within_tolerance(self):
         # bits per component are ignored for RGB (8 bits assumed), as before

@@ -50,8 +50,9 @@ Fixes
   components and bit depth need by more than 1 MiB and by more than the data
   present, instead of allocating gigabytes; images whose data backs their
   declared size, however large, and slightly truncated images still convert
-  as before. ``JBIG2Decode`` images (the data is not decoded) are exempt from
-  that check but are rejected above twice ``Image.MAX_IMAGE_PIXELS``, and
+  as before. Bilevel ``JBIG2Decode`` images (1-bit gray or indexed, image
+  masks; the data is not decoded) are exempt from that check but are rejected
+  above twice ``Image.MAX_IMAGE_PIXELS``, and
   ``DecompressionBombError`` from Pillow is wrapped in ``ImageConversionError``.
   RGB and CMYK images at 1 or 2 bits per component are still read as 8 bit
   data, so they are only rejected when the data is far too short
