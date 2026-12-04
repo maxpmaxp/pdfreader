@@ -1,12 +1,15 @@
 """/Length is a hint: unusable values must fall back to scanning for ``endstream``."""
 import io
 import logging
+import os
+import tempfile
 import threading
 import time
 import unittest
 from unittest import mock
 
 from ..buffer import Buffer
+from ..cache import CacheLimits
 from ..document import PDFDocument
 from ..exceptions import PDFException
 from .base import BasicTypesParser
@@ -386,7 +389,7 @@ class IntegerLengthFastPathTest(unittest.TestCase):
         self.assertEqual(1, stats.get('length_fast_path'))
         self.assertNotIn('length_full_lookup', stats)
 
-    def test_fast_path_registers_no_length_object_and_keeps_position(self):
+    def test_fast_path_registers_the_integer_and_keeps_position(self):
         data = stream_pdf(b"5 0 R", b"13")
         document = self.open(data)
         parser = document.parser
@@ -394,12 +397,25 @@ class IntegerLengthFastPathTest(unittest.TestCase):
         before = parser.get_state()
         self.assertEqual(13, parser._plain_integer_object(5, 0))
         self.assertEqual(before, parser.get_state())
-        self.assertFalse(document.registry.is_registered(5, 0))
-        self.assertNotIn((5, 0), document.registry.indirect_object_offsets)
-        # the object stays reachable through the regular lookup afterwards
-        self.assertEqual(13, document.parser.locate_object(5, 0))
+        # registered like the full parser does, so a later scan cannot register another copy first
+        self.assertTrue(document.registry.is_registered(5, 0))
+        self.assertEqual(13, document.registry.get(5, 0))
+        self.assertEqual((None, None), document.registry.indirect_object_offsets[5, 0])
 
-    def test_many_streams_do_not_grow_the_registry_with_length_objects(self):
+    def test_fast_path_records_offsets_like_the_full_parser_when_tracking(self):
+        data = stream_pdf(b"5 0 R", b"13")
+        recorded = []
+        for fast in (True, False):
+            document = PDFDocument(io.BytesIO(data), cache_limits=CacheLimits(registry_objects=100))
+            if not fast:
+                document.parser._plain_integer_object = lambda num, gen: None
+            next(iter(document.pages())).Contents
+            recorded.append(document.registry.indirect_object_offsets[5, 0])
+        self.assertEqual(recorded[1][0], recorded[0][0])
+        self.assertEqual(data.index(b"5 0 obj"), recorded[0][0])
+        self.assertEqual(recorded[1][1], recorded[0][1])
+
+    def test_many_streams_use_the_fast_path(self):
         count = 30
         first = 10
         contents = b"[" + b" ".join(b"%d 0 R" % (first + i) for i in range(count)) + b"]"
@@ -414,8 +430,66 @@ class IntegerLengthFastPathTest(unittest.TestCase):
         self.assertEqual([CONTENT] * count, [s.stream for s in streams])
         self.assertEqual(count, stats.get('length_fast_path'))
         self.assertNotIn('length_full_lookup', stats)
-        for i in range(count):
-            self.assertFalse(document.registry.is_registered(first + count + i, 0))
+
+    def scan_scenario(self, data, use_mmap=False, fast=True):
+        """Parse stream 4, force a brute-force scan with a dangling lookup, parse stream 6."""
+        path = None
+        try:
+            if use_mmap:
+                handle = tempfile.NamedTemporaryFile(delete=False)
+                path = handle.name
+                handle.write(data)
+                handle.close()
+                fileobj = open(path, 'rb')
+                self.addCleanup(fileobj.close)
+                document = PDFDocument(fileobj, use_mmap=True)
+            else:
+                document = self.open(data)
+            parser = document.parser
+            if not fast:
+                parser._plain_integer_object = lambda num, gen: None
+            first = parser.locate_object(4, 0)
+            parser.locate_object(99, 0)
+            second = parser.locate_object(6, 0)
+            result = (first['Length'], first.stream, second['Length'], second.stream,
+                      parser.registry.get(5, 0))
+            document.close()
+            return result
+        finally:
+            if path:
+                os.remove(path)
+
+    def assertScanScenarioMatches(self, data, expected_length_object):
+        for use_mmap in (False, True):
+            fast = self.scan_scenario(data, use_mmap, fast=True)
+            slow = self.scan_scenario(data, use_mmap, fast=False)
+            self.assertEqual(slow, fast)
+            self.assertEqual(expected_length_object, fast[4])
+
+    def test_redefined_length_object_survives_a_later_brute_force_scan(self):
+        tricky = b"12345\nendstream\nXYZ"
+        objects = list(HEADER_OBJECTS) + [
+            (3, PAGE % b"4 0 R"),
+            (4, b"<< /Length 5 0 R >>\nstream\n" + tricky + b"\nendstream"),
+            (5, b"5"),
+            (6, b"<< /Length 5 0 R >>\nstream\n" + tricky + b"\nendstream"),
+            (7, b"(" + b"x" * 1100 + b")"),  # mmap needs at least a tail window of data
+        ]
+        data = incremental_update(build_pdf(objects), {5: b"19"})
+        self.assertScanScenarioMatches(data, 19)
+        result = self.scan_scenario(data)
+        self.assertEqual((19, tricky), (result[2], result[3]))
+
+    def test_fake_length_object_inside_stream_data_does_not_win_a_scan(self):
+        fake = b"junk\n5 0 obj\n7\nendobj\n"
+        data = build_pdf(list(HEADER_OBJECTS) + [
+            (3, PAGE % b"4 0 R"),
+            (4, b"<< /Length 5 0 R >>\nstream\n" + fake + b"\nendstream"),
+            (5, b"%d" % len(fake)),
+            (6, b"<< /Length 5 0 R >>\nstream\n" + fake + b"\nendstream"),
+            (7, b"(" + b"x" * 1100 + b")"),
+        ])
+        self.assertScanScenarioMatches(data, len(fake))
 
     def test_equivalence_over_the_probe_matrix(self):
         cases = [
