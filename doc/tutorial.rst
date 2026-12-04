@@ -418,12 +418,19 @@ The sample document has three annotations:
   3
 
 The deprecated ``viewer.annotations`` property remains a compatibility alias
-throughout the 0.2.x release series:
+throughout the 0.2.x release series. Reading it emits a
+:class:`DeprecationWarning`:
 
 .. doctest::
 
-  >>> viewer.annotations is viewer.canvas.annotations
+  >>> import warnings
+  >>> with warnings.catch_warnings(record=True) as caught:
+  ...     warnings.simplefilter("always")
+  ...     alias = viewer.annotations
+  >>> alias is viewer.canvas.annotations
   True
+  >>> caught[0].category.__name__
+  'DeprecationWarning'
 
 Hyperlink annotations have a ``Subtype`` of ``Link``. Extract their URIs:
 

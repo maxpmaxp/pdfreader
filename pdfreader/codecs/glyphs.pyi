@@ -68,8 +68,15 @@ class UnknownGlyphError(ExtractionException, UnicodeError):
 class GlyphDiagnostics:
     enabled: bool
     context_limit: int
+    max_entries: Optional[int]
+    overflow: int
 
-    def __init__(self, enabled: bool = ..., context_limit: int = ...) -> None: ...
+    def __init__(
+        self,
+        enabled: bool = ...,
+        context_limit: int = ...,
+        max_entries: Optional[int] = ...,
+    ) -> None: ...
 
     def __len__(self) -> int: ...
 
