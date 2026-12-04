@@ -80,6 +80,132 @@ operator:
       viewer.render()
       print(viewer.canvas.strings)
 
+Troubleshoot by symptom
+-----------------------
+
+The table maps what you observe to the exception to catch. Every class below
+is a subclass of :class:`~pdfreader.exceptions.PDFException` unless noted.
+The "Observed" column was produced by damaging a copy of the bundled
+``annot-sample.pdf`` as described.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 30 42
+
+   * - Symptom
+     - Exception
+     - What to do
+   * - Empty file, or bytes that are not a PDF (a text file, an HTML error
+       page saved as ``.pdf``)
+     - ``TypeError`` ("Cannot read beyond the end of the buffer") on this
+       version; see the note below
+     - Check the file size and that it starts with ``%PDF-`` before opening.
+       Catch ``(PDFException, TypeError)`` at the boundary.
+   * - ``No PDF header found``
+     - :class:`~pdfreader.exceptions.ParserException`
+     - The header is not near the start of the file. Check for leading junk
+       or a wrapper format (for example a download that added HTTP headers).
+   * - ``startxref not found`` or ``%%EOF not found``
+     - :class:`~pdfreader.exceptions.ParserException`
+     - The file is probably truncated (interrupted download or copy). Compare
+       the size with the source.
+   * - ``Invalid numeric token`` while reading the cross-reference data
+     - :class:`~pdfreader.exceptions.ParserException`
+     - The ``startxref`` offset points at the wrong place; the file was edited
+       or rewritten by a tool that did not fix offsets.
+   * - A truncated file whose cut falls inside the body
+     - ``OSError`` (``Errno 22``) or ``ParserException``, depending on where
+       the cut falls
+     - Treat as truncation. ``OSError`` is not a ``PDFException``; catch it too.
+   * - The PDF opens, but one page's text is empty and the log shows
+       ``Skipping broken stream``
+     - No exception; the filter logs and returns what it could decode
+     - Damaged compressed data. Check the page with a second tool; see
+       :ref:`malformed-logging`.
+   * - Wrong or missing password
+     - :class:`~pdfreader.exceptions.InvalidPasswordError` (an
+       :class:`~pdfreader.exceptions.EncryptionException`; also a ``ValueError``)
+     - Pass ``password=`` to :class:`~pdfreader.document.PDFDocument` or
+       :class:`~pdfreader.viewer.SimplePDFViewer`.
+   * - Page number out of range
+     - :class:`~pdfreader.viewer.PageDoesNotExist` (a
+       :class:`~pdfreader.exceptions.NavigationException`)
+     - Check the page count before navigating.
+   * - Unknown stream filter, or a filter entry of the wrong type
+     - :class:`~pdfreader.exceptions.UnsupportedFilterError` or
+       :class:`~pdfreader.exceptions.InvalidFilterError`
+     - Read ``error.filter``. See :doc:`pdf-compatibility` for what is
+       supported.
+   * - Failure while interpreting page content
+     - :class:`~pdfreader.exceptions.ExtractionException`
+     - Read ``error.page`` and ``error.operator``; try other pages.
+
+Reproduce the structural rows yourself. This builds damaged copies of a
+sample PDF in memory and prints the exception class and message:
+
+.. doctest::
+
+  >>> import io
+  >>> from pdfreader import PDFDocument
+  >>> from pdfreader.exceptions import PDFException
+  >>> sample = os.path.join(samples_dir, 'annot-sample.pdf')
+  >>> with open(sample, 'rb') as stream:
+  ...     good = stream.read()
+  >>> cases = {
+  ...     'no header': good.replace(b'%PDF-1.3', b'%XXX-1.3', 1),
+  ...     'no startxref': good.replace(b'startxref', b'startxrex'),
+  ...     'no %%EOF': good[:-60],
+  ... }
+  >>> for name, data in cases.items():
+  ...     try:
+  ...         PDFDocument(io.BytesIO(data))
+  ...     except (PDFException, TypeError) as error:
+  ...         print(name, '->', type(error).__name__, '-', error)
+  no header -> ParserException - No PDF header found
+  no startxref -> ParserException - startxref not found
+  no %%EOF -> ParserException - %%EOF not found
+
+Catch input errors with one boundary:
+
+.. code-block:: python
+
+  from pdfreader import PDFDocument
+  from pdfreader.exceptions import PDFException
+
+  try:
+      with open("suspect.pdf", "rb") as stream:
+          document = PDFDocument(stream)
+  except (PDFException, TypeError, OSError) as error:
+      print(type(error).__name__, error)
+
+.. note::
+
+   On this version, empty and non-PDF input raises a bare ``TypeError``.
+   Another line of development adds a ``PDFException`` subclass for that case;
+   until you are on a release that has it, ``except (PDFException, TypeError)``
+   covers both. A ``TypeError`` can also come from a programming mistake, so
+   log it instead of hiding it.
+
+.. _malformed-logging:
+
+Library logging and silent damage
+---------------------------------
+
+Some damage does not raise. When a Flate, ASCII85, ASCIIHex, LZW or RunLength
+stream cannot be decoded, the filter logs ``Skipping broken stream`` and
+carries on with empty data for that stream. With Python's default logging setup, that record and
+its traceback go to standard error. Text for the affected page may then be
+empty. To make this visible in your application, configure logging and
+inspect the result:
+
+.. code-block:: python
+
+  import logging
+  logging.basicConfig(level=logging.WARNING)
+
+The :doc:`command-line interface <cli>` behaves the same way: it exits with
+status 0 and prints those records on standard error.
+
 Best-effort recovery is not repair
 -----------------------------------
 
