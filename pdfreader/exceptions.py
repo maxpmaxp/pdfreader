@@ -79,7 +79,14 @@ class TokenNotFound(ParserException):
 
 
 class EOFException(ParseException):
-    """The PDF ended before the requested structure was complete."""
+    """The PDF ended before the requested structure was complete.
+
+    Releases up to 0.2.0 defined this class as a plain ``Exception``. It is
+    now a :class:`ParseException`, so it is also a :class:`PDFException` and
+    a ``ValueError``: an ``except ValueError`` clause around parsing now
+    catches truncated input, and ``except ParserException`` still does not.
+    It is not a :class:`ParserException`.
+    """
 
 
 class BufferReadError(ParseException, TypeError):
@@ -130,3 +137,28 @@ class ResourceException(PDFException):
 
 class ExtractionException(PDFException, ValueError):
     """Page-content interpretation or extraction failed."""
+
+
+class PersistentIndexError(PDFException, ValueError):
+    """A :class:`~pdfreader.PersistentIndex` cannot be saved, loaded or used.
+
+    Raised for input and environment problems such as a PDF that changed
+    while an index was built or a destination that would overwrite the PDF.
+    It remains a ``ValueError`` because these failures were plain
+    ``ValueError`` exceptions in earlier releases. ``PersistentIndex.load``
+    never raises it: an unusable sidecar is ignored and reported through
+    ``last_load_status``.
+    """
+
+
+class IndexFormatError(PersistentIndexError):
+    """An index sidecar, or a value stored in one, is malformed or too large."""
+
+
+class ImageConversionError(ExtractionException):
+    """A PDF image cannot be converted to a Pillow image.
+
+    Raised for example for an ICC colour space with an unsupported number of
+    components. It remains a ``ValueError`` through
+    :class:`ExtractionException`.
+    """

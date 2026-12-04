@@ -47,44 +47,87 @@ jobs:
         path: benchmark-results.json
         if-no-files-found: error
         retention-days: 90
-    - name: Locate exact master baseline
+    - name: Locate master baseline
       id: baseline
       if: github.event_name == 'pull_request'
       uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
       with:
         script: |
+          // History is written only for master pushes that match this
+          // workflow's path filter, so the exact base commit may have no
+          // result. Fall back to the nearest ancestor (first-parent walk, at
+          // most MAX_ANCESTORS commits back) that has one. The comparison
+          // stays advisory and only read access is used.
+          const MAX_ANCESTORS = 25;
           const baseSha = context.payload.pull_request.base.sha;
-          const path = `results/${baseSha}.json`;
-          try {
-            const response = await github.rest.repos.getContent({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              path,
-              ref: 'benchmark-history',
-            });
-            if (Array.isArray(response.data) || response.data.type !== 'file') {
-              throw new Error(`Unexpected benchmark history entry at ${path}`);
-            }
-            const content = Buffer.from(response.data.content, 'base64').toString('utf8');
-            require('fs').writeFileSync('benchmark-baseline.json', content);
-            core.setOutput('available', 'true');
-            core.setOutput('sha', baseSha);
-          } catch (error) {
-            if (error.status === 404) {
-              core.notice(`No exact master benchmark history is available for ${baseSha}`);
-              core.setOutput('available', 'false');
-            } else {
+
+          async function fetchResult(sha) {
+            const path = `results/${sha}.json`;
+            try {
+              const response = await github.rest.repos.getContent({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                path,
+                ref: 'benchmark-history',
+              });
+              if (Array.isArray(response.data) || response.data.type !== 'file') {
+                throw new Error(`Unexpected benchmark history entry at ${path}`);
+              }
+              return Buffer.from(response.data.content, 'base64').toString('utf8');
+            } catch (error) {
+              if (error.status === 404) {
+                return null;
+              }
               throw error;
             }
           }
-    - name: Compare with exact master baseline
+
+          let sha = baseSha;
+          let distance = 0;
+          let content = null;
+          while (true) {
+            content = await fetchResult(sha);
+            if (content !== null || distance >= MAX_ANCESTORS) {
+              break;
+            }
+            const commit = await github.rest.repos.getCommit({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: sha,
+            });
+            if (commit.data.parents.length === 0) {
+              break;
+            }
+            sha = commit.data.parents[0].sha;
+            distance += 1;
+          }
+
+          if (content === null) {
+            core.notice(`No master benchmark history found for ${baseSha} or its first ${MAX_ANCESTORS} ancestors`);
+            core.setOutput('available', 'false');
+          } else {
+            require('fs').writeFileSync('benchmark-baseline.json', content);
+            core.setOutput('available', 'true');
+            core.setOutput('sha', sha);
+            core.setOutput(
+              'label',
+              distance === 0
+                ? `master ${sha}`
+                : `master ${sha} (nearest ancestor with a result, ${distance} commit(s) before base ${baseSha})`
+            );
+          }
+    - name: Compare with master baseline
       if: github.event_name == 'pull_request'
+      env:
+        BASELINE_AVAILABLE: ${{ steps.baseline.outputs.available }}
+        BASELINE_SHA: ${{ steps.baseline.outputs.sha }}
+        BASELINE_LABEL: ${{ steps.baseline.outputs.label }}
       run: |
-        if [ "${{ steps.baseline.outputs.available }}" = "true" ]; then
+        if [ "$BASELINE_AVAILABLE" = "true" ]; then
           python benchmarks/report.py benchmark-results.json \
             --baseline benchmark-baseline.json \
-            --baseline-label "master ${{ steps.baseline.outputs.sha }}" \
-            --baseline-sha "${{ steps.baseline.outputs.sha }}" \
+            --baseline-label "$BASELINE_LABEL" \
+            --baseline-sha "$BASELINE_SHA" \
             --output benchmark-report.md
         else
           python benchmarks/report.py benchmark-results.json \

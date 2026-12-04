@@ -46,6 +46,39 @@ Fixes
   missing ``/Length`` no longer drops the stream, and a reference with the wrong
   generation or a huge length no longer hangs the parser
 
+Features
+~~~~~~~~
+
+- add ``--password``, ``--password-file`` and ``--password-env`` to the
+  command line, distinct exit statuses (3 for encryption problems, 4 for other
+  PDF errors, 141 for a closed output pipe), quiet library logging by default
+  with ``-v`` and ``-vv``, and validation of ``--pages`` ranges before they are
+  expanded
+- add ``PersistentIndex(verify=...)`` with ``"full"`` (default), ``"content"``
+  and ``"fast"`` identity checks, hash a file-backed source once per load, and
+  bump the sidecar format version (old sidecars are rejected and rebuilt)
+- add ``GlyphDiagnostics(max_entries=...)`` with an ``overflow`` counter,
+  memoize the font key of direct fonts, and emit a ``DeprecationWarning`` from
+  ``PDFViewer.annotations``
+- add ``PersistentIndexError``, ``IndexFormatError`` and ``ImageConversionError``
+  to the public exception hierarchy (each remains a ``ValueError``)
+- read stream bodies in larger file reads and copy the ``use_mmap`` snapshot
+  with a single pass
+- add benchmark workloads for streaming, mapped input and the persistent
+  index, and fall back to the nearest ancestor baseline in the benchmark
+  workflow
+
+Packaging and tests
+~~~~~~~~~~~~~~~~~~~
+
+- ship the benchmark modules, ``scripts`` and ``tests/typing`` in the source
+  distribution so its tests run, and leave test modules out of the wheel
+- run test discovery relative to the package and fail when nothing is found
+  (``pdfreader.filters`` tests were also running twice)
+- run ``mypy.stubtest`` from ``scripts/check_stubs.py`` and fix stub drift
+- raise the coverage floor to 86 percent and add a mutation-based contract
+  test for the exceptions that malformed input may raise
+
 Documentation
 ~~~~~~~~~~~~~
 

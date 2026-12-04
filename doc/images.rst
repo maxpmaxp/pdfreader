@@ -1,5 +1,5 @@
 .. meta::
-   :description: Extract images from a PDF in Python with pdfreader: image XObjects, inline images and masks, saved with Pillow. Includes the colour spaces and filters to_Pillow supports.
+   :description: Extract images from a PDF in Python with pdfreader: image XObjects, inline images and masks, saved with Pillow. Lists the colour spaces and filters it supports.
    :og:title: How to extract images from a PDF in Python with pdfreader
    :og:description: Save PDF image XObjects and inline images as PNG or JPEG with Pillow, and know which colour spaces and filters pdfreader converts.
    :og:site_name: pdfreader documentation

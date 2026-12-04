@@ -94,17 +94,33 @@ Limits and behavior to know
 ---------------------------
 
 * **One active iterator per viewer.** Creating a second
-  ``stream_pages`` iterator while the first is open raises ``RuntimeError``.
-  Close the first (or finish it) before starting another.
-* **The viewer's state is reset.** Creating the iterator clears the viewer's
-  canvas cache, decoder cache, and cached page state, and closing it clears
-  them again. Do not interleave ``navigate``, ``render``, or reads of
-  ``viewer.canvas`` with an active iterator and expect earlier results; the
-  iterator drives the viewer.
-* **Cancellation is cooperative only through the iterator.** There is no event,
-  visitor, or callback API and no timeout. Stop by calling ``close()`` or by
-  leaving the ``with`` block or ``for`` loop (``break``); the page being
-  interpreted when you do so is not interrupted.
+  ``stream_pages`` iterator while the first is open raises ``RuntimeError``,
+  because both would drive the same page position, caches, and extraction
+  mode. Close the first (or finish it) before starting another, or open a
+  second viewer. Iterators and viewers are not thread-safe; see
+  :doc:`large-files`.
+* **The viewer's caches are cleared, on purpose.** Creating the iterator
+  clears the viewer's canvas cache, decoder cache, and cached page state, and
+  each record release and ``close()`` clear them again. Cached full canvases
+  and decoders were built for a different extraction mode and could satisfy a
+  selective request with stale data, and keeping or restoring them would hold
+  the very memory streaming exists to release. After ``close()`` the viewer is
+  back on the page it showed before the stream (re-navigated, so its canvas is
+  empty until you call ``render()``) in its ordinary mode. Do not interleave
+  ``navigate``, ``render``, or reads of ``viewer.canvas`` with an active
+  iterator and expect earlier results; the iterator drives the viewer. To keep
+  an ordinary viewer's caches warm while streaming, use a second viewer on
+  another file object for the stream.
+* **Cancellation is cooperative, between pages only.** Stop by calling
+  ``close()``, leaving the ``with`` block, or ``break``-ing out of the ``for``
+  loop; the page being interpreted is never interrupted, and there is no
+  timeout. There is deliberately no ``should_stop`` or ``on_page`` callback,
+  event, or visitor API: the loop body already runs between pages and can stop
+  at any time, so a callback would add a second way to do the same thing, and
+  interrupting a page in mid-interpretation would need hooks inside the
+  content-stream interpreter that stream_pages is not meant to change. Bound
+  the cost of a hostile page with the usual process-level controls (a worker
+  process with a timeout) instead.
 * **It is sequential.** Records come in page order starting at ``start_page``
   (default 1); there is no parallel mode.
 * **Records are independent.** Records you already received stay valid after

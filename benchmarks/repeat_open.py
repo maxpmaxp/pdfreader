@@ -30,6 +30,7 @@ CASES = {
     "xref-heavy": ("generated-xref-heavy.pdf", False),
     "deep-pages": ("generated-deep-page-tree.pdf", True),
     "tutorial": ("library-annual-report.pdf", True),
+    "large-stream": ("generated-large-stream.pdf", False),
 }
 
 
@@ -38,6 +39,7 @@ def _data(name):
     if fixture in (
         "generated-xref-heavy.pdf",
         "generated-deep-page-tree.pdf",
+        "generated-large-stream.pdf",
     ):
         return fixture_bytes(fixture)
     path = os.path.join(PROJECT_ROOT, "doc", "examples", "pdfs", fixture)
@@ -53,9 +55,15 @@ def _xref_lookup_facts(document, object_numbers):
     return facts
 
 
-def _open(data, index=None, enumerate_pages=False, object_numbers=()):
+def _source(data, path):
+    """Return an in-memory stream, or open the file at ``path``."""
+    return io.BytesIO(data) if path is None else path
+
+
+def _open(data, index=None, enumerate_pages=False, object_numbers=(),
+          path=None):
     started = time.perf_counter()
-    document = PDFDocument(io.BytesIO(data), index=index)
+    document = PDFDocument(_source(data, path), index=index)
     pages = list(document.pages()) if enumerate_pages else []
     elapsed = time.perf_counter() - started
     facts = {
@@ -75,6 +83,7 @@ def _open(data, index=None, enumerate_pages=False, object_numbers=()):
         facts["xref_lookups"] = _xref_lookup_facts(
             document, object_numbers
         )
+    document.close()
     return elapsed, facts
 
 
@@ -87,15 +96,22 @@ def _semantic_digest(facts):
     return hashlib.sha256(encoded).hexdigest()
 
 
-def measure(name, repeat):
+def measure(name, repeat, verify="full", use_file=False):
     data = _data(name)
     enumerate_pages = CASES[name][1]
     object_numbers = (1, 10000, 20000) if name == "xref-heavy" else ()
     with tempfile.TemporaryDirectory() as directory:
         index_path = os.path.join(directory, "document.pdfreader-index")
+        pdf_path = None
+        if use_file:
+            pdf_path = os.path.join(directory, "document.pdf")
+            with open(pdf_path, "wb") as target:
+                target.write(data)
         build_started = time.perf_counter()
-        build_index = PersistentIndex(index_path)
-        build_document = PDFDocument(io.BytesIO(data), index=build_index)
+        build_index = PersistentIndex(index_path, verify=verify)
+        build_document = PDFDocument(
+            _source(data, pdf_path), index=build_index
+        )
         pages = list(build_document.pages()) if enumerate_pages else []
         build_seconds = time.perf_counter() - build_started
         expected = {
@@ -127,16 +143,18 @@ def measure(name, repeat):
                 data,
                 enumerate_pages=enumerate_pages,
                 object_numbers=object_numbers,
+                path=pdf_path,
             )
             if facts != expected:
                 raise RuntimeError("ordinary-open semantics changed")
             first.append(elapsed)
-            reader_index = PersistentIndex(index_path)
+            reader_index = PersistentIndex(index_path, verify=verify)
             elapsed, facts = _open(
                 data,
                 index=reader_index,
                 enumerate_pages=enumerate_pages,
                 object_numbers=object_numbers,
+                path=pdf_path,
             )
             if facts != expected:
                 raise RuntimeError("indexed-open semantics changed")
@@ -147,6 +165,11 @@ def measure(name, repeat):
             repeated.append(elapsed)
         return {
             "fixture_size_bytes": len(data),
+            "verify": verify,
+            "source": "file" if use_file else "memory",
+            "repeated_to_first_median_ratio": (
+                statistics.median(repeated) / statistics.median(first)
+            ),
             "first_open_median_seconds": statistics.median(first),
             "repeated_open_median_seconds": statistics.median(repeated),
             "first_open_samples_seconds": first,
@@ -167,6 +190,19 @@ def _parse_args(argv=None):
         help="Case to run; repeat the option for multiple cases.",
     )
     parser.add_argument("--repeat", type=int, default=5)
+    parser.add_argument(
+        "--verify",
+        choices=PersistentIndex.verify_modes,
+        default="full",
+        help="PersistentIndex verification mode (default: full).",
+    )
+    parser.add_argument(
+        "--source",
+        choices=("memory", "file"),
+        default="memory",
+        help="Open from an in-memory stream or a temporary file. The fast "
+        "mode needs a file (it relies on the modification time).",
+    )
     parser.add_argument("--output")
     args = parser.parse_args(argv)
     if args.repeat < 1:
@@ -179,7 +215,9 @@ def main(argv=None):
     result = {
         "repeat": args.repeat,
         "cases": {
-            name: measure(name, args.repeat)
+            name: measure(
+                name, args.repeat, args.verify, args.source == "file"
+            )
             for name in (args.cases or sorted(CASES))
         },
     }

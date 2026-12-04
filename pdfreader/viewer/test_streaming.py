@@ -723,6 +723,22 @@ class StreamingViewerTests(unittest.TestCase):
         with self.assertRaises(StopIteration):
             next(pages)
 
+    def test_stream_clears_caller_caches_and_restores_previous_page(self):
+        # Documented in doc/streaming.rst: streaming drops the caller's
+        # cached canvases and returns the viewer to its previous page.
+        viewer = self.open_viewer()
+        viewer.navigate(2)
+        viewer.render()
+        self.assertGreater(len(viewer._canvas_cache), 0)
+
+        with viewer.stream_pages(start_page=3) as pages:
+            next(pages)
+        self.assertEqual(0, len(viewer._canvas_cache))
+        self.assertEqual(2, viewer.current_page_number)
+        self.assertEqual([], viewer.canvas.strings)
+        viewer.render()
+        self.assertTrue(viewer.canvas.strings)
+
     def test_overlapping_streams_are_rejected(self):
         viewer = self.open_viewer()
         pages = viewer.stream_pages()

@@ -52,12 +52,24 @@ and its parsing behavior remain the fallback. The mapped path snapshots the
 verified file bytes into a private mapping so a later source-file truncation
 cannot invalidate parser reads. Despite the name, this is an in-memory
 snapshot rather than a file-backed mapping: opening mapped input reads the file
-twice (once to copy, once to verify), increases open time, and keeps the whole
-file resident. It does **not** lower peak memory; choose it only when stable
+twice (once to copy, once to compare the source with the copy), increases open
+time, and keeps the whole file resident. It does **not** lower peak memory; choose it only when stable
 random access over a file that may change underneath you matters more than
 memory. Files larger than 256 MiB (``pdfreader.input.MAX_SNAPSHOT_BYTES``) are
 not snapshotted and use ordinary reads. Use the benchmark results to decide
-whether the tradeoff helps a particular workload::
+whether the tradeoff helps a particular workload.
+
+A file-backed read-only mapping is intentionally not provided. On a 128 MiB
+generated fixture, a first-page lookup took about the same time with ordinary
+reads, the snapshot and a file-backed mapping, because ordinary reads are
+already lazy and use the operating system page cache. Opening cost about 10
+times the ordinary open for a file-backed mapping and tens of times for the
+snapshot, and the snapshot added resident memory of roughly the file size while
+the other two added almost none. A file-backed mapping would also let a
+concurrent truncation of the file crash the whole process (SIGBUS on POSIX
+systems) instead of raising an exception, and on Windows it locks the file
+against replacement. Ordinary reads are the memory-lean choice; the snapshot is
+for callers who need a stable copy of a file that may change::
 
   from pdfreader import PDFDocument, SimplePDFViewer
 
@@ -142,9 +154,32 @@ Hit, miss, and eviction counters are ``None`` for historical unlimited
 dictionaries and integers for opt-in bounded caches.
 
 Use ``document.clear_caches()`` or ``viewer.clear_caches()`` to release cached
-values explicitly. Clearing a viewer keeps its current page usable and clears
-rendered canvases and decoder state. Lookup indexes remain available, so a
-later access does not restart a brute-force scan.
+values explicitly. Clearing a viewer keeps its current page usable, but it
+re-navigates to that page: the rendered canvas is reset, so call ``render()``
+again before reading ``viewer.canvas``. Cached canvases and decoder state are
+cleared. Lookup indexes remain available, so a later access does not restart a
+brute-force scan.
+
+Bounded memory needs ``pages``
+------------------------------
+
+Bounded ``resolved_objects`` alone does not bound memory. With ``pages=None``
+the page-tree index keeps the ``Page`` wrapper of every page it has discovered,
+and each wrapper keeps the values resolved from it. This is the historical
+behavior and is what makes repeated random page access cheap. Set ``pages`` to
+bound page wrappers; the index then retains only compact references to
+discovered pages. ``clear_caches()`` releases wrappers in either mode.
+
+Threads
+-------
+
+Documents, viewers, and bounded caches are **not thread-safe**. A bounded
+cache reorders entries on every read, so two threads reading the same
+``PDFDocument`` or viewer can fail with a spurious ``KeyError`` or corrupt the
+LRU order, even when no limit is hit. This is a contract, not a defect to be
+worked around with locks inside the library: open one document or viewer per
+thread (each with its own file object), or guard every access to a shared one
+with your own lock. The same applies to ``stream_pages`` iterators.
 
 Measure a large-document workload
 ---------------------------------
