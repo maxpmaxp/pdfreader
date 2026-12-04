@@ -82,6 +82,16 @@ class EOFException(ParseException):
     """The PDF ended before the requested structure was complete."""
 
 
+class BufferReadError(ParseException, TypeError):
+    """A parser read ran past the start or end of the PDF input.
+
+    This was previously a bare ``TypeError``; it still is one, so existing
+    ``except TypeError`` handlers keep working, but it is now also a
+    :class:`PDFException` so callers can catch every malformed-input failure
+    with one clause.
+    """
+
+
 class FilterException(PDFException, ValueError):
     """A stream filter could not be applied."""
 

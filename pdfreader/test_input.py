@@ -344,5 +344,21 @@ class RandomAccessInputTests(unittest.TestCase):
         self.assertEqual([200] * 4, sorted(results))
 
 
+class SnapshotSizeCapTests(unittest.TestCase):
+    def test_files_over_the_cap_use_ordinary_reads(self):
+        if input_module._mmap is None:
+            self.skipTest("mmap is unavailable")
+        with tempfile.NamedTemporaryFile(suffix=".pdf") as handle:
+            handle.write(b"x" * 64)
+            handle.flush()
+            with mock.patch.object(input_module, "MAX_SNAPSHOT_BYTES", 32):
+                source = RandomAccessInput(handle.name, use_mmap=True)
+            try:
+                self.assertFalse(source.is_mapped)
+                self.assertEqual(b"xx", source.fileobj.read(2))
+            finally:
+                source.close()
+
+
 if __name__ == "__main__":
     unittest.main()

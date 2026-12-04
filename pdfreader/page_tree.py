@@ -145,12 +145,21 @@ class PageTreeIndex(object):
                 self._stack.pop()
                 continue
 
-            self._stack[-1][3] += 1
             child_source = list.__getitem__(kids, child_index)
             child = self._build_source(child_source) \
                 if self._bounded_pages \
                 and isinstance(child_source, IndirectReference) \
                 else kids[child_index]
+            if not isinstance(child, Page) \
+                    and getattr(child, "Kids", None) is None:
+                # Validate before touching any traversal state so a failed
+                # lookup can be retried and never silently skips the kid.
+                raise ParserException(
+                    "Malformed page tree: a Kids entry is not a page or a "
+                    "page-tree node",
+                    recovery_action="repair the page tree before navigating the PDF",
+                )
+            self._stack[-1][3] += 1
             child_source = self._compact_source(child_source, child)
             self._children_visited += 1
             if isinstance(child, Page):

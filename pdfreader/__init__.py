@@ -5,7 +5,7 @@ from .codecs import (
 from .cache import CacheLimits
 from .document import PDFDocument
 from .exceptions import (
-    EncryptionException, ExtractionException, FilterException,
+    BufferReadError, EncryptionException, ExtractionException, FilterException,
     InvalidEncryptionObjectError, InvalidFilterError, InvalidPasswordError,
     NavigationException,
     ParseException, ParserException, PDFException, ResourceException,
@@ -20,4 +20,4 @@ from .viewer import SimplePDFViewer, PageDoesNotExist
 register_pdf_encodings()
 
 #: package version
-__version__ = version = '0.2.0'
+__version__ = version = '0.2.1.dev0'

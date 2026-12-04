@@ -72,7 +72,7 @@ boundary as well.
        try:
            await file.seek(0)
            text = await run_in_threadpool(_extract_first_page, file.file)
-       except (PDFException, IndexError, TypeError, ValueError) as exc:
+       except (PDFException, AttributeError, IndexError, TypeError, ValueError) as exc:
            raise HTTPException(
                status_code=422, detail="Invalid or unsupported PDF"
            ) from exc
@@ -138,7 +138,7 @@ application-level input and output limits are still useful.
    for pdf_path in sorted(input_dir.glob("*.pdf")):
        try:
            text = extract_text(pdf_path)
-       except (PDFException, IndexError, TypeError, ValueError) as exc:
+       except (PDFException, AttributeError, IndexError, TypeError, ValueError) as exc:
            # Keep the batch moving, but make the failed input visible.
            print("Skipping {}: {}".format(pdf_path, exc))
            continue
@@ -172,7 +172,8 @@ they are also the downstream idempotency keys.
 
 The following runner writes one result per manifest entry, records optional
 glyph diagnostics, retries only I/O errors, and stops at the first permanent
-failure. A later run retries that entry and continues in manifest order. Keep
+failure. Duplicate ids are rejected while the manifest is read. A later run
+retries that entry and continues in manifest order. Keep
 the manifest stable while a run is in progress and let one process own the
 output and checkpoint files.
 
@@ -188,7 +189,10 @@ output and checkpoint files.
    from pdfreader.exceptions import PDFException
 
 
+   # Malformed files can still surface built-in errors, so keep these catches
+   # next to PDFException.
    PDF_ERRORS = (
+       AttributeError,
        KeyError,
        PDFException,
        IndexError,
@@ -216,6 +220,7 @@ output and checkpoint files.
 
    def read_manifest(manifest_path):
        manifest_path = Path(manifest_path)
+       seen_ids = set()
        with manifest_path.open("r", encoding="utf-8") as manifest:
            for line_number, line in enumerate(manifest, 1):
                if not line.strip():
@@ -234,6 +239,13 @@ output and checkpoint files.
                    raise ValueError(
                        "Manifest line {} has an empty id".format(line_number)
                    )
+               if document_id in seen_ids:
+                   raise ValueError(
+                       "Manifest line {} repeats id {!r}".format(
+                           line_number, document_id
+                       )
+                   )
+               seen_ids.add(document_id)
                if not document_path.is_absolute():
                    document_path = manifest_path.parent / document_path
                yield line_number, document_id, document_path
@@ -353,6 +365,7 @@ output and checkpoint files.
                if line_number < next_line:
                    continue
                result = extract_entry(document_id, path)
+               entry_offset = output_offset
                output.write(
                    (json.dumps(result, ensure_ascii=False) + "\n").encode(
                        "utf-8"
@@ -362,8 +375,10 @@ output and checkpoint files.
                os.fsync(output.fileno())
                output_offset = output.tell()
                if result["status"] != "ok":
+                   # Keep the error record for inspection, but checkpoint
+                   # before it so the next run replaces it with the retry.
                    write_checkpoint(
-                       checkpoint_path, line_number, output_offset
+                       checkpoint_path, line_number, entry_offset
                    )
                    break
                write_checkpoint(
@@ -391,8 +406,10 @@ this keeps a crash during a JSON Lines write from creating an incomplete line.
 The output and checkpoint replacements are still separate operations, so
 consumers should deduplicate or upsert by the unique stable ``id`` and treat
 ``status: "error"`` as a diagnostic record rather than extracted content. A
-permanent failure keeps its error record and its manifest line remains the next
-line to retry. If the application must continue past permanent failures, add a
+permanent failure leaves its error record at the end of the output and its
+manifest line remains the next line to retry; the next run truncates that
+record and writes the retry result in its place, so a finished output holds
+exactly one record per ``id``. If the application must continue past permanent failures, add a
 separate policy for acknowledging those identifiers; do not silently mark them
 complete.
 
@@ -409,9 +426,11 @@ files with the same name can coexist.
 .. code-block:: python
 
    import json
+   import sys
    from pathlib import Path
 
    from pdfreader import CacheLimits, SimplePDFViewer
+   from pdfreader.exceptions import PDFException
 
 
    def text_from_canvas(canvas):
@@ -468,7 +487,14 @@ files with the same name can coexist.
    input_dir = Path("incoming")
    for pdf_path in sorted(input_dir.glob("*.pdf")):
        document_id = pdf_path.relative_to(input_dir).as_posix()
-       for index_document in iter_search_documents(document_id, pdf_path):
+       try:
+           # Buffer one document so a failing file indexes nothing.
+           index_documents = list(iter_search_documents(document_id, pdf_path))
+       except (PDFException, AttributeError, IndexError, TypeError,
+               ValueError) as exc:
+           sys.stderr.write("Skipping {}: {}\n".format(document_id, exc))
+           continue
+       for index_document in index_documents:
            print(json.dumps(index_document, ensure_ascii=False))
 
 The JSON output is an application boundary, not a ``pdfreader`` API: replace
@@ -477,7 +503,8 @@ service. Do not pass
 arbitrary PDF metadata objects directly to a JSON encoder; the example selects
 common scalar fields and converts other selected values to text. Empty pages
 are emitted with stable page identifiers so the caller can choose whether to
-index or filter them.
+index or filter them. A document that fails to parse is reported on standard
+error and skipped as a whole.
 
 
 JSON Lines and streaming pipeline output
@@ -496,6 +523,7 @@ viewer entries, while the output sink must avoid collecting all records.
    from pathlib import Path
 
    from pdfreader import CacheLimits, SimplePDFViewer
+   from pdfreader.exceptions import PDFException
 
 
    def text_from_canvas(canvas):
@@ -531,16 +559,24 @@ viewer entries, while the output sink must avoid collecting all records.
            destination.flush()
 
 
+   def iter_all_records(paths):
+       for path in paths:
+           try:
+               for record in iter_page_records(path):
+                   yield record
+           except (PDFException, AttributeError, IndexError, TypeError,
+                   ValueError) as exc:
+               # Pages already written stay written; move to the next file.
+               sys.stderr.write("Skipping rest of {}: {}\n".format(path, exc))
+
+
    input_dir = Path("incoming")
    paths = sorted(input_dir.glob("*.pdf"))
-   records = (
-       record
-       for path in paths
-       for record in iter_page_records(path)
-   )
-   write_json_lines(records, sys.stdout)
+   write_json_lines(iter_all_records(paths), sys.stdout)
 
-The nested generator preserves directory order and page order. Replace
+The generators preserve directory order and page order. A file that fails
+partway keeps the page records already written and the run continues with the
+next file. Replace
 ``sys.stdout`` with a file or queue writer when appropriate, and define whether
 the sink applies backpressure or retries a failed write. A page-sized record is
 not a hard byte limit: unusually large text, images, or downstream buffers can
@@ -571,7 +607,10 @@ document identifier.
    from pdfreader.exceptions import PDFException
 
 
+   # Malformed files can still surface built-in errors, so keep these catches
+   # next to PDFException.
    PDF_ERRORS = (
+       AttributeError,
        KeyError,
        PDFException,
        IndexError,

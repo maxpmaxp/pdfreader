@@ -50,10 +50,14 @@ default and is skipped automatically for empty files, in-memory streams,
 pipes, unsupported platforms, or mapping failures. The ordinary seek/read path
 and its parsing behavior remain the fallback. The mapped path snapshots the
 verified file bytes into a private mapping so a later source-file truncation
-cannot invalidate parser reads. This means opening mapped input performs one
-full file copy and can increase open time and resident memory; use the
-benchmark results to decide whether the stable random-access tradeoff helps a
-particular workload::
+cannot invalidate parser reads. Despite the name, this is an in-memory
+snapshot rather than a file-backed mapping: opening mapped input reads the file
+twice (once to copy, once to verify), increases open time, and keeps the whole
+file resident. It does **not** lower peak memory; choose it only when stable
+random access over a file that may change underneath you matters more than
+memory. Files larger than 256 MiB (``pdfreader.input.MAX_SNAPSHOT_BYTES``) are
+not snapshotted and use ordinary reads. Use the benchmark results to decide
+whether the tradeoff helps a particular workload::
 
   from pdfreader import PDFDocument, SimplePDFViewer
 
