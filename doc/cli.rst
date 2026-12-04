@@ -1,5 +1,5 @@
 .. meta::
-   :description: pdfreader CLI reference: extract PDF text, metadata, links and image descriptors as text or JSON, select pages, read stdin, and use exit codes in scripts and CI.
+   :description: pdfreader CLI reference: extract PDF text, metadata, links and image descriptors as text or JSON, select pages, read stdin, and use exit codes in CI.
    :og:title: pdfreader command-line interface: extract PDF text and metadata as JSON
    :og:description: Reference for the pdfreader command: options, JSON schema, exit statuses, and copy-pasteable shell, jq and CI examples.
    :og:site_name: pdfreader documentation
