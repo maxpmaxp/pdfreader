@@ -65,20 +65,27 @@ tables come from the filter registry in the source of this version.
    * - Filter (short name)
      - Decoded
      - Notes
-   * - ``FlateDecode`` (``Fl``), ``LZWDecode`` (``LZW``),
-       ``ASCII85Decode`` (``A85``), ``ASCIIHexDecode`` (``AHx``),
-       ``RunLengthDecode`` (``RL``)
+   * - ``FlateDecode`` (``Fl``), ``ASCII85Decode`` (``A85``),
+       ``ASCIIHexDecode`` (``AHx``), ``RunLengthDecode`` (``RL``)
      - Yes
      - A stream that cannot be decoded is logged and yields empty data
+       (:ref:`malformed-logging`).
+   * - ``LZWDecode`` (``LZW``)
+     - Yes
+     - Both ``EarlyChange`` values are supported (default ``1``; any value
+       other than ``0`` or ``1`` is logged and ignored). A stream that is
+       damaged part-way logs a warning and yields the data decoded before the
+       damage; a stream that cannot be decoded at all yields empty data
        (:ref:`malformed-logging`).
    * - ``DCTDecode`` (``DCT``)
      - Yes
      - Uses Pillow.
    * - ``CCITTFaxDecode`` (``CCF``)
-     - Partly
-     - Decoded when the ``K`` parameter is ``0`` (Group 3, 1-D) or ``-1``
-       (Group 4). A positive ``K`` (mixed 1-D and 2-D) logs a warning and
-       returns the raw data.
+     - Yes
+     - Group 3 one-dimensional (``K`` ``0``), mixed one- and two-dimensional
+       Group 3 (``K`` greater than ``0``) and Group 4 (``K`` less than ``0``),
+       with ``Columns``, ``Rows``, ``EndOfLine``, ``EncodedByteAlign``,
+       ``EndOfBlock``, ``BlackIs1`` and ``DamagedRowsBeforeError``.
    * - ``JBIG2Decode``, ``JPXDecode``
      - No
      - A warning is logged and the raw, still-encoded bytes are returned.

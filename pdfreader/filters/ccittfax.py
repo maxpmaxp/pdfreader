@@ -12,6 +12,7 @@
 
 
 import array
+import bisect
 import logging
 log = logging.getLogger(__name__)
 
@@ -526,8 +527,11 @@ class CCITTG3Parser:
     InvalidData = CCITTG4Parser.InvalidData
 
     def __init__(self, width, bytealign=False, end_of_line=False,
-                 end_of_block=True, rows=0, damaged_rows_before_error=0):
+                 end_of_block=True, rows=0, damaged_rows_before_error=0, k=0):
         self.width = width
+        # K > 0: mixed one- and two-dimensional coding (T.4, 4.2); every row
+        # is preceded by a tag bit, 1 for a 1-D row and 0 for a 2-D row.
+        self.k = k
         self.bytealign = bytealign
         self.end_of_line = end_of_line
         self.end_of_block = end_of_block
@@ -581,6 +585,8 @@ class CCITTG3Parser:
         self._line_start = self._bitpos
         if self.end_of_line and not eol_count:
             raise self.InvalidData("Missing end-of-line code")
+        if 0 < self.k and not self._read_bit():
+            return self._decode_line_2d(), False
         return self._decode_line(), False
 
     def _read_bit(self):
@@ -622,6 +628,16 @@ class CCITTG3Parser:
         count = 0
         while self._consume_eol():
             count += 1
+            if 0 < self.k:
+                # A return-to-control sequence is EOL + tag bit, repeated.
+                # The tag bit of the row itself is read by the caller.
+                start = self._bitpos
+                self._bitpos += 1
+                following = self._consume_eol()
+                self._bitpos = start
+                if not following:
+                    break
+                self._bitpos += 1
         return count
 
     def _seek_eol(self):
@@ -686,6 +702,71 @@ class CCITTG3Parser:
                 color = 1 - color
         return line
 
+    def _decode_line_2d(self):
+        """Decode a row coded relative to the previous row (T.4, 4.2.1)."""
+        width = self.width
+        reference = self._last_line
+        changes = []
+        if reference is not None:
+            previous = 1
+            for index in range(width):
+                if reference[index] != previous:
+                    changes.append(index)
+                    previous = reference[index]
+        line = array.array('b', [1] * width)
+        a0 = -1
+        color = 1
+        while a0 < width:
+            # b1: first changing element right of a0 whose colour is
+            # opposite to the one being coded; b2: the next change.
+            index = bisect.bisect_right(changes, a0)
+            if index % 2 != (0 if color else 1):
+                index += 1
+            b1 = changes[index] if index < len(changes) else width
+            b2 = changes[index + 1] if index + 1 < len(changes) else width
+            mode = self._decode_run(CCITTG4Parser.MODE)
+            start = max(a0, 0)
+            if mode == 'p':
+                end = b2
+            elif mode == 'h':
+                runs = []
+                for run_color in (color, 1 - color):
+                    total = 0
+                    while True:
+                        run = self._decode_run(
+                            self.WHITE if run_color else self.BLACK)
+                        total += run
+                        if run < 64:
+                            break
+                    runs.append(total)
+                end = start + runs[0] + runs[1]
+                if width < end:
+                    raise self.InvalidData(
+                        "CCITT Group 3 row exceeds {} columns".format(width))
+                if not color:
+                    line[start:start + runs[0]] = array.array(
+                        'b', [0] * runs[0])
+                else:
+                    line[start + runs[0]:end] = array.array(
+                        'b', [0] * runs[1])
+                a0 = end
+                continue
+            elif isinstance(mode, int):
+                end = b1 + mode
+                if end < start or width < end:
+                    raise self.InvalidData(
+                        "Invalid CCITT Group 3 vertical mode at bit {}"
+                        .format(self._bitpos))
+            else:
+                raise self.InvalidData(
+                    "Unsupported CCITT 2-D mode {!r}".format(mode))
+            if not color:
+                line[start:end] = array.array('b', [0] * (end - start))
+            a0 = end
+            if mode != 'p':
+                color = 1 - color
+        return line
+
     @staticmethod
     def output_line(y, bits):
         print(y, ''.join(str(b) for b in bits))
@@ -717,7 +798,7 @@ class CCITTG3FaxDecoder(CCITTG3Parser):
 
     def __init__(self, width, bytealign=False, reversed=False,
                  end_of_line=False, end_of_block=True, rows=0,
-                 damaged_rows_before_error=0):
+                 damaged_rows_before_error=0, k=0):
         CCITTG3Parser.__init__(
             self,
             width,
@@ -726,6 +807,7 @@ class CCITTG3FaxDecoder(CCITTG3Parser):
             end_of_block=end_of_block,
             rows=rows,
             damaged_rows_before_error=damaged_rows_before_error,
+            k=k,
         )
         self.reversed = reversed
         self._rows = []
@@ -749,9 +831,9 @@ def ccittfaxdecode(data, params):
     cols = params.get('Columns', 1728)
     bytealign = params.get('EncodedByteAlign')
     reversed = params.get('BlackIs1')
-    if K == -1:
+    if K < 0:
         parser = CCITTFaxDecoder(cols, bytealign=bytealign, reversed=reversed)
-    elif K == 0:
+    else:
         parser = CCITTG3FaxDecoder(
             cols,
             bytealign=bytealign,
@@ -761,10 +843,8 @@ def ccittfaxdecode(data, params):
             rows=params.get('Rows', 0),
             damaged_rows_before_error=params.get(
                 'DamagedRowsBeforeError', 0),
+            k=K,
         )
-    else:
-        log.warning("CCITT mixed 1d and 2d decoder is not implemented. Returning raw unfiltered data.")
-        return data
     parser.feedbytes(data)
     return parser.close()
 
