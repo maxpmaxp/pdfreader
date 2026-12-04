@@ -2,11 +2,13 @@ import logging
 import re
 
 from ..constants import WHITESPACE_CODES, EOL, SP
-from ..exceptions import ParserException
+from ..exceptions import EncryptionException, ParserException
 from ..types import *
 from ..types.xref import TYPE_FREE, TYPE_IN_USE
 
 from .base import BasicTypesParser
+
+log = logging.getLogger(__name__)
 
 
 class BruteForceRecursion(Exception):
@@ -467,6 +469,8 @@ class RegistryPDFParser(PDFParser):
         self._record_indirect_object_offsets = registry.cache_size is not None
         self.registry.set_object_loader(self.locate_object)
         self.security_handler = security_handler
+        #: ids (number, generation) of indirect objects that are never encrypted (Encrypt dictionary)
+        self.unencrypted_object_ids = frozenset()
         self.header = self.pdf_header()
         self.trailer = self.pdf_trailer(index_data)
         self.xref_index = XRef.build_lookup(self.trailer.xrefs)
@@ -498,11 +502,38 @@ class RegistryPDFParser(PDFParser):
         )
 
     def decrypt_indirect_object_if_necessary(self, obj):
-        if self.security_handler and isinstance(obj.val, (String, Stream, HexString)):
-            res = self.security_handler.decrypt(obj)
-        else:
-            res = obj
-        return res
+        handler = self.security_handler
+        if not handler or obj.id in self.unencrypted_object_ids:
+            return obj
+        value = obj.val
+        if isinstance(value, (String, Stream, HexString)):
+            res = handler.decrypt(obj)
+            if not isinstance(res, IndirectObject):
+                # handlers return the bare decrypted String for string objects
+                res = IndirectObject(obj.num, obj.gen, res)
+            if isinstance(value, Stream) and value.dictionary.get("Type") != "XRef":
+                self._decrypt_nested_strings(handler, obj, value.dictionary)
+            return res
+        if isinstance(value, (dict, list)):
+            self._decrypt_nested_strings(handler, obj, value)
+        return obj
+
+    def _decrypt_nested_strings(self, handler, obj, container):
+        """ Decrypts, in place, strings nested in dictionaries and arrays of an indirect object
+            with the key of that object (ISO 32000-1, 7.6.1). Undecryptable strings stay unchanged.
+        """
+        stack = [container]
+        while stack:
+            current = stack.pop()
+            items = current.items() if isinstance(current, dict) else enumerate(current)
+            for key, item in list(items):
+                if isinstance(item, (String, HexString)):
+                    try:
+                        current[key] = handler.decrypt(IndirectObject(obj.num, obj.gen, item))
+                    except EncryptionException:
+                        log.debug("Cannot decrypt a string nested in object %s", obj.id)
+                elif isinstance(item, (dict, list)):
+                    stack.append(item)
 
     def locate_object_in_registry(self, num, gen):
         """ locate in registry """

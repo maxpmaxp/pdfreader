@@ -1,7 +1,9 @@
 import hashlib
 import os
+import io
 import struct
 import unittest
+import zlib
 
 from Crypto.Cipher import AES
 
@@ -141,6 +143,111 @@ class AesPaddingTests(unittest.TestCase):
         iv = b"\x66" * 16
         data = iv + AES.new(handler.key, AES.MODE_CBC, iv).encrypt(plain)
         self.assertEqual(handler.decrypt_aes256(9, 0, data), plain)
+
+
+class EncryptedStringsTests(unittest.TestCase):
+    """Strings nested in dictionaries/arrays are encrypted per indirect object."""
+
+    def test_info_strings_of_the_sample_are_decrypted(self):
+        with open(SAMPLE, "rb") as stream:
+            doc = PDFDocument(stream, password=USER_PASSWORD)
+            self.assertEqual(doc.metadata, {
+                "Title": "Spring seed order",
+                "Author": "Harbourlight treasurer",
+                "Subject": "Confidential board memo",
+                "Creator": "example generator",
+            })
+
+    def build_pdf(self):
+        """Encrypted PDF with xref and object streams, built with the sample's key material."""
+        with open(SAMPLE, "rb") as stream:
+            handler = PDFDocument(stream, password=USER_PASSWORD).parser.security_handler
+            file_id = PDFDocument(stream, password=USER_PASSWORD).trailer.id[0]
+        self.handler = handler
+
+        def enc(num, plain):
+            key = hashlib.md5(
+                handler.key + struct.pack("<L", num)[:3] + b"\x00\x00" + b"sAlT").digest()
+            return pkcs7_encrypt(key, bytes(bytearray([num] * 16)), plain)
+
+        def hexs(num, plain):
+            return "<" + enc(num, plain).hex() + ">"
+
+        objstm_body = b"6 0 << /Plain <48656c6c6f> /Lit (Hi) >>"
+        objstm_payload = b"6 0 " + objstm_body[4:]
+        first = len(b"6 0 ")
+        objstm = enc(5, zlib.compress(objstm_payload))
+        bodies = {
+            1: "<< /Type /Catalog /Pages 2 0 R /Meta 6 0 R >>",
+            2: "<< /Type /Pages /Kids [] /Count 0 >>",
+            3: "<< /Title %s /Nested << /List [ %s << /Deep %s >> ] >> >>" % (
+                hexs(3, b"Top"), hexs(3, b"In array"), hexs(3, b"Deep value")),
+            4: "<< /Filter /Standard /V 4 /R 4 /Length 128 "
+               "/CF << /StdCF << /AuthEvent /DocOpen /CFM /AESV2 /Length 16 >> >> "
+               "/StmF /StdCF /StrF /StdCF /O <%s> /U <%s> /P %d >>" % (
+                   handler.o.hex(), handler.u.hex(), handler.p),
+        }
+        out = bytearray(b"%PDF-1.6\n")
+        offsets = {}
+        for num in sorted(bodies):
+            offsets[num] = len(out)
+            out += ("%d 0 obj\n%s\nendobj\n" % (num, bodies[num])).encode("latin-1")
+        offsets[5] = len(out)
+        out += (b"5 0 obj\n<< /Type /ObjStm /N 1 /First %d /Filter /FlateDecode /Length %d >>\nstream\n"
+                % (first, len(objstm)) + objstm + b"\nendstream\nendobj\n")
+        xref_at = len(out)
+        rows = bytearray(b"\x00\x00\x00\x00\x00\xff")
+        for num in range(1, 6):
+            rows += b"\x01" + offsets[num].to_bytes(4, "big") + b"\x00"
+        rows += b"\x02" + (5).to_bytes(4, "big") + b"\x00\x00"
+        rows += b"\x01" + xref_at.to_bytes(4, "big") + b"\x00"
+        out += (b"7 0 obj\n<< /Type /XRef /Size 8 /W [1 4 1] /Root 1 0 R /Info 3 0 R "
+                b"/Encrypt 4 0 R /ID [<%s> <%s>] /Length %d >>\nstream\n"
+                % (file_id.encode(), file_id.encode(), len(rows)) + bytes(rows) +
+                b"\nendstream\nendobj\nstartxref\n%d\n%%%%EOF\n" % xref_at)
+        return bytes(out)
+
+    def open_built(self):
+        return PDFDocument(io.BytesIO(self.build_pdf()), password=USER_PASSWORD)
+
+    def test_nested_strings_use_the_key_of_their_indirect_object(self):
+        doc = self.open_built()
+        info = doc.parser.locate_object(3, 0)
+        self.assertEqual(info["Title"], b"Top")
+        self.assertEqual(info["Nested"]["List"][0], b"In array")
+        self.assertEqual(info["Nested"]["List"][1]["Deep"], b"Deep value")
+        self.assertEqual(doc.metadata["Title"], "Top")
+
+    def test_object_stream_members_are_not_decrypted_again(self):
+        doc = self.open_built()
+        member = doc.parser.locate_object(6, 0)
+        self.assertEqual(member["Lit"], b"Hi")
+        self.assertEqual(member["Plain"].to_bytes(), b"Hello")
+
+    def test_encrypt_dictionary_and_trailer_id_stay_raw(self):
+        doc = self.open_built()
+        handler = doc.parser.security_handler
+        self.assertEqual(str(doc.encrypt["O"]).upper(), handler.o.hex().upper())
+        trailer_id = doc.trailer.id
+        self.assertEqual(len(trailer_id[0]), 32)
+        obj = IndirectObject(4, 0, Dictionary(O=HexString("00" * 32), Nested=[HexString("00" * 32)]))
+        res = doc.parser.decrypt_indirect_object_if_necessary(obj)
+        self.assertEqual(res.val["O"], HexString("00" * 32))
+        self.assertEqual(res.val["Nested"], [HexString("00" * 32)])
+
+    def test_parsing_twice_does_not_decrypt_twice(self):
+        doc = self.open_built()
+        first = doc.parser.locate_object(3, 0)["Title"]
+        second = doc.parser.locate_object(3, 0)["Title"]
+        self.assertEqual((first, second), (b"Top", b"Top"))
+
+    def test_unencrypted_documents_are_unaffected(self):
+        for name in sorted(os.listdir(os.path.dirname(SAMPLE))):
+            if name.endswith(".pdf") and name != os.path.basename(SAMPLE):
+                with open(os.path.join(os.path.dirname(SAMPLE), name), "rb") as stream:
+                    doc = PDFDocument(stream)
+                    self.assertIsNone(doc.parser.security_handler)
+                    self.assertEqual(doc.parser.unencrypted_object_ids, frozenset())
 
 
 if __name__ == "__main__":

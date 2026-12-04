@@ -104,6 +104,12 @@ class PDFDocument(object):
                     self.trailer.id, encryption, password
                 )
                 self.parser.set_security_handler(sec_handler)
+                encrypt_ref = self.trailer.encrypt
+                if isinstance(encrypt_ref, IndirectReference):
+                    # strings in the Encrypt dictionary are never encrypted
+                    self.parser.unencrypted_object_ids = frozenset(
+                        [(encrypt_ref.num, encrypt_ref.gen)]
+                    )
 
             try:
                 root_reference = self.trailer.root
