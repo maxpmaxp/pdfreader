@@ -1,17 +1,24 @@
+import contextlib
+import signal
 import unittest
+from unittest import mock
 
+from . import ccittfax
 from .ccittfax import CCITTG3Parser, CCITTG4Parser, ccittfaxdecode
 
 
 EOL = '000000000001'
 WHITE = {
     0: '00110101',
+    2: '0111',
+    4: '1011',
     5: '1100',
     8: '10011',
     1728: '010011011',
     1792: '00000001000',
 }
 BLACK = {
+    2: '11',
     5: '0011',
     8: '000101',
 }
@@ -391,7 +398,256 @@ class TestCCITTG3Decoder(unittest.TestCase):
             b'\x00',
         )
 
-    def test_mixed_group3_remains_unsupported(self):
-        data = b'not decoded'
+    def test_negative_k_selects_group4(self):
+        data = pack_bits('1')
 
-        self.assertIs(ccittfaxdecode(data, {'K': 1}), data)
+        self.assertEqual(
+            ccittfaxdecode(data, {'K': -2, 'Columns': 8}), b'\xff')
+
+
+class TestCCITTMixedGroup3(unittest.TestCase):
+    """K > 0: 1-D rows tagged 1 and 2-D rows tagged 0 (ITU-T T.4, 4.2)."""
+
+    ROW1 = '1' + WHITE[2] + BLACK[2] + WHITE[4]  # 1-D: 11001111
+    ROW2 = '0' + '0001' + '000010' + '1'  # pass, V-2, V0: 11111100
+    ROW3 = '0' + '001' + WHITE[0] + BLACK[8]  # horizontal: 00000000
+    EXPECTED = b'\xcf\xfc\x00'
+    RTC = (EOL + '1') * 6
+
+    def decode(self, bits, **params):
+        defaults = {'K': 4, 'Columns': 8}
+        defaults.update(params)
+        return ccittfaxdecode(pack_bits(bits), defaults)
+
+    def test_decodes_rows_with_end_of_line_and_return_to_control(self):
+        bits = (EOL + self.ROW1 + EOL + self.ROW2 + EOL + self.ROW3 +
+                self.RTC)
+
+        self.assertEqual(self.decode(bits), self.EXPECTED)
+        self.assertEqual(self.decode(bits, EndOfLine=True), self.EXPECTED)
+        self.assertEqual(self.decode(bits, K=1), self.EXPECTED)
+
+    def test_decodes_rows_without_end_of_line_codes(self):
+        bits = self.ROW1 + self.ROW2 + self.ROW3
+
+        self.assertEqual(
+            self.decode(bits, Rows=3, EndOfBlock=False), self.EXPECTED)
+
+    def test_end_of_block_without_rows_stops_decoding(self):
+        bits = EOL + self.ROW1 + EOL + self.ROW2 + self.RTC + '1' * 20
+
+        self.assertEqual(self.decode(bits), b'\xcf\xfc')
+
+    def test_honors_black_is_one(self):
+        bits = EOL + self.ROW1 + EOL + self.ROW2 + self.RTC
+
+        self.assertEqual(
+            self.decode(bits, BlackIs1=True), b'\x30\x03')
+
+    def test_first_row_coded_two_dimensionally_uses_a_white_reference(self):
+        bits = EOL + self.ROW3 + self.RTC
+
+        self.assertEqual(self.decode(bits), b'\x00')
+
+    def test_rejects_invalid_two_dimensional_rows(self):
+        for row in (
+                '0' + '0000001111',  # uncompressed-mode extension
+                '0' + '0000011',  # V+3 beyond the end of a white row
+                '0' + '001' + WHITE[5] + BLACK[5],  # runs exceed 8 columns
+                '0' + '001',  # truncated horizontal mode
+        ):
+            with self.subTest(row=row):
+                with self.assertRaises(CCITTG3Parser.InvalidData):
+                    self.decode(EOL + row, Rows=1, EndOfBlock=False)
+
+    def test_matches_independent_tiff_group3_2d_writer(self):
+        try:
+            import io
+            from PIL import Image
+        except ImportError:  # pragma: no cover
+            self.skipTest('Pillow is not available')
+
+        def image(width, height, seed):
+            state = seed
+            pixels = []
+            for y in range(height):
+                row = []
+                while len(row) < width:
+                    state = (state * 1103515245 + 12345) & 0x7fffffff
+                    row.extend([(state >> 16) & 1] * (1 + (state >> 20) % 9))
+                row = row[:width]
+                if y and (state >> 8) & 1:
+                    row = pixels[-1]
+                pixels.append(row)
+            result = Image.new('1', (width, height), 1)
+            result.putdata([v for row in pixels for v in row])
+            return result
+
+        for byte_align_option in (0, 4):
+            for width, height in ((1, 3), (9, 17), (130, 25), (1800, 6)):
+                with self.subTest(width=width, height=height,
+                                  byte_align=byte_align_option):
+                    out = io.BytesIO()
+                    image(width, height, width + height).save(
+                        out, 'TIFF', compression='group3',
+                        tiffinfo={292: 1 | byte_align_option, 278: height})
+                    raw = out.getvalue()
+                    tiff = Image.open(io.BytesIO(raw))
+                    offsets, counts = tiff.tag_v2[273], tiff.tag_v2[279]
+                    if not isinstance(offsets, tuple):
+                        offsets, counts = (offsets,), (counts,)
+                    strips = b''.join(raw[o:o + c]
+                                      for o, c in zip(offsets, counts))
+                    expected = tiff.convert('1').tobytes()
+                    for extra in ({}, {'Rows': height}):
+                        params = {
+                            'K': 4, 'Columns': width, 'BlackIs1': True,
+                            'EncodedByteAlign': bool(byte_align_option),
+                        }
+                        params.update(extra)
+                        self.assertEqual(
+                            ccittfaxdecode(strips, params), expected)
+
+
+@contextlib.contextmanager
+def time_limit(seconds):
+    """Fail instead of hanging when the decoder is too slow (POSIX only)."""
+    if not hasattr(signal, 'SIGALRM'):  # pragma: no cover
+        yield
+        return
+
+    def expired(signum, frame):
+        raise AssertionError('decoding took longer than {} s'.format(seconds))
+
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+
+
+class TestCCITTResourceLimits(unittest.TestCase):
+
+    WIDE = 99840  # 39 * 2560: a 1-D row of 39 make-up codes + terminating 0
+
+    def test_identical_two_dimensional_rows_are_cheap(self):
+        first = '1' + '000000011111' * 39 + WHITE[0]
+        data = pack_bits(first + '01' * 1000)
+
+        with time_limit(4):
+            decoded = ccittfaxdecode(data, {'K': 1, 'Columns': self.WIDE})
+
+        self.assertEqual(len(decoded), 1001 * (self.WIDE // 8))
+        self.assertEqual(set(decoded), {255})
+
+    def test_group4_repeated_rows_are_cheap(self):
+        data = pack_bits('1' * 400)
+
+        with time_limit(5):
+            decoded = ccittfaxdecode(data, {'K': -1, 'Columns': self.WIDE})
+
+        self.assertEqual(len(decoded), 400 * (self.WIDE // 8))
+
+    def test_wide_legitimate_rows_still_decode(self):
+        width = 20000
+        data = pack_bits('1' * 3)
+
+        decoded = ccittfaxdecode(data, {'K': -1, 'Columns': width})
+
+        self.assertEqual(decoded, b'\xff' * (3 * 2500))
+
+    def test_columns_are_limited(self):
+        for params in ({'K': -1}, {'K': 0}, {'K': 3}):
+            with self.subTest(params=params):
+                params = dict(params, Columns=ccittfax.MAX_COLUMNS + 1)
+                with self.assertRaises(CCITTG4Parser.InvalidData):
+                    ccittfaxdecode(b'\xff', params)
+
+    def test_limits_cover_the_largest_real_pages(self):
+        # A0 at 600 dpi is about 19866 x 28087 pixels.
+        self.assertEqual(ccittfax.MAX_COLUMNS, 131072)
+        self.assertEqual(ccittfax.MAX_ROWS, 1 << 20)
+        self.assertEqual(ccittfax.MAX_PIXELS, 1 << 30)
+        self.assertGreater(ccittfax.MAX_PIXELS, 19866 * 28087)
+        self.assertGreater(ccittfax.MAX_ROWS, 28087)
+
+    def test_large_blank_page_decodes(self):
+        columns, rows = 19866, 28087
+
+        with time_limit(60):
+            decoded = ccittfaxdecode(pack_bits('1' * rows),
+                                     {'K': -1, 'Columns': columns})
+
+        self.assertEqual(len(decoded), rows * ((columns + 7) // 8))
+
+    def test_pixel_limit_rejects_oversized_images(self):
+        for k, prefix, repeat in ((-1, '', '1'), (4, '1' + WHITE[8], '01')):
+            with self.subTest(k=k):
+                with mock.patch.object(ccittfax, 'MAX_PIXELS', 80):
+                    decoded = ccittfaxdecode(
+                        pack_bits(prefix + repeat * 9),
+                        {'K': k, 'Columns': 8, 'EndOfBlock': False})
+                    self.assertEqual(len(decoded), 10 if k > 0 else 9)
+                    with self.assertRaises(CCITTG4Parser.InvalidData):
+                        ccittfaxdecode(
+                            pack_bits(prefix + repeat * 11),
+                            {'K': k, 'Columns': 8, 'EndOfBlock': False})
+
+    def test_row_limit_rejects_oversized_images(self):
+        for k, prefix, repeat in ((-1, '', '1'), (4, '1' + '000111', '01')):
+            first_rows = 1 if prefix else 0
+            with self.subTest(k=k):
+                with mock.patch.object(ccittfax, 'MAX_ROWS', 10):
+                    ccittfaxdecode(
+                        pack_bits(prefix + repeat * (10 - first_rows)),
+                        {'K': k, 'Columns': 1, 'EndOfBlock': False})
+                    with self.assertRaises(CCITTG4Parser.InvalidData):
+                        ccittfaxdecode(
+                            pack_bits(prefix + repeat * (11 - first_rows)),
+                            {'K': k, 'Columns': 1, 'EndOfBlock': False})
+
+    def test_one_column_row_bomb_is_rejected_quickly(self):
+        data = b'\xff' * (ccittfax.MAX_ROWS // 8 + 64)
+
+        with time_limit(20):
+            with self.assertRaises(CCITTG4Parser.InvalidData):
+                ccittfaxdecode(data, {'K': -1, 'Columns': 1})
+
+    def test_one_column_rows_do_not_cost_an_object_each(self):
+        data = b'\xff' * 4096
+
+        with time_limit(20):
+            parser = ccittfax.CCITTFaxDecoder(1)
+            parser.feedbytes(data)
+            decoded = parser.close()
+
+        self.assertEqual(len(decoded), 4096 * 8)
+        self.assertIsInstance(parser._rows, bytearray)
+
+    def test_non_positive_rows_mean_no_limit(self):
+        data = pack_bits('1' * 5)
+
+        for rows in (0, -1, -100):
+            with self.subTest(rows=rows):
+                self.assertEqual(
+                    ccittfaxdecode(data, {'K': -1, 'Columns': 8,
+                                          'Rows': rows}),
+                    b'\xff' * 5)
+        g3 = pack_bits(WHITE[8] * 3)
+        self.assertEqual(
+            ccittfaxdecode(g3, {'K': 0, 'Columns': 8, 'Rows': -1,
+                                'EndOfBlock': False}),
+            b'\xff' * 3)
+
+    def test_group4_rows_parameter_limits_the_output(self):
+        data = pack_bits('1' * 5)
+
+        self.assertEqual(
+            ccittfaxdecode(data, {'K': -1, 'Columns': 8, 'Rows': 2}),
+            b'\xff\xff')
+        self.assertEqual(
+            ccittfaxdecode(data, {'K': -1, 'Columns': 8}), b'\xff' * 5)
