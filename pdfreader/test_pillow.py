@@ -3,10 +3,12 @@ import zlib
 from base64 import a85encode
 from binascii import hexlify
 from io import BytesIO
+from unittest import mock
 
 from PIL import Image
 
 from pdfreader import PDFDocument, SimplePDFViewer
+from pdfreader.exceptions import ImageConversionError
 from pdfreader.types.objects import Image as PdfImage
 
 
@@ -248,6 +250,40 @@ class TestCmykJpeg(unittest.TestCase):
             b"/Width 1 /Height 1 /ColorSpace /DeviceCMYK /BitsPerComponent 8"
             b" /Filter [/ASCIIHexDecode /DCTDecode]", hexlify(data) + b">")
         self.assertEqual(image.to_Pillow().getpixel((0, 0)), (200, 100, 50, 10))
+
+
+class TestImageMaskDefaults(unittest.TestCase):
+
+    def test_xobject_mask_without_bits_per_component(self):
+        image = xobject_image(b"/Width 8 /Height 1 /ImageMask true", b"\xaa")
+        pil = image.to_Pillow()
+        self.assertEqual(pil.mode, "1")
+        self.assertEqual(list(pil.tobytes()), [0xaa])
+
+    def test_xobject_mask_without_bits_per_component_inverted_decode(self):
+        image = xobject_image(b"/Width 8 /Height 1 /ImageMask true /Decode [1 0]", b"\xaa")
+        self.assertEqual(list(image.to_Pillow().tobytes()), [0x55])
+
+    def test_inline_mask_without_bpc(self):
+        images = inline_images(b"/W 8 /H 1 /IM true", b"\xaa")
+        pil = images[0].to_Pillow()
+        self.assertEqual(pil.mode, "1")
+        self.assertEqual(list(pil.tobytes()), [0xaa])
+
+    def test_mask_with_explicit_bits_per_component_is_unchanged(self):
+        image = xobject_image(b"/Width 8 /Height 1 /ImageMask true /BitsPerComponent 1", b"\xaa")
+        self.assertEqual(list(image.to_Pillow().tobytes()), [0xaa])
+
+
+class TestUnsupportedMode(unittest.TestCase):
+
+    def test_unsupported_mode_raises_conversion_error(self):
+        image = xobject_image(b"/Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", b"\0")
+        with mock.patch.object(PdfImage, "get_pil_colorspace", staticmethod(lambda cs: "LAB")):
+            with self.assertRaises(ImageConversionError) as caught:
+                image.to_Pillow()
+        self.assertIn("LAB", str(caught.exception))
+        self.assertTrue(caught.exception.recovery_action)
 
 
 if __name__ == "__main__":
