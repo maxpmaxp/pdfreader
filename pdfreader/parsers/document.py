@@ -653,32 +653,34 @@ class RegistryPDFParser(PDFParser):
         """ Locates object backwards starting from trailer.
         """
         saved_state = self.get_state()
-
-        self.reset(self.xref_offset())
-
-        expected_obj = "{} {} obj".format(num, gen).encode()
-        chunk_len = len(expected_obj)
-        obj_header = self.read(chunk_len)
-
         try:
-            while obj_header != expected_obj:
-                self.skip_backwards_until(b"endobj")
-                self.skip_backwards_until(b"endobj")
-                self.read(6)
-                self.maybe_spaces_or_comments()
-                obj_header = self.read(chunk_len)
-                if len(obj_header) < chunk_len:
-                    return
-        except TypeError:
-            # Issue 135: https://github.com/maxpmaxp/pdfreader/issues/135
-            logging.debug("Failed to locate backwards from trailer")
-            return
+            self.reset(self.xref_offset())
 
-        self.read_backward(chunk_len)
-        obj = self.indirect_object()
-        self.registry.register(obj)
-        self.set_state(saved_state)
-        return obj.val
+            expected_obj = "{} {} obj".format(num, gen).encode()
+            chunk_len = len(expected_obj)
+            obj_header = self.read(chunk_len)
+
+            try:
+                while obj_header != expected_obj:
+                    self.skip_backwards_until(b"endobj")
+                    self.skip_backwards_until(b"endobj")
+                    self.read(6)
+                    self.maybe_spaces_or_comments()
+                    obj_header = self.read(chunk_len)
+                    if len(obj_header) < chunk_len:
+                        return
+            except TypeError:
+                # Issue 135: https://github.com/maxpmaxp/pdfreader/issues/135
+                logging.debug("Failed to locate backwards from trailer")
+                return
+
+            self.read_backward(chunk_len)
+            obj = self.indirect_object()
+            self.registry.register(obj)
+            return obj.val
+        finally:
+            # Leave the parser where it was on every exit path.
+            self.set_state(saved_state)
 
     def skip_until_next_indirect_object(self):
         """ This method is just an attempt to locate end of the current object, and may get broken by some
