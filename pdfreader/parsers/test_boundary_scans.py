@@ -145,6 +145,70 @@ class InlineImageBoundaryScanTest(unittest.TestCase):
         self.assertEqual(payload, image.data)
         self.assertNotIn('inline_image_fallbacks', parser.boundary_scan_stats)
 
+    def test_glued_ei_does_not_swallow_following_inline_image(self):
+        source = (
+            b'q BI /W 1 /H 1 /BPC 8 /CS /G ID \x01payloadEI Q\n'
+            b'BT (hello) Tj ET\n'
+            b'q BI /W 1 /H 1 /BPC 8 /CS /G ID \x02abc EI Q\n'
+        )
+        parser = self.parser(source[2:], 9)
+
+        first = parser.inline_image()
+
+        self.assertEqual(b'\x01payload', first.data)
+        self.assertEqual(
+            1, parser.boundary_scan_stats['inline_image_fallbacks'])
+        parser.maybe_spaces_or_comments()
+        self.assertEqual('Q', parser.object())
+
+    def test_glued_ei_followed_by_text_object_keeps_loose_candidate(self):
+        parser = self.parser(
+            b'BI /W 1 /H 1 ID \x01payloadEI Q BT (x) Tj ET Q x EI Q', 9
+        )
+
+        self.assertEqual(b'\x01payload', parser.inline_image().data)
+
+    def test_binary_span_without_structure_still_prefers_strict_marker(self):
+        parser = self.parser(
+            b'BI /W 1 /H 1 ID aEI Q BTX \x80 ETA BIX IDX x\nEI Q', 5
+        )
+
+        self.assertEqual(
+            b'aEI Q BTX \x80 ETA BIX IDX x', parser.inline_image().data)
+
+    def test_dictionary_length_selects_matching_candidate(self):
+        # 2x2 8-bit gray = 4 bytes, so the glued EI at offset 4 is the end
+        # even though a plausible strict EI follows without any structure.
+        tail = b'ID abcdEI Q x\nEI Q'
+        parser = self.parser(b'BI /W 2 /H 2 /BPC 8 /CS /G ' + tail, 4)
+        self.assertEqual(b'abcd', parser.inline_image().data)
+        self.assertEqual(
+            1, parser.boundary_scan_stats['inline_image_fallbacks'])
+
+        # without a computable length the strict marker wins (see above)
+        parser = self.parser(b'BI /W 2 /H 2 ' + tail, 4)
+        self.assertEqual(b'abcdEI Q x', parser.inline_image().data)
+
+    def test_dictionary_length_ignored_for_filtered_images(self):
+        parser = self.parser(
+            b'BI /W 2 /H 2 /BPC 8 /CS /G /F /AHx ID 00 EI Q', 4)
+
+        self.assertEqual(b'00', parser.inline_image().data)
+
+    def test_expected_data_length(self):
+        calc = InlineImageParser._expected_data_length
+        self.assertEqual(
+            6, calc({'W': 3, 'H': 2, 'BPC': 8, 'CS': 'G'}))
+        self.assertEqual(
+            18, calc({'W': 3, 'H': 2, 'BPC': 8, 'CS': 'DeviceRGB'}))
+        self.assertEqual(4, calc({'W': 9, 'H': 2, 'IM': True}))
+        self.assertEqual(
+            2, calc({'W': 2, 'H': 2, 'BPC': 4, 'CS': ['I', 'RGB', 1, '00']}))
+        self.assertIsNone(calc({'W': 3, 'H': 2, 'BPC': 8, 'CS': 'G',
+                                'F': 'Fl'}))
+        self.assertIsNone(calc({'W': 3, 'H': 2, 'BPC': 8, 'CS': 'Cs1'}))
+        self.assertIsNone(calc({'W': 3, 'H': 2}))
+
     def test_comment_after_ei_is_valid_content(self):
         parser = self.parser(
             b'BI /W 1 /H 1 ID payload EI % comment\nQ', 4
