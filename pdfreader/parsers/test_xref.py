@@ -214,6 +214,42 @@ class XRefObjectLookupTest(unittest.TestCase):
 
                 self.assertIs(parser.locate_object(8, 0), value)
 
+    @staticmethod
+    def registering(parser, value):
+        def lookup(num, gen):
+            parser.registry.register(IndirectObject(num, gen, value))
+            return value
+        return lookup
+
+    def test_falsey_value_registered_by_xref_lookup_skips_later_lookups(self):
+        for value in (null, False, 0, String(), Array(), Dictionary()):
+            with self.subTest(value=value):
+                parser = self.parser_for(None)
+                parser.locate_object_by_xref = self.registering(parser, value)
+                parser.locate_object_by_registry_offset = (
+                    lambda num, gen: self.fail('unexpected offset lookup')
+                )
+                parser.next_brute_force_object = lambda: self.fail(
+                    'unexpected brute-force lookup'
+                )
+                parser.brute_force_lookup_stack = []
+
+                self.assertIs(parser.locate_object(8, 0), value)
+
+    def test_falsey_value_registered_by_offset_lookup_skips_brute_force(self):
+        for value in (null, False, 0, String(), Array(), Dictionary()):
+            with self.subTest(value=value):
+                parser = self.parser_for(None)
+                parser.locate_object_by_xref = lambda num, gen: None
+                parser.locate_object_by_registry_offset = self.registering(
+                    parser, value)
+                parser.next_brute_force_object = lambda: self.fail(
+                    'unexpected brute-force lookup'
+                )
+                parser.brute_force_lookup_stack = []
+
+                self.assertIs(parser.locate_object(8, 0), value)
+
     def test_malformed_in_use_entry_falls_back_without_result(self):
         entry = XRefEntry(42, 8, 0, TYPE_IN_USE)
         parser = self.parser_for(entry)

@@ -17,6 +17,18 @@ from .exceptions import (
 from .types.native import HexString, Stream, String
 
 
+def _strip_pkcs7(data):
+    """ Removes PKCS#7 padding (ISO 32000-1, 7.6.2) from AES-CBC decrypted data.
+
+        Data is left unchanged when the padding is not valid, so slightly broken files keep working.
+    """
+    if data and len(data) % 16 == 0:
+        n = bytearray(data[-1:])[0]
+        if 1 <= n <= 16 and data[-n:] == data[-1:] * n:
+            return data[:-n]
+    return data
+
+
 def security_handler_factory(docid, encrypt, password=''):
     try:
         version = encrypt.get('V', 0)
@@ -193,7 +205,7 @@ class StandardSecurityHandler(object):
                 obj = String(self.decrypt_rc4(obj.num, obj.gen, obj.val))
             elif isinstance(obj.val, HexString):
                 # ToDo: clarify if we need to convert String to HexString here
-                obj = String(self.decrypt_rc4(obj.num, obj.gen, obj.val.to_bytes))
+                obj = String(self.decrypt_rc4(obj.num, obj.gen, obj.val.to_bytes()))
             else:
                 raise InvalidEncryptionObjectError(
                     "Cannot decrypt the referenced PDF object.",
@@ -295,7 +307,7 @@ class StandardSecurityHandlerV4(StandardSecurityHandler):
             elif isinstance(obj.val, HexString):
                 # ToDo: clarify if we need to convert String to HexString here
                 decryptor = self.cfm[self.strf]
-                obj = String(decryptor(obj.num, obj.gen, obj.val.to_bytes))
+                obj = String(decryptor(obj.num, obj.gen, obj.val.to_bytes()))
             else:
                 raise InvalidEncryptionObjectError(
                     "Cannot decrypt the referenced PDF object.",
@@ -319,7 +331,7 @@ class StandardSecurityHandlerV4(StandardSecurityHandler):
         key = self.key + struct.pack('<L', objid)[:3] + struct.pack('<L', genno)[:2] + b'sAlT'
         hash = md5(key)
         key = hash.digest()[:min(len(key), 16)]
-        return AES.new(key, mode=AES.MODE_CBC, IV=data[:16]).decrypt(data[16:])
+        return _strip_pkcs7(AES.new(key, mode=AES.MODE_CBC, IV=data[:16]).decrypt(data[16:]))
 
 
 class StandardSecurityHandlerV5(StandardSecurityHandlerV4):
@@ -383,7 +395,7 @@ class StandardSecurityHandlerV5(StandardSecurityHandlerV4):
         return super(StandardSecurityHandlerV5, self).decrypt(obj)
 
     def decrypt_aes256(self, objid, genno, data):
-        return AES.new(self.key, mode=AES.MODE_CBC, IV=data[:16]).decrypt(data[16:])
+        return _strip_pkcs7(AES.new(self.key, mode=AES.MODE_CBC, IV=data[:16]).decrypt(data[16:]))
 
 
 SECURITY_HANDLERS_BY_VERSION = {

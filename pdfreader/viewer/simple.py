@@ -275,7 +275,22 @@ class TextOperatorsMixin(object):
         if strings:
             self.canvas.grouped_strings.append("".join(strings))
 
-    on_quotation = on_TJ
+    def on_quotation(self, op):
+        """ Move to the next line, set word and character spacing and show
+            text string (``aw ac string "``, ISO 32000-1 9.4.3).
+
+            Records spacing in the graphics state, then shows the string
+            exactly like the ``'`` operator.
+        """
+        if len(op.args) < 3:
+            log.debug("Operator \" expects 3 operands, got {}. Ignoring.".format(len(op.args)))
+            return
+        state = self.gss.state
+        state.Tw, state.Tc = op.args[0], op.args[1]
+        shown = Operator(op.name, [op.args[2]])
+        self.on_Tj(shown)
+        if shown.args and shown.args[0] is not op.args[2]:
+            op.args = [op.args[0], op.args[1], shown.args[0]]
 
     def on_Tstar(self, op):
         """ Moves start to the next line.

@@ -63,40 +63,55 @@ not a full PDF image decoder. This is what the current code does (read from
 ========================================  =====================================
 Image                                     Result
 ========================================  =====================================
-Last filter ``DCTDecode`` or              Pillow opens the raw stream bytes
-``JPXDecode``                             (``image.stream``) as a JPEG or
-                                          JPEG 2000 file. Only the **last**
-                                          filter is checked; any earlier
-                                          filter, such as ``FlateDecode``, is
-                                          not applied first.
+Last filter ``DCTDecode`` (``DCT``) or    Pillow opens the JPEG or JPEG 2000
+``JPXDecode``                             file. Filters before the last one,
+                                          such as ``ASCIIHexDecode`` or
+                                          ``FlateDecode``, are applied first.
 Filter ``CCITTFaxDecode``, or             Mode ``1`` (1 bit per pixel) built
 ``ImageMask`` true                        from the decoded data.
 ``DeviceRGB``, ``RGB``, ``CalRGB``        Mode ``RGB``.
 ``DeviceCMYK``, ``CMYK``, ``CalCMYK``     Mode ``CMYK``.
-``DeviceGrey``, ``G``, ``CalGrey``        Mode ``L``.
-``DeviceGray`` (the spelling used by      Mode ``P``, not ``L``. The converter
-the PDF specification)                    matches ``DeviceGrey`` only.
+``DeviceGray``, ``G``, ``CalGray``        Mode ``L``. Samples of 1, 2, 4 and 8
+(also the misspelt ``DeviceGrey`` and     bits are read and stretched to
+``CalGrey``)                              0-255; 16-bit samples keep their
+                                          high byte. ``Decode [1 0]`` inverts
+                                          the picture.
 ``ICCBased``                              Chosen by component count ``N``: 1,
-                                          3 or 4 map to grey, RGB or CMYK. The
+                                          3 or 4 map to gray, RGB or CMYK. The
                                           ICC profile itself is ignored.
-``Indexed``                               Mode ``P`` with the palette from the
-                                          lookup table.
-Any other name (``CalGray``,              Mode ``P``. Colours are probably
-``Separation``, ``DeviceN``, ``Lab``)     wrong; inspect the PDF attributes.
+``Indexed`` (``I`` in inline images)      Mode ``P`` with the palette from the
+                                          lookup table, for 1, 2, 4 and 8 bits
+                                          per index. The base space may be
+                                          RGB or gray (CMYK palettes are not
+                                          supported).
+Any other name (``Separation``,           Mode ``P``. Colours are probably
+``DeviceN``, ``Lab``)                     wrong; inspect the PDF attributes.
 ========================================  =====================================
+
+Inline images may use the abbreviated names ``G``, ``RGB``, ``CMYK`` and ``I``,
+also inside an array such as ``[/I /RGB 7 <...>]``, and the abbreviated filters
+(``DCT``, ``CCF``, ``AHx`` and so on).
 
 Other limits to know about:
 
 * A colour space given as an array is read as ``[name, base, hival, lookup]``
-  (the ``Indexed`` layout). An array colour space with fewer elements has no
-  conversion path and is not supported.
+  for ``Indexed`` and by component count for ``ICCBased``; other array colour
+  spaces are treated by their family name, as in the last row of the table.
 * If the decoded data is shorter or longer than the size implied by the
   width, height and mode, the converter pads with zeros or truncates instead
   of raising. A damaged image can therefore convert to a visibly broken
   picture without an error.
-* ``Decode`` arrays on non-mask images, ``SMask`` soft masks and ``Mask``
-  colour-key masks are not applied. A base image and its mask are separate
-  objects.
+* ``Decode`` arrays are applied to gray images only, and only the inverting
+  ``[1 0]`` form. They are not applied to other colour spaces or to JPEG data.
+  ``SMask`` soft masks and ``Mask`` colour-key masks are not applied. A base
+  image and its mask are separate objects.
+* The size of a JPEG image is the size stored in the JPEG data. The
+  ``Width`` and ``Height`` entries of the image dictionary are not compared with it.
+* An Adobe CMYK JPEG stores inverted samples, and PDF producers add
+  ``/Decode [1 0 1 0 1 0 1 0]`` so that consumers undo it. ``image.filtered``
+  returns the stored samples, while ``to_Pillow()`` returns Pillow's ink
+  values (the same result as when that ``Decode`` array is present). The
+  ``Decode`` array itself is not read for JPEG images.
 * The output is the image as stored. It is not composited with the page and
   is not clipped, rotated or scaled as drawn.
 
@@ -106,57 +121,20 @@ You can check the colour-space mapping yourself:
 
   >>> from pdfreader.types.objects import Image
   >>> [Image.get_pil_colorspace(cs) for cs in ("DeviceRGB", "DeviceGrey", "DeviceGray")]
-  ['RGB', 'L', 'P']
+  ['RGB', 'L', 'L']
 
 For the last rows of the table, read the raw attributes (``image.ColorSpace``,
 ``image.BitsPerComponent``, ``image.filtered``) and decode them with a library
 that implements the colour space.
 
-Handle JPEG images that have an earlier filter
-----------------------------------------------
+JPEG images with an earlier filter
+----------------------------------
 
-A PDF may chain filters, for example ``[/FlateDecode /DCTDecode]``. Because
-``to_Pillow()`` skips the earlier filters, apply them yourself and open the
-JPEG data with Pillow. The helper below does that and falls back to
-``to_Pillow()`` for everything else.
-
-.. doctest::
-
-  >>> from io import BytesIO
-  >>> from PIL import Image as PillowImage
-  >>> from pdfreader.filters import apply_filter
-  >>> def to_pillow(image):
-  ...     filters = image.Filter
-  ...     if not isinstance(filters, (list, tuple)):
-  ...         filters = [filters] if filters else []
-  ...     jpeg_index = next(
-  ...         (i for i, name in enumerate(filters) if name in ("DCTDecode", "JPXDecode")),
-  ...         None,
-  ...     )
-  ...     if jpeg_index is None:
-  ...         return image.to_Pillow()
-  ...     if jpeg_index != len(filters) - 1:
-  ...         raise ValueError("JPEG filter must be last")
-  ...     data = image.stream if hasattr(image, "stream") else image.data
-  ...     params = image.DecodeParms
-  ...     for i, filter_name in enumerate(filters[:jpeg_index]):
-  ...         if isinstance(params, (list, tuple)):
-  ...             filter_params = params[i] if i < len(params) else None
-  ...         else:
-  ...             filter_params = params
-  ...         data = apply_filter(filter_name, data, filter_params)
-  ...     pil_image = PillowImage.open(BytesIO(data))
-  ...     pil_image.load()
-  ...     return pil_image
-  >>> with open(service_desk, "rb") as fd:
-  ...     viewer = SimplePDFViewer(fd)
-  ...     viewer.render()
-  ...     photo = to_pillow(viewer.canvas.images["Im2"])
-  >>> photo.format, photo.mode, photo.size
-  ('JPEG', 'RGB', (320, 180))
-
-The sample file has a plain single-filter JPEG, so this run does not exercise
-the filter-chain branch. No repository sample covers that branch.
+A PDF may chain filters, for example ``[/FlateDecode /DCTDecode]`` or
+``[/ASCIIHexDecode /DCTDecode]``. ``to_Pillow()`` applies the filters before
+the last ``DCTDecode`` or ``JPXDecode`` and opens the resulting JPEG data with
+Pillow, so no special handling is needed. The repository samples contain only
+single-filter JPEG images, so this page has no sample-based example for a chain.
 
 Find images that are used only inside forms
 -------------------------------------------
@@ -211,11 +189,11 @@ Common errors
 
 Pillow raises ``UnidentifiedImageError`` or ``OSError``
   Pillow could not read a ``DCTDecode`` or ``JPXDecode`` stream, for example
-  because an earlier filter was not applied. Use the helper above.
+  because the stream is damaged or uses a JPEG variant Pillow does not support.
 
 Wrong colours but no error
-  Compare ``image.ColorSpace`` with the table above. ``DeviceGray`` and other
-  unlisted spaces fall into mode ``P``.
+  Compare ``image.ColorSpace`` with the table above. Unlisted colour spaces
+  fall into mode ``P``.
 
 ``InvalidPasswordError``
   The file is encrypted and the password is missing or wrong. Pass

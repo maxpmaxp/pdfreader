@@ -104,6 +104,12 @@ class PDFDocument(object):
                     self.trailer.id, encryption, password
                 )
                 self.parser.set_security_handler(sec_handler)
+                encrypt_ref = self.trailer.encrypt
+                if isinstance(encrypt_ref, IndirectReference):
+                    # strings in the Encrypt dictionary are never encrypted
+                    self.parser.unencrypted_object_ids = frozenset(
+                        [(encrypt_ref.num, encrypt_ref.gen)]
+                    )
 
             try:
                 root_reference = self.trailer.root
@@ -297,12 +303,20 @@ class PDFDocument(object):
             In some cases for encrypted files this reference is missing from Xref table
             but the indirect object comes right before the xref stream.
         """
-        obj = self.parser.locate_object_in_registry(objref.num, objref.gen) \
-              or self.parser.locate_object_by_xref(objref.num, objref.gen) \
-              or self.parser.locate_backwards_from_trailer(objref.num, objref.gen) \
-              or self.parser.locate_object(objref.num, objref.gen)
+        num, gen = objref.num, objref.gen
+        registry = self.parser.registry
+        # Registration, not truthiness, tells whether a lookup found the
+        # object: a registered null, empty dictionary, 0, ... is a valid value.
+        for lookup in (
+            self.parser.locate_object_in_registry,
+            self.parser.locate_object_by_xref,
+            self.parser.locate_backwards_from_trailer,
+        ):
+            obj = lookup(num, gen)
+            if registry.is_registered(num, gen):
+                return obj_factory(self, obj)
 
-        return obj_factory(self, obj)
+        return obj_factory(self, self.parser.locate_object(num, gen))
 
     def deep_obj_by_ref(self, obj, maxdepth=100):
         counter = maxdepth

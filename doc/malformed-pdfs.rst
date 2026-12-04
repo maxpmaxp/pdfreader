@@ -193,7 +193,8 @@ Library logging and silent damage
 
 Some damage does not raise. When a Flate, ASCII85, ASCIIHex, LZW or RunLength
 stream cannot be decoded, the filter logs ``Skipping broken stream`` and
-carries on with empty data for that stream. With Python's default logging setup, that record and
+carries on with empty data for that stream. An LZW stream damaged part-way
+instead logs a warning and keeps the data decoded before the damage. With Python's default logging setup, that record and
 its traceback go to standard error. Text for the affected page may then be
 empty. To make this visible in your application, configure logging and
 inspect the result:
