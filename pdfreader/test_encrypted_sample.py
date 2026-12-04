@@ -329,12 +329,20 @@ def _rc4_dictionary(revision, length, password):
     }
 
 
-def _aesv3_dictionary(password):
+# Known-answer values for the user password b"qwerty" with the salts below
+# (SHA-256 of password + salt, the revision 5 user-password algorithm). They
+# are fixed test vectors, so no hash of a password is computed by this module.
+_AESV3_VALIDATION_HASH = bytes(bytearray.fromhex(
+    "b54ecab6f7ed648bee4dcc6669d20444e115b5f4ab8bc8f43fa24c1534f958ea"))
+_AESV3_KEY_HASH = bytes(bytearray.fromhex(
+    "3426a8a66e4984cc047a2e352614c6e366e8778db72318216948cddadd8feed0"))
+
+
+def _aesv3_dictionary():
     validation_salt, key_salt = b"v" * 8, b"k" * 8
     file_key = bytes(bytearray(range(32)))
-    u_hash = hashlib.sha256(password + validation_salt).digest()
-    intermediate = hashlib.sha256(password + key_salt).digest()
-    ue = AES.new(intermediate, AES.MODE_CBC, bytes(16)).encrypt(file_key)
+    u_hash = _AESV3_VALIDATION_HASH
+    ue = AES.new(_AESV3_KEY_HASH, AES.MODE_CBC, bytes(16)).encrypt(file_key)
     return {
         "V": 5, "R": 5, "P": -4,
         "O": b"\x01" * 48, "OE": b"\x02" * 32,
@@ -350,7 +358,7 @@ class PasswordTypesForEveryHandlerTests(unittest.TestCase):
     def cases(self):
         yield "RC4-40", _rc4_dictionary(2, 40, b"qwerty")
         yield "RC4-128", _rc4_dictionary(3, 128, b"qwerty")
-        yield "AESV3", _aesv3_dictionary(b"qwerty")
+        yield "AESV3", _aesv3_dictionary()
 
     def test_str_and_bytes_open_and_wrong_passwords_fail(self):
         for name, encrypt in self.cases():
