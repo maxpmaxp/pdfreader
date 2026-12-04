@@ -6,9 +6,12 @@ selected, plain-data record, installs a matching internal extraction intent,
 and releases the viewer caches before returning the next page.
 """
 
+import logging
 from collections import OrderedDict
 
 from .intent import ExtractionIntent
+
+log = logging.getLogger(__name__)
 
 
 class ExtractionCategories(object):
@@ -193,6 +196,9 @@ class StreamingPageIterator(object):
         self._previous_extraction_intent = getattr(
             self.viewer, "_extraction_intent", None
         )
+        self._previous_page_number = getattr(
+            self.viewer, "current_page_number", None
+        )
         self.viewer._streaming_iterator = self
         try:
             self.viewer._extraction_intent = self._extraction_intent
@@ -221,7 +227,14 @@ class StreamingPageIterator(object):
         return self
 
     def __exit__(self, type, value, traceback):
-        self.close()
+        if type is None:
+            self.close()
+            return
+        try:
+            self.close()
+        except Exception:
+            log.debug("Streaming cleanup failed while handling an exception",
+                      exc_info=True)
 
     def __next__(self):
         if self.closed:
@@ -238,13 +251,13 @@ class StreamingPageIterator(object):
                 try:
                     self._release_page(suppress=True)
                 finally:
-                    self._restore_diagnostics()
+                    self._restore_diagnostics(suppress=True)
                 raise StopIteration()
             self.closed = True
             try:
                 self._release_page(suppress=True)
             finally:
-                self._restore_diagnostics()
+                self._restore_diagnostics(suppress=True)
             raise
 
         # Keep only the page currently being interpreted. The ordinary
@@ -262,7 +275,7 @@ class StreamingPageIterator(object):
             try:
                 self._release_page(suppress=True)
             finally:
-                self._restore_diagnostics()
+                self._restore_diagnostics(suppress=True)
             raise
 
         try:
@@ -272,7 +285,7 @@ class StreamingPageIterator(object):
             try:
                 self._release_page(suppress=True)
             finally:
-                self._restore_diagnostics()
+                self._restore_diagnostics(suppress=True)
             raise
 
         self.next_page += 1
@@ -290,29 +303,46 @@ class StreamingPageIterator(object):
             try:
                 self._release_page()
             finally:
-                self._restore_diagnostics()
+                self._restore_diagnostics(suppress=True)
 
-    def _restore_diagnostics(self):
+    def _restore_diagnostics(self, suppress=False):
         if self._diagnostics_was_enabled is not None:
             self.viewer.glyph_diagnostics.enabled = (
                 self._diagnostics_was_enabled
             )
             self._diagnostics_was_enabled = None
-        if getattr(self.viewer, "_extraction_intent", None) is self._extraction_intent:
+        if getattr(self.viewer, "_extraction_intent", None) \
+                is self._extraction_intent:
             self.viewer._extraction_intent = self._previous_extraction_intent
             try:
-                self.viewer.clear_caches()
-            except Exception:
-                # A malformed resource that was irrelevant to the selected
-                # record may make the historical full path unavailable. Do
-                # not leave the viewer claiming full mode with selective
-                # resources and an empty content stream; restore a consistent
-                # selected interpretation instead.
-                self.viewer._extraction_intent = self._extraction_intent
-                try:
+                if (
+                    self._previous_page_number is not None
+                    and self.viewer.current_page_number
+                    != self._previous_page_number
+                ):
+                    self.viewer._pages.clear()
+                    self.viewer.navigate(self._previous_page_number)
+                else:
                     self.viewer.clear_caches()
-                except Exception:
-                    pass
+            except Exception:
+                # Do not leave selective interpretation active after cleanup
+                # fails. The caller receives the restoration error.
+                self.viewer._extraction_intent = self._previous_extraction_intent
+                # The selective stream/resources no longer describe the
+                # restored mode; make a later render() fail instead of
+                # silently producing partial content. navigate() recovers.
+                self.viewer.stream = None
+                if getattr(self.viewer, "_streaming_iterator", None) is self:
+                    self.viewer._streaming_iterator = None
+                if not suppress:
+                    raise
+                # Best effort: never replace StopIteration, close() or an
+                # original error. render() now fails until navigate().
+                log.warning(
+                    "Could not restore the viewer after streaming; call "
+                    "navigate() before rendering again.",
+                    exc_info=True,
+                )
         if getattr(self.viewer, "_streaming_iterator", None) is self:
             self.viewer._streaming_iterator = None
 

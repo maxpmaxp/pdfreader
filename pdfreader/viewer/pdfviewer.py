@@ -7,7 +7,7 @@ from ..exceptions import NavigationException
 from ..types.content import Operator, InlineImage
 from ..types.objects import StreamBasedObject, clear_resolved_object_caches
 from .graphicsstate import GraphicsStateStack, GraphicsState
-from ..intent import ExtractionIntent
+from ..intent import DEFAULT_EXTRACTION_INTENT
 from .resources import Resources
 
 
@@ -103,7 +103,7 @@ class ContextualViewer(object):
 
     @property
     def extraction_intent(self):
-        return self._extraction_intent or ExtractionIntent.full_rendering()
+        return self._extraction_intent or DEFAULT_EXTRACTION_INTENT
 
     def get_handler_name(self, obj, stage):
         name = stage
@@ -144,6 +144,11 @@ class ContextualViewer(object):
         """ Renders current page onto current canvas by interpreting content stream(s) commands.
             Charnges: graphical state, canvas.
         """
+        if self.stream is None:
+            raise NavigationException(
+                "Page content is unavailable after an interrupted state "
+                "restore. Call navigate() to reload the page."
+            )
         parser = self.parser_class(self.stream)
         for obj in parser.objects():
             self.notify(obj)
@@ -387,9 +392,12 @@ class PDFViewer(ContextualViewer):
         return name
 
     def get_resources(self):
+        if self._extraction_intent is None or self._extraction_intent.full:
+            return Resources.from_page(self.current_page)
         return Resources.from_page(
             self.current_page,
             intent=self._extraction_intent,
+            lazy=True,
         )
 
     # Events
