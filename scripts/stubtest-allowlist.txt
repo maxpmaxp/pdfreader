@@ -1,0 +1,33 @@
+# Accepted differences between the checked-in stubs and the runtime, used by
+# scripts/check_stubs.py (mypy.stubtest). Each non-comment line is a regular
+# expression that must match a whole stubtest error name.
+
+# Modules that are implementation details and deliberately have no stub, so
+# their symbols are typed as Any by importers. Public classes in these
+# modules are re-exported through stubbed modules.
+pdfreader\.(__main__|buffer|cli|constants|input|intent|page_tree|pillow|registry|securityhandler|utils)
+pdfreader\.codecs\.(agl|codec|decoder|differences|macroman|pdfdoc|standard|winansi|zapfdingbatsgl)
+pdfreader\.filters(\.(ascii85|asciihex|ccittfax|crypt|dct|flate|jbig2|jpx|lzw|predictors|runlength))?
+pdfreader\.parsers(\.(base|cmap|content|document|inlineimage|objstm))?
+pdfreader\.types(\.(cmap|constants|content|filestructure|native|objects|xref))?
+
+# Unit-test modules shipped inside the package.
+pdfreader(\.\w+)*\.tests?(_\w+)?
+pdfreader(\.\w+)*\.test_\w+
+
+# Module-level loggers and constants that are not public API.
+pdfreader\.(document|index|viewer\.graphicsstate|viewer\.pdfviewer|viewer\.resources|viewer\.simple)\.log
+pdfreader\.viewer\.simple\.ascii_filters
+
+# Stub-only alias for the glyph_resolver callback type; there is no runtime
+# object to compare with. simple.pyi imports it from here.
+pdfreader\.codecs\.glyphs\.GlyphResolver
+
+# SimpleCanvas and SimplePDFViewer declare these as class-level None
+# placeholders and assign the real values in __init__/reset()/on_document_load()
+# (see the "#:" attribute docs in canvas.py). The stubs describe the value
+# every instance has after construction, which is the useful type for users.
+# The optional path parts also match the re-exported names that older mypy
+# versions report separately.
+pdfreader(\.viewer)?(\.canvas)?\.SimpleCanvas\.(images|forms|text_content|strings|grouped_strings|inline_images)
+pdfreader(\.viewer)?(\.simple)?\.SimplePDFViewer\.(canvas|current_page_number)

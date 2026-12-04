@@ -6,6 +6,7 @@ from io import BytesIO
 from bitarray import bitarray
 from PIL import Image
 
+from .exceptions import ImageConversionError
 from .types.native import Array, Stream, HexString
 
 
@@ -39,7 +40,9 @@ class PILImageMixin(object):
             elif icc_profile.N == 4:
                 pdf_cs = "DeviceCMYK"
             else:
-                raise ValueError("Unexpected number of color components {}".format(icc_profile.N))
+                raise ImageConversionError(
+                    "Unexpected number of color components {}".format(icc_profile.N)
+                )
 
         if pdf_cs in ('DeviceRGB', 'RGB', 'CalRGB'):
             mode = "RGB"
