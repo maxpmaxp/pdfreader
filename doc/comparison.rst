@@ -8,7 +8,7 @@
 .. testsetup::
 
   import os.path
-  sample = os.path.join(samples_dir, 'tutorial-example.pdf')
+  sample = os.path.join(samples_dir, 'library-annual-report.pdf')
 
 Choose a Python PDF library
 ===========================
@@ -236,8 +236,8 @@ What pdfreader looks like
   ...     viewer.navigate(1)
   ...     viewer.render()
   ...     first_page_text = "".join(viewer.canvas.strings)
-  >>> first_page_text.strip()[:33]
-  'Plaintiff’s Complaint Page 1 of 3'
+  >>> first_page_text.strip()[:28]
+  'Alderbrook Community Library'
 
 When not to use pdfreader
 -------------------------
