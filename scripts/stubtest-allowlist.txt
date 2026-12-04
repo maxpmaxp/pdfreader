@@ -5,11 +5,10 @@
 # Modules that are implementation details and deliberately have no stub, so
 # their symbols are typed as Any by importers. Public classes in these
 # modules are re-exported through stubbed modules.
-pdfreader\.(__main__|buffer|cli|constants|input|intent|page_tree|pillow|registry|securityhandler|utils)
+pdfreader\.(__main__|buffer|cli|constants|input|intent|page_tree|registry|securityhandler|utils)
 pdfreader\.codecs\.(agl|codec|decoder|differences|macroman|pdfdoc|standard|winansi|zapfdingbatsgl)
 pdfreader\.filters(\.(ascii85|asciihex|ccittfax|crypt|dct|flate|jbig2|jpx|lzw|predictors|runlength))?
 pdfreader\.parsers(\.(base|cmap|content|document|inlineimage|objstm))?
-pdfreader\.types(\.(cmap|constants|content|filestructure|native|objects|xref))?
 
 # Unit-test modules shipped inside the package.
 pdfreader(\.\w+)*\.tests?(_\w+)?
@@ -31,3 +30,31 @@ pdfreader\.codecs\.glyphs\.GlyphResolver
 # versions report separately.
 pdfreader(\.viewer)?(\.canvas)?\.SimpleCanvas\.(images|forms|text_content|strings|grouped_strings|inline_images)
 pdfreader(\.viewer)?(\.simple)?\.SimplePDFViewer\.(canvas|current_page_number)
+
+# Module-level helper constants of pdfreader.pillow, module loggers, and
+# pdfreader.types.constants (the PostScript glyph name table) are
+# implementation details, not public API.
+pdfreader\.pillow\.(CCITT_FILTERS|DCT_JPX_FILTERS|GRAY_INVERT_TABLE|INLINE_COLORSPACES|MAX_PADDING|log)
+pdfreader\.types(\.native|\.xref)?\.log
+pdfreader\.types\.constants
+
+# "from .native import *" re-exports everything native.py imports because it
+# defines no __all__; DEFAULT_ENCODING (a constant of pdfreader.constants) is
+# not part of pdfreader.types.
+pdfreader\.types\.DEFAULT_ENCODING
+
+# InlineImage and Operator declare these as class-level None placeholders and
+# assign the real values in __init__ (see the "#:" attribute docs in
+# content.py). The stubs describe the value every instance has.
+pdfreader\.types(\.content)?\.InlineImage\.(dictionary|data)
+pdfreader\.types(\.content)?\.Operator\.(name|args)
+
+# Newer mypy.stubtest versions report subclasses of builtin bytes as a
+# "disjoint base" and want the stub marked with typing_extensions.disjoint_base,
+# which older supported mypy versions and Python 3.6 stubs cannot import.
+pdfreader\.types(\.native)?\.String
+
+# Stream.filtered (and Form.stream_content, which aliases it) is a
+# pdfreader.utils.cached_property at runtime, declared as a read-only property
+# in the stub. mypy 1.13 cannot reconcile the two; newer versions accept it.
+pdfreader\.types(\.native|\.objects)?\.(Stream\.filtered|Form\.stream_content)
