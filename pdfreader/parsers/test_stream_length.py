@@ -243,6 +243,40 @@ class StreamLengthHintTest(unittest.TestCase):
         for stream in run_with_timeout(parse_all, 10):
             self.assertEqual(CONTENT, stream.stream)
 
+    def test_length_chain_through_listed_streams_back_to_the_scanned_object_terminates(self):
+        # 4 -> 5 (listed stream) -> 7 (listed stream) -> 8, and 8 is the object
+        # the brute-force scan is looking for (not listed on the xref).
+        objects = list(HEADER_OBJECTS) + [
+            (3, PAGE % b"8 0 R"),
+            (4, b"<< /Length 5 0 R >>\nstream\nabc\nendstream"),
+            (6, b"<< /Length 4 >>\nstream\nabcd\nendstream"),
+            (5, b"<< /Length 7 0 R >>\nstream\nabc\nendstream"),
+            (7, b"<< /Length 8 0 R >>\nstream\nabc\nendstream"),
+            (8, b"<< /Length 8 0 R >>\nstream\nx\nendstream"),
+        ]
+        data = build_pdf(objects, unlisted=(8,))
+
+        stream = self.contents(data)
+
+        self.assertEqual(b"x", stream.stream)
+
+    def test_length_object_after_other_objects_resolves_exactly(self):
+        payloads = (CONTENT + b"\n", b"abc\nendstream\ndef\n", b"x\r\n\r\n")
+        for gap in (0, 1, 2, 4, 30):
+            for payload in payloads:
+                objects = list(HEADER_OBJECTS) + [
+                    (3, PAGE % b"4 0 R"),
+                    (4, b"<< /Length 100 0 R >>\nstream\n" + payload + b"\nendstream"),
+                ]
+                objects += [(10 + i, b"<< /Filler %d >>" % i) for i in range(gap)]
+                objects.append((100, b"%d" % len(payload)))
+                data = build_pdf(objects, unlisted=(100,))
+
+                stream = self.contents(data)
+
+                self.assertEqual(payload, stream.stream, (gap, payload))
+                self.assertEqual(len(payload), stream['Length'], (gap, payload))
+
     def test_recursion_error_while_resolving_length_degrades_to_scan(self):
         parser = RegistryPDFParser.__new__(RegistryPDFParser)
         parser.buffer = Buffer(b"stream\n" + CONTENT + b"\nendstream", 0, 8)
