@@ -148,7 +148,7 @@ Choose a starting point
   garbled text.
 
 :doc:`comparison`
-  Choose between pdfreader, pypdf, pdfplumber, and PyMuPDF.
+  See where pdfreader fits next to other Python PDF libraries.
 
 :doc:`examples/integration-recipes`
   Copy integration patterns for FastAPI, batch jobs, streams, and OCR fallback.
