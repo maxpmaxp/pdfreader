@@ -4,6 +4,7 @@ import unittest
 from unittest import mock
 
 from ..document import PDFDocument
+from ..exceptions import ParserException
 
 
 class LinearizedPDFRegressionTest(unittest.TestCase):
@@ -28,6 +29,20 @@ class LinearizedPDFRegressionTest(unittest.TestCase):
             value = document.parser.locate_backwards_from_trailer(999, 0)
 
         self.assertIsNone(value)
+
+
+class XRefStreamWithoutTypeTest(unittest.TestCase):
+
+    def test_stream_without_type_at_startxref_raises_parser_exception(self):
+        data = (
+            b'%PDF-1.5\n1 0 obj\n<< /Length 0 >>\nstream\n\nendstream\nendobj\n'
+            b'startxref\n9\n%%EOF\n'
+        )
+
+        with self.assertRaises(ParserException) as caught:
+            PDFDocument(io.BytesIO(data))
+
+        self.assertTrue(caught.exception.recovery_action)
 
 
 class BackwardsLookupStateTest(unittest.TestCase):

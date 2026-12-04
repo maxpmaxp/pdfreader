@@ -660,16 +660,20 @@ class BasicTypesParser(object):
         self.next()
         while True:
             ch = self.next()
+            if ch is None:
+                self.on_parser_error("Unterminated string")
             if ch == b'(':
                 self.prev()
                 val += b"(" + self.string() + b")"
             elif ch == b'\\':
                 ch = self.next()
+                if ch is None:
+                    self.on_parser_error("Unterminated string")
                 if ch in b"01234567":
                     # octal code comes up to 3 characters
                     code = ch
                     for _ in range(2):
-                        if self.current not in b"01234567":
+                        if self.current is None or self.current not in b"01234567":
                             break
                         code += self.next()
                     icode = int(code, 8)

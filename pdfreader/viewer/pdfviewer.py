@@ -429,11 +429,30 @@ class PDFViewer(ContextualViewer):
         if not self.extraction_intent.needs_content:
             self.stream = b""
             return
-        if isinstance(self.current_page.Contents, StreamBasedObject):
-            self.stream = self.current_page.Contents.filtered
-        else:
-            # Join array of streams
-            self.stream = b''.join([ct.filtered for ct in self.current_page.Contents])
+        self.stream = self._page_content_stream(self.current_page.Contents)
+
+    @staticmethod
+    def _page_content_stream(contents):
+        """Return the decoded page content bytes for a page ``/Contents`` value.
+
+        ``/Contents`` is optional and a page without it is blank (ISO 32000-1, 7.7.3.3), so
+        an absent, null or dangling value gives empty content. Entries of a ``/Contents``
+        array that are null, dangling or not streams are skipped.
+        """
+        if contents is None:
+            return b""
+        if isinstance(contents, StreamBasedObject):
+            return contents.filtered
+        if not isinstance(contents, list):
+            log.warning("Page /Contents is neither a stream nor an array: ignored")
+            return b""
+        parts = []
+        for item in contents:
+            if isinstance(item, StreamBasedObject):
+                parts.append(item.filtered)
+            elif item is not None:
+                log.warning("Page /Contents array entry is not a stream: skipped")
+        return b''.join(parts)
 
     @property
     def annotations(self):

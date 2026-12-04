@@ -213,7 +213,7 @@ class PDFParser(BasicTypesParser):
             while last_offset is not None:
                 self.reset(last_offset)
                 obj = self.indirect_object()
-                if not isinstance(obj.val, Stream) or obj.val["Type"] != "XRef":
+                if not isinstance(obj.val, Stream) or obj.val.get("Type") != "XRef":
                     self.on_parser_error("xref stream expected")
                 if not tdict:
                     for k in ('Size', 'Prev', 'Root', 'Encrypt', 'Info', 'ID'):
