@@ -1,0 +1,299 @@
+from typing import Any, Dict, Iterator, List, Optional, Set, Tuple, Type, TypeVar
+
+from ..pillow import PILImageMixin
+from .native import Array, Dictionary, Stream
+
+_S = TypeVar("_S", bound="StreamBasedObject")
+
+
+def clear_resolved_object_caches(obj: Any, visited: Optional[Set[int]] = ...) -> None: ...
+
+
+class StartXRef:
+    offset: int
+
+    def __init__(self, offset: int) -> None: ...
+
+    def __eq__(self, other: object) -> bool: ...
+
+
+class Trailer:
+    params: Dictionary
+
+    def __init__(self, params: Dictionary) -> None: ...
+
+    def __eq__(self, other: object) -> bool: ...
+
+
+class StreamBasedObject(Stream):
+    doc: Any
+
+    def __init__(self, doc: Any, stream: Stream) -> None: ...
+
+    @classmethod
+    def from_stream(cls: Type[_S], other: Any) -> _S: ...
+
+    def __getattr__(self, item: str) -> Any: ...
+
+
+class ArrayBasedObject(Array):
+    doc: Any
+
+    def __init__(self, doc: Any, lst: Any) -> None: ...
+
+    def __getitem__(self, item: Any) -> Any: ...  # type: ignore[override]
+
+    def __iter__(self) -> Iterator[Any]: ...
+
+    def __reversed__(self) -> Iterator[Any]: ...
+
+    def __add__(self, other: Any) -> List[Any]: ...  # type: ignore[override]
+
+    def __radd__(self, other: Any) -> List[Any]: ...
+
+    def __mul__(self, count: Any) -> List[Any]: ...
+
+    def __rmul__(self, count: Any) -> List[Any]: ...
+
+    def __contains__(self, item: object) -> bool: ...
+
+    def __eq__(self, other: object) -> bool: ...
+
+    def __ne__(self, other: object) -> bool: ...
+
+    def __lt__(self, other: Any) -> bool: ...
+
+    def __le__(self, other: Any) -> bool: ...
+
+    def __gt__(self, other: Any) -> bool: ...
+
+    def __ge__(self, other: Any) -> bool: ...
+
+    def count(self, item: Any) -> int: ...
+
+    def index(self, item: Any, start: int = ..., stop: Optional[int] = ...) -> int: ...  # type: ignore[override]
+
+    def pop(self, index: int = ...) -> Any: ...  # type: ignore[override]
+
+    def remove(self, item: Any) -> None: ...
+
+    def extend(self, values: Any) -> None: ...
+
+    def __iadd__(self, values: Any) -> ArrayBasedObject: ...  # type: ignore[override,misc]
+
+    def copy(self) -> List[Any]: ...
+
+    def sort(self, *args: Any, **kwargs: Any) -> None: ...
+
+
+class DictBasedObject(Dictionary):
+    doc: Any
+
+    def __init__(self, doc: Any, *args: Any, **kwargs: Any) -> None: ...
+
+    def __getattr__(self, item: str) -> Any: ...
+
+    def __getitem__(self, item: Any) -> Any: ...
+
+    def __setitem__(self, item: Any, value: Any) -> None: ...
+
+    def __delitem__(self, item: Any) -> None: ...
+
+    def __ior__(self, other: Any) -> DictBasedObject: ...  # type: ignore[override,misc]
+
+    def get(self, item: Any, default: Any = ...) -> Any: ...  # type: ignore[override]
+
+    def keys(self) -> List[Any]: ...  # type: ignore[override]
+
+    def values(self) -> List[Any]: ...  # type: ignore[override]
+
+    def items(self) -> List[Tuple[Any, Any]]: ...  # type: ignore[override]
+
+    def clear(self) -> None: ...
+
+    def pop(self, i: Any, *args: Any) -> Any: ...  # type: ignore[override]
+
+    def popitem(self) -> Tuple[Any, Any]: ...
+
+    def setdefault(self, item: Any, default: Any = ...) -> Any: ...  # type: ignore[override]
+
+    def update(self, *args: Any, **kwargs: Any) -> None: ...  # type: ignore[override]
+
+
+def obj_factory(doc: Any, obj: Any) -> Any: ...
+
+
+class ObjectStream(StreamBasedObject): ...
+
+
+class Catalog(DictBasedObject): ...
+
+
+class PageTreeNode(DictBasedObject):
+    def pages(self, node: Optional[PageTreeNode] = ...) -> Iterator[Page]: ...
+
+
+class Page(DictBasedObject): ...
+
+
+class XObject(StreamBasedObject): ...
+
+
+class CMap(StreamBasedObject): ...
+
+
+class Metadata(StreamBasedObject): ...
+
+
+class Image(PILImageMixin, XObject): ...
+
+
+class Form(XObject):
+    @property
+    def stream_content(self) -> bytes: ...
+
+
+class Group(XObject): ...
+
+
+class OCG(DictBasedObject): ...
+
+
+class OCMD(DictBasedObject): ...
+
+
+class Font(DictBasedObject): ...
+
+
+class Encoding(DictBasedObject): ...
+
+
+class CIDFont(DictBasedObject): ...
+
+
+class FontDescriptior(DictBasedObject): ...
+
+
+class Halftone(DictBasedObject): ...
+
+
+class Outlines(DictBasedObject): ...
+
+
+class Collection(DictBasedObject): ...
+
+
+class CollectionField(DictBasedObject): ...
+
+
+class CollectionSort(DictBasedObject): ...
+
+
+class CollectionSchema(DictBasedObject): ...
+
+
+class PageLabel(DictBasedObject): ...
+
+
+class Bread(DictBasedObject): ...
+
+
+class Thread(DictBasedObject): ...
+
+
+class Trans(DictBasedObject): ...
+
+
+class NavNode(DictBasedObject): ...
+
+
+class Annot(DictBasedObject): ...
+
+
+class Border(DictBasedObject): ...
+
+
+class Action(DictBasedObject): ...
+
+
+class Sig(DictBasedObject): ...
+
+
+class SigRef(DictBasedObject): ...
+
+
+class TransformParams(DictBasedObject): ...
+
+
+class Requirement(DictBasedObject): ...
+
+
+class ReqHandler(DictBasedObject): ...
+
+
+class Rendition(DictBasedObject): ...
+
+
+class MediaCriteria(DictBasedObject): ...
+
+
+class MinBitDepth(DictBasedObject): ...
+
+
+class MinScreenSize(DictBasedObject): ...
+
+
+class MediaClip(DictBasedObject): ...
+
+
+class MediaPermissions(DictBasedObject): ...
+
+
+class MediaDuration(DictBasedObject): ...
+
+
+class MediaScreenParams(DictBasedObject): ...
+
+
+class FWParams(DictBasedObject): ...
+
+
+class MediaOffset(DictBasedObject): ...
+
+
+class Timespan(DictBasedObject): ...
+
+
+class MediaPlayers(DictBasedObject): ...
+
+
+class MediaPlayerInfo(DictBasedObject): ...
+
+
+class SoftwareIdentifier(DictBasedObject): ...
+
+
+class Sound(DictBasedObject): ...
+
+
+class SlideShow(DictBasedObject): ...
+
+
+class LastModified(DictBasedObject): ...
+
+
+class StructTreeRoot(DictBasedObject): ...
+
+
+class StructElem(DictBasedObject): ...
+
+
+class MCR(DictBasedObject): ...
+
+
+class OBJR(DictBasedObject): ...
+
+
+STREAM_BASED_OBJECTS: Dict[str, Type[StreamBasedObject]]
+XOBJECTS: Dict[str, Type[XObject]]
+DICT_OBJECTS: Dict[str, Type[DictBasedObject]]

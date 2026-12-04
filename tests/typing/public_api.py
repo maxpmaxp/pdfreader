@@ -1,5 +1,7 @@
 from io import BytesIO
-from typing import BinaryIO, Iterator, Optional
+from typing import Any, BinaryIO, Iterator, List, Optional
+
+from PIL.Image import Image as PILImage
 
 from pdfreader import (
     CacheLimits,
@@ -12,6 +14,15 @@ from pdfreader import (
     UnknownGlyphError,
 )
 from pdfreader.codecs import GlyphDiagnostic, GlyphInfo
+from pdfreader.types import (
+    IndirectObject,
+    IndirectReference,
+    Image,
+    Name,
+    Operator,
+    Stream,
+    XRefEntry,
+)
 from pdfreader.viewer import SimpleCanvas
 
 
@@ -81,3 +92,17 @@ def classify_failure(error: Exception) -> str:
 
 def is_value_error(error: PersistentIndexError) -> ValueError:
     return error
+
+
+def inspect_objects(stream: Stream, image: Image, operator: Operator) -> int:
+    declared: Any = stream.declared_length
+    data: bytes = stream.filtered
+    width: Any = image.Width
+    pil: PILImage = image.to_Pillow()
+    pil.size
+    name: str = operator.name
+    args: List[Any] = operator.args
+    ref = IndirectReference(10, 0)
+    obj = IndirectObject(ref.num, ref.gen, Name("x"))
+    entry = XRefEntry(0, 1, 0, "n")
+    return stream.length + len(data) + len(name) + len(args) + entry.offset + obj.id[0]

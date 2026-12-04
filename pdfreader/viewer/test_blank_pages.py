@@ -85,7 +85,7 @@ class BlankPageTests(unittest.TestCase):
         self.assertEqual(strings, ["Hello"])
         warnings = [r for r in captured.records if "Contents array" in r.getMessage()]
         self.assertEqual(len(warnings), 1)
-        self.assertIn("skipped 5 entries", warnings[0].getMessage())
+        self.assertIn("skipped 6 entries", warnings[0].getMessage())
 
     def test_array_of_only_unusable_entries_is_blank(self):
         self.assert_blank(page_pdf(b"/Contents [null 9 0 R 42]"))

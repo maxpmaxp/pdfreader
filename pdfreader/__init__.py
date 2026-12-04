@@ -21,4 +21,4 @@ from .viewer import SimplePDFViewer, PageDoesNotExist
 register_pdf_encodings()
 
 #: package version
-__version__ = version = '0.2.1.dev0'
+__version__ = version = '0.3.0.dev0'
