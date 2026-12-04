@@ -38,3 +38,6 @@ Install: `python -m pip install pdfreader`. Command line: `pdfreader --json docu
 - [Source code](https://github.com/maxpmaxp/pdfreader)
 - [Issue tracker](https://github.com/maxpmaxp/pdfreader/issues)
 - [PyPI](https://pypi.org/project/pdfreader/)
+- [Contributing guide](https://github.com/maxpmaxp/pdfreader/blob/master/CONTRIBUTING.rst)
+- [Security policy](https://github.com/maxpmaxp/pdfreader/blob/master/SECURITY.md)
+- [Changelog](https://github.com/maxpmaxp/pdfreader/blob/master/CHANGELOG.txt)

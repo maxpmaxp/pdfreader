@@ -20,13 +20,36 @@ owner must confirm that `PYPI_API_TOKEN` contains the intended personal PyPI
 token. Do not paste the token into an issue, pull request, workflow file, log,
 or chat.
 
+## Version consistency
+
+`scripts/check_release_version.py` is run by the `package` CI job and by the
+publishing workflow. It requires the same plain `X.Y.Z` version in:
+
+- `setup.py` (`version = ...`)
+- `pdfreader/__init__.py` (`__version__ = version = ...`)
+- the first heading of `CHANGELOG.txt` (`pdfreader X.Y.Z`)
+- the pinned install command in `doc/installation.rst`
+
+`doc/conf.py` must keep deriving `version` and `release` from `pdfreader.version`.
+When the publishing workflow runs it also passes the release tag as an argument,
+so the tag must equal that version exactly. As written on this branch the script
+rejects pre-release suffixes such as `.devN`, so a development version has to be
+handled outside the script (or the script extended) before it can be used in CI.
+
+Run it locally before opening the release pull request:
+
+    python scripts/check_release_version.py
+
 ## Release checklist
 
+0. In the release pull request, update the four version locations above and add
+   the `CHANGELOG.txt` entry once; regular pull requests never touch them.
 1. Merge the release pull request after all required checks and reviews pass.
 2. Open <https://github.com/maxpmaxp/pdfreader/releases> and select
    **Draft a new release**.
 3. Choose **Create new tag**, enter the exact package version such as `0.2.0`,
-   and target the current `master` branch.
+   and target the current `master` branch. The workflow requires the tagged
+   commit to be an ancestor of `origin/master`.
 4. Use the same version as the release title, review the generated notes, and
    leave **Set as a pre-release** cleared for a production release.
 5. Select **Publish release**. The workflow verifies that the tag, `setup.py`,
