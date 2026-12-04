@@ -154,9 +154,32 @@ Hit, miss, and eviction counters are ``None`` for historical unlimited
 dictionaries and integers for opt-in bounded caches.
 
 Use ``document.clear_caches()`` or ``viewer.clear_caches()`` to release cached
-values explicitly. Clearing a viewer keeps its current page usable and clears
-rendered canvases and decoder state. Lookup indexes remain available, so a
-later access does not restart a brute-force scan.
+values explicitly. Clearing a viewer keeps its current page usable, but it
+re-navigates to that page: the rendered canvas is reset, so call ``render()``
+again before reading ``viewer.canvas``. Cached canvases and decoder state are
+cleared. Lookup indexes remain available, so a later access does not restart a
+brute-force scan.
+
+Bounded memory needs ``pages``
+------------------------------
+
+Bounded ``resolved_objects`` alone does not bound memory. With ``pages=None``
+the page-tree index keeps the ``Page`` wrapper of every page it has discovered,
+and each wrapper keeps the values resolved from it. This is the historical
+behavior and is what makes repeated random page access cheap. Set ``pages`` to
+bound page wrappers; the index then retains only compact references to
+discovered pages. ``clear_caches()`` releases wrappers in either mode.
+
+Threads
+-------
+
+Documents, viewers, and bounded caches are **not thread-safe**. A bounded
+cache reorders entries on every read, so two threads reading the same
+``PDFDocument`` or viewer can fail with a spurious ``KeyError`` or corrupt the
+LRU order, even when no limit is hit. This is a contract, not a defect to be
+worked around with locks inside the library: open one document or viewer per
+thread (each with its own file object), or guard every access to a shared one
+with your own lock. The same applies to ``stream_pages`` iterators.
 
 Measure a large-document workload
 ---------------------------------

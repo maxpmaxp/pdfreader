@@ -314,7 +314,14 @@ class PDFViewer(ContextualViewer):
         return result
 
     def clear_caches(self):
-        """Clear caches without invalidating the current viewer page."""
+        """Release cached pages, objects, decoders, and canvases.
+
+        The current page wrapper stays usable, but the viewer re-navigates to
+        it: the rendered canvas is reset (empty until :meth:`render` is called
+        again), and the content stream and resources are rebuilt from the
+        current extraction mode. Lookup indexes are kept. Like the rest of the
+        viewer, this method is not thread-safe.
+        """
         current_page = None
         if self.current_page_number in self._pages:
             current_page = self._pages[self.current_page_number]

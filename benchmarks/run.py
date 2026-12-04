@@ -69,6 +69,13 @@ CASES = (
         "generated-selective-resources.pdf",
         "selective_resources",
     ),
+    Case("stream_pages_text", "library-annual-report.pdf", "stream_pages"),
+    Case("parse_tutorial_mapped", "library-annual-report.pdf", "parse_mmap"),
+    Case(
+        "reopen_with_persistent_index",
+        "generated-deep-page-tree.pdf",
+        "persistent_index_reopen",
+    ),
 )
 CASES_BY_NAME = dict((case.name, case) for case in CASES)
 EXTERNAL_CASES = (
@@ -257,7 +264,19 @@ def _canvas_facts(canvas):
 
 
 def _facts(case, result, summary):
-    if case.operation in ("parse", "initialize", "enumerate"):
+    if case.operation == "stream_pages":
+        return {
+            "page_count": summary["page_count"],
+            "strings": sum(page["strings"] for page in summary["pages"]),
+        }
+
+    if case.operation == "persistent_index_reopen":
+        return {
+            "index_status": summary["index_status"],
+            "page_count": summary["page_count"],
+        }
+
+    if case.operation in ("parse", "parse_mmap", "initialize", "enumerate"):
         return {
             "header_version": summary["header_version"],
             "page_count": summary["page_count"],
@@ -456,6 +475,55 @@ def _selective_resource_case(source):
     return selective_document, [], summary, elapsed
 
 
+def _stream_pages_case(source):
+    from pdfreader import SimplePDFViewer
+
+    viewer = SimplePDFViewer(source)
+    started = time.perf_counter()
+    records = list(viewer.stream_pages(categories="text"))
+    elapsed = time.perf_counter() - started
+    summary = {
+        "page_count": len(records),
+        "pages": [
+            {
+                "number": record["page_number"],
+                "strings": len(record["text"]["strings"]),
+                "text_sha256": _sha256_bytes(
+                    record["text"]["content"].encode("utf-8")
+                ),
+            }
+            for record in records
+        ],
+    }
+    return viewer, records, summary, elapsed
+
+
+def _persistent_index_reopen_case(source):
+    import tempfile
+
+    from pdfreader import PDFDocument, PersistentIndex
+
+    data = source.read()
+    with tempfile.TemporaryDirectory() as directory:
+        path = os.path.join(directory, "benchmark.pdfreader-index")
+        builder = PDFDocument(io.BytesIO(data), index=PersistentIndex(path))
+        list(builder.pages())
+        builder.save_index()
+        builder.close()
+
+        index = PersistentIndex(path)
+        started = time.perf_counter()
+        document = PDFDocument(io.BytesIO(data), index=index)
+        pages = list(document.pages())
+        elapsed = time.perf_counter() - started
+    summary = {
+        "benchmark_pages": [page.get("BenchmarkPage") for page in pages],
+        "index_status": index.last_load_status,
+        "page_count": len(pages),
+    }
+    return document, pages, summary, elapsed
+
+
 def _render_selected_summary(canvases, summary_context):
     return {
         "page_count": summary_context["page_count"],
@@ -577,6 +645,15 @@ def _execute_case(case, source, selected_pages, random_count, use_mmap=False):
         document, pages, summary = _parse_document(source, use_mmap=use_mmap)
         elapsed = time.perf_counter() - started
         return document, pages, summary, elapsed
+    if case.operation == "parse_mmap":
+        started = time.perf_counter()
+        document, pages, summary = _parse_document(source, use_mmap=True)
+        elapsed = time.perf_counter() - started
+        return document, pages, summary, elapsed
+    if case.operation == "stream_pages":
+        return _stream_pages_case(source)
+    if case.operation == "persistent_index_reopen":
+        return _persistent_index_reopen_case(source)
     if case.operation == "render":
         started = time.perf_counter()
         viewer, canvases = _render_document(source, use_mmap=use_mmap)
