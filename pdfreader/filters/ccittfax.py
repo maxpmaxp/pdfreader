@@ -20,10 +20,13 @@ filter_names = ('CCITTFaxDecode', 'CCF')
 
 # Resource limits. Columns and Rows come from the (untrusted) stream
 # dictionary and one coded row can be as small as a single bit, so the output
-# size is bounded explicitly. 2**17 columns is 6.5 times wider than a 600 dpi
-# A0 sheet; 2**28 pixels (32 MiB of packed output) is a 16384 x 16384 page.
+# size is bounded explicitly: at most MAX_COLUMNS columns, MAX_ROWS rows and
+# MAX_PIXELS pixels (128 MiB packed). A 600 dpi A0 sheet is about 19866 x
+# 28087 (558 million pixels) so it fits; the limits are several times larger
+# than any real fax or scan page in columns and rows.
 MAX_COLUMNS = 1 << 17
-MAX_PIXELS = 1 << 28
+MAX_ROWS = 1 << 20
+MAX_PIXELS = 1 << 30
 
 _WHITE_IS_1 = bytes(bytearray([48, 49]) + bytearray(254))
 _BLACK_IS_1 = bytes(bytearray([49, 48]) + bytearray(254))
@@ -370,8 +373,12 @@ class CCITTG4Parser(BitParser):
                 "Unsupported CCITT image width {}".format(width))
         self.width = width
         self.bytealign = bytealign
-        self.rows = rows
+        self.rows = rows if rows and 0 < rows else 0
         self.reset()
+
+    def _check_size(self):
+        if MAX_ROWS <= self._y or MAX_PIXELS < self.width * (self._y + 1):
+            raise self.InvalidData("CCITT image is too large")
 
     def feedbytes(self, data):
         for b in data:
@@ -481,8 +488,7 @@ class CCITTG4Parser(BitParser):
 
     def _flush_line(self):
         if self.width <= self._curpos:
-            if MAX_PIXELS < self.width * (self._y + 1):
-                raise self.InvalidData("CCITT image is too large")
+            self._check_size()
             self.output_line(self._y, self._curline)
             self._y += 1
             if self.rows and self.rows <= self._y:
@@ -547,6 +553,7 @@ class CCITTG3Parser:
     BLACK = CCITTG4Parser.BLACK
     EOL = '000000000001'
     InvalidData = CCITTG4Parser.InvalidData
+    _check_size = CCITTG4Parser._check_size
 
     def __init__(self, width, bytealign=False, end_of_line=False,
                  end_of_block=True, rows=0, damaged_rows_before_error=0, k=0):
@@ -560,7 +567,7 @@ class CCITTG3Parser:
         self.bytealign = bytealign
         self.end_of_line = end_of_line
         self.end_of_block = end_of_block
-        self.rows = rows
+        self.rows = rows if rows and 0 < rows else 0
         self.damaged_rows_before_error = damaged_rows_before_error
         self._data = b''
         self._bitpos = 0
@@ -693,8 +700,7 @@ class CCITTG3Parser:
         return True
 
     def _output_line(self, line, damaged):
-        if MAX_PIXELS < self.width * (self._y + 1):
-            raise self.InvalidData("CCITT image is too large")
+        self._check_size()
         self.output_line(self._y, line)
         self._y += 1
         self._last_line = line
@@ -807,13 +813,13 @@ class CCITTFaxDecoder(CCITTG4Parser):
     def __init__(self, width, bytealign=False, reversed=False, rows=0):
         CCITTG4Parser.__init__(self, width, bytealign=bytealign, rows=rows)
         self.reversed = reversed
-        self._rows = []
+        self._rows = bytearray()
 
     def close(self):
-        return b''.join(self._rows)
+        return bytes(self._rows)
 
     def output_line(self, y, bits):
-        self._rows.append(_pack_row(bits, self.reversed))
+        self._rows.extend(_pack_row(bits, self.reversed))
 
 
 class CCITTG3FaxDecoder(CCITTG3Parser):
@@ -832,13 +838,13 @@ class CCITTG3FaxDecoder(CCITTG3Parser):
             k=k,
         )
         self.reversed = reversed
-        self._rows = []
+        self._rows = bytearray()
 
     def close(self):
-        return b''.join(self._rows)
+        return bytes(self._rows)
 
     def output_line(self, y, bits):
-        self._rows.append(_pack_row(bits, self.reversed))
+        self._rows.extend(_pack_row(bits, self.reversed))
 
 
 def ccittfaxdecode(data, params):

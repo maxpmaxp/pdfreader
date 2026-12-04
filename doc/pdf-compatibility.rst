@@ -86,9 +86,11 @@ tables come from the filter registry in the source of this version.
        Group 3 (``K`` greater than ``0``) and Group 4 (``K`` less than ``0``),
        with ``Columns``, ``Rows``, ``EndOfLine``, ``EncodedByteAlign``,
        ``EndOfBlock``, ``BlackIs1`` and ``DamagedRowsBeforeError``. To bound
-       memory and time on hostile input, ``Columns`` above 131072 and decoded
-       images above 2\ :sup:`28` pixels (32 MiB packed) are rejected as
-       undecodable, and a Group 4 stream stops at ``Rows`` when it is given.
+       memory and time on hostile input, a stream is rejected as undecodable
+       when ``Columns`` exceeds 131072, when it decodes to more than 1048576
+       rows, or when the image exceeds 2\ :sup:`30` pixels (128 MiB packed;
+       a 600 dpi A0 page is about 558 million pixels). A Group 4 stream stops
+       at ``Rows`` when it is a positive number.
    * - ``JBIG2Decode``, ``JPXDecode``
      - No
      - A warning is logged and the raw, still-encoded bytes are returned.
