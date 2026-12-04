@@ -1,6 +1,5 @@
 """Internal random-access input ownership and mmap support."""
 
-import hashlib
 import io
 import os
 import operator
@@ -84,6 +83,11 @@ class RandomAccessInput(object):
     source-file changes cannot invalidate parser reads. It therefore costs
     memory and open time proportional to the file size and does not reduce
     peak memory. Files above ``MAX_SNAPSHOT_BYTES`` use ordinary reads.
+
+    A file-backed ``mmap`` is deliberately not offered: truncating the file
+    while it is mapped makes the next page access raise SIGBUS and kill the
+    process on POSIX, Windows locks the file against replacement, and
+    measurements showed no first-page advantage over ordinary lazy reads.
     """
 
     def __init__(self, source, use_mmap=False):
@@ -144,7 +148,6 @@ class RandomAccessInput(object):
                 original_position = 0
             source.seek(0)
             read_source.seek(0)
-            snapshot_digest = hashlib.sha256()
             copied = 0
             while copied < before.st_size:
                 chunk = read_source.read(
@@ -153,19 +156,23 @@ class RandomAccessInput(object):
                 if not chunk:
                     break
                 mapping[copied:copied + len(chunk)] = chunk
-                snapshot_digest.update(chunk)
                 copied += len(chunk)
 
+            # Second pass: compare the source against the copy chunk by chunk
+            # (no hashing) so a file that changed while it was copied is
+            # detected.
             read_source.seek(0)
-            verification_digest = hashlib.sha256()
             verified = 0
+            matches = True
             while verified < before.st_size:
                 chunk = read_source.read(
                     min(1024 * 1024, before.st_size - verified)
                 )
                 if not chunk:
                     break
-                verification_digest.update(chunk)
+                if mapping[verified:verified + len(chunk)] != chunk:
+                    matches = False
+                    break
                 verified += len(chunk)
             source.seek(0)
             source.tell()
@@ -174,7 +181,7 @@ class RandomAccessInput(object):
             if (
                 copied != before.st_size
                 or verified != before.st_size
-                or snapshot_digest.digest() != verification_digest.digest()
+                or not matches
                 or _file_signature(before) != _file_signature(after)
             ):
                 mapping.close()

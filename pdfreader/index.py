@@ -44,10 +44,25 @@ class PersistentIndex(object):
     Loading is automatic only when an instance is passed to PDFDocument.
     Saving and removal are always explicit. The sidecar is a bounded binary
     envelope, never executable or object-pickled data.
+
+    ``verify`` selects how the sidecar is tied to the PDF it describes:
+
+    * ``"full"`` (default): SHA-256 of the whole file plus size, device,
+      inode and modification time.
+    * ``"content"``: SHA-256 of the whole file plus size only, so a copied or
+      touched file still matches.
+    * ``"fast"``: size, modification time and a SHA-256 over sampled blocks
+      (the head, the tail and evenly spaced blocks; the whole file when it is
+      at most 256 KiB). Cost does not grow with file size, but a change that
+      keeps the size and modification time and avoids every sampled block is
+      not detected. Sources without a modification time fall back to
+      ``"content"``.
+
+    A sidecar is only used by an index created with the same mode.
     """
 
     format_name = "pdfreader-index"
-    format_version = 1
+    format_version = 2
     max_index_bytes = 64 * 1024 * 1024
     max_xref_sections = 4096
     max_xref_entries = 2000000
@@ -56,15 +71,24 @@ class PersistentIndex(object):
     _max_container_items = 1000000
     _max_string_bytes = 4 * 1024 * 1024
 
-    def __init__(self, path):
+    #: Accepted ``verify`` modes; see the class docstring.
+    verify_modes = ("full", "content", "fast")
+
+    def __init__(self, path, verify="full"):
+        if verify not in self.verify_modes:
+            raise ValueError(
+                "verify must be one of: " + ", ".join(self.verify_modes)
+            )
         self.path = os.fsdecode(os.fspath(path))
+        self.verify = verify
         self.last_load_status = "not_loaded"
         self._last_fingerprint = None
 
     def load(self, fileobj):
         """Return validated metadata, or None for an unusable sidecar."""
         try:
-            fingerprint = _fingerprint(fileobj)
+            signature = _stat_signature(fileobj)
+            fingerprint = _fingerprint(fileobj, self.verify)
             self._last_fingerprint = fingerprint
             if not os.path.isfile(self.path):
                 self.last_load_status = "missing"
@@ -126,7 +150,7 @@ class PersistentIndex(object):
                 raise IndexFormatError("index integrity digest mismatch")
 
             data = self._decode_payload(payload, fingerprint, records)
-            if _fingerprint(fileobj) != fingerprint:
+            if not _unchanged(fileobj, self.verify, fingerprint, signature):
                 raise PersistentIndexError("PDF changed while the index was loading")
             self.last_load_status = "loaded"
             return data
@@ -171,7 +195,7 @@ class PersistentIndex(object):
                 and source_stat.st_ino == index_stat.st_ino
             ):
                 raise PersistentIndexError("index path must not replace the PDF source")
-        current_fingerprint = _fingerprint(fileobj)
+        current_fingerprint = _fingerprint(fileobj, self.verify)
         if (
             getattr(document, "_persistent_index_fingerprint", None)
             != current_fingerprint
@@ -216,7 +240,7 @@ class PersistentIndex(object):
                 target.write(encoded)
                 target.flush()
                 os.fsync(target.fileno())
-            if _fingerprint(fileobj) != current_fingerprint:
+            if _fingerprint(fileobj, self.verify) != current_fingerprint:
                 raise PersistentIndexError("PDF changed while the index was being built")
             if (
                 input_source is not None
@@ -707,7 +731,66 @@ def _metadata(fileobj):
     }
 
 
-def _fingerprint(fileobj):
+_FAST_FULL_LIMIT = 256 * 1024
+_FAST_EDGE_BYTES = 32 * 1024
+_FAST_BLOCK_BYTES = 4096
+_FAST_BLOCKS = 32
+
+
+def _stat_signature(fileobj):
+    """Return a cheap change signature, or None without a file descriptor."""
+    try:
+        stat_result = os.fstat(fileobj.fileno())
+    except (AttributeError, OSError, ValueError):
+        return None
+    return (
+        stat_result.st_dev,
+        stat_result.st_ino,
+        stat_result.st_size,
+        getattr(stat_result, "st_mtime_ns", stat_result.st_mtime),
+        getattr(stat_result, "st_ctime_ns", stat_result.st_ctime),
+    )
+
+
+def _unchanged(fileobj, verify, fingerprint, signature):
+    """Re-check the source after a load without hashing a file twice.
+
+    A file-backed source in a hashing mode is compared by its stat signature
+    (size, inode, modification and change time); the content hash was already
+    taken between two identical stat results. Sampled and in-memory sources
+    are cheap to fingerprint again, so they are compared exactly.
+    """
+    if signature is not None and verify != "fast":
+        return _stat_signature(fileobj) == signature
+    return _fingerprint(fileobj, verify) == fingerprint
+
+
+def _sample_ranges(size):
+    if size <= _FAST_FULL_LIMIT:
+        return [(0, size)]
+    ranges = [(0, _FAST_EDGE_BYTES), (size - _FAST_EDGE_BYTES, size)]
+    span = size - _FAST_EDGE_BYTES - _FAST_BLOCK_BYTES
+    for number in range(1, _FAST_BLOCKS + 1):
+        start = _FAST_EDGE_BYTES + span * number // (_FAST_BLOCKS + 1)
+        ranges.append((start, start + _FAST_BLOCK_BYTES))
+    return ranges
+
+
+def _hash_ranges(fileobj, ranges):
+    digest = hashlib.sha256()
+    for start, end in ranges:
+        fileobj.seek(start)
+        remaining = end - start
+        while remaining > 0:
+            chunk = fileobj.read(min(remaining, 1024 * 1024))
+            if not chunk:
+                raise ValueError("PDF size changed while it was sampled")
+            digest.update(chunk)
+            remaining -= len(chunk)
+    return digest.hexdigest()
+
+
+def _fingerprint(fileobj, verify="full"):
     if isinstance(fileobj, bytes):
         data = fileobj
         return {
@@ -716,9 +799,31 @@ def _fingerprint(fileobj):
             "mtime_ns": None,
             "sha256": hashlib.sha256(data).hexdigest(),
             "size": len(data),
+            "verify": "content" if verify == "fast" else verify,
         }
 
     before = _metadata(fileobj)
+    if verify == "fast" and before["mtime_ns"] is not None \
+            and before["size"] is not None:
+        try:
+            position = fileobj.tell()
+        except (AttributeError, OSError, ValueError):
+            raise ValueError("indexed PDF source must be seekable")
+        try:
+            sample = _hash_ranges(fileobj, _sample_ranges(before["size"]))
+        except (AttributeError, OSError):
+            raise ValueError("indexed PDF source must be seekable")
+        finally:
+            fileobj.seek(position)
+        if _metadata(fileobj) != before:
+            raise ValueError("PDF changed while it was being fingerprinted")
+        return {
+            "mtime_ns": before["mtime_ns"],
+            "sample_sha256": sample,
+            "size": before["size"],
+            "verify": "fast",
+        }
+
     try:
         position = fileobj.tell()
         fileobj.seek(0)
@@ -742,9 +847,16 @@ def _fingerprint(fileobj):
         raise PersistentIndexError("PDF changed while it was being fingerprinted")
     if before["size"] is not None and before["size"] != size:
         raise PersistentIndexError("PDF size changed while it was being fingerprinted")
+    if verify != "full":
+        return {
+            "sha256": digest.hexdigest(),
+            "size": size,
+            "verify": "content",
+        }
     metadata = dict(before)
     metadata["size"] = size
     metadata["sha256"] = digest.hexdigest()
+    metadata["verify"] = "full"
     return metadata
 
 
