@@ -16,8 +16,10 @@
 How to extract images from a PDF in Python with pdfreader
 =========================================================
 
-pdfreader returns the image objects stored in a PDF. It does not rasterize a
-page. A PDF holds images in two forms:
+Read this page to save the pictures embedded in a PDF, or to find out why one
+of them comes out with wrong colours or fails to convert. pdfreader returns the
+image objects stored in a PDF. It does not rasterize a page. A PDF holds images
+in two forms:
 
 * image XObjects, referenced by name from a page's resource dictionary; and
 * inline images, embedded in the page content stream between ``BI``, ``ID``
@@ -64,11 +66,16 @@ not a full PDF image decoder. This is what the current code does (read from
 Image                                     Result
 ========================================  =====================================
 Last filter ``DCTDecode`` (``DCT``) or    Pillow opens the JPEG or JPEG 2000
-``JPXDecode``                             file. Filters before the last one,
-                                          such as ``ASCIIHexDecode`` or
+``JPXDecode``                             file (JPEG 2000 needs a Pillow built
+                                          with OpenJPEG; the wheels are).
+                                          Filters before the last one, such
+                                          as ``ASCIIHexDecode`` or
                                           ``FlateDecode``, are applied first.
-Filter ``CCITTFaxDecode``, or             Mode ``1`` (1 bit per pixel) built
-``ImageMask`` true                        from the decoded data.
+Last filter ``CCITTFaxDecode``, or        Mode ``1`` (1 bit per pixel) built
+``ImageMask`` true                        from the decoded data. The ``Decode``
+                                          array ``[1 0]`` is applied here too.
+                                          ``BitsPerComponent`` must be present
+                                          (see the limits below).
 ``DeviceRGB``, ``RGB``, ``CalRGB``        Mode ``RGB``.
 ``DeviceCMYK``, ``CMYK``, ``CalCMYK``     Mode ``CMYK``.
 ``DeviceGray``, ``G``, ``CalGray``        Mode ``L``. Samples of 1, 2, 4 and 8
@@ -82,8 +89,10 @@ Filter ``CCITTFaxDecode``, or             Mode ``1`` (1 bit per pixel) built
 ``Indexed`` (``I`` in inline images)      Mode ``P`` with the palette from the
                                           lookup table, for 1, 2, 4 and 8 bits
                                           per index. The base space may be
-                                          RGB or gray (CMYK palettes are not
-                                          supported).
+                                          RGB or gray. A CMYK base converts
+                                          without an error, but the palette is
+                                          then CMYK values in a ``P`` image
+                                          and converts to wrong RGB colours.
 Any other name (``Separation``,           Mode ``P``. Colours are probably
 ``DeviceN``, ``Lab``)                     wrong; inspect the PDF attributes.
 ========================================  =====================================
@@ -94,15 +103,26 @@ also inside an array such as ``[/I /RGB 7 <...>]``, and the abbreviated filters
 
 Other limits to know about:
 
+* RGB and CMYK images are read as 8 bits per component. Gray and
+  ``Indexed`` images honour 1, 2, 4 and (gray only) 16 bits. An RGB or CMYK
+  image with another depth, for example 16 bits, converts without an error to
+  a distorted picture.
+* ``to_Pillow()`` reads ``BitsPerComponent`` from the image dictionary and has
+  no default for it. An image mask or inline mask that omits it (legal for
+  masks, where it is 1) raises ``TypeError`` for the ``ImageMask`` and
+  ``CCITTFaxDecode`` path; read ``image.filtered`` yourself in that case.
 * A colour space given as an array is read as ``[name, base, hival, lookup]``
   for ``Indexed`` and by component count for ``ICCBased``; other array colour
   spaces are treated by their family name, as in the last row of the table.
 * If the decoded data is shorter or longer than the size implied by the
   width, height and mode, the converter pads with zeros or truncates instead
   of raising. A damaged image can therefore convert to a visibly broken
-  picture without an error.
-* ``Decode`` arrays are applied to gray images only, and only the inverting
-  ``[1 0]`` form. They are not applied to other colour spaces or to JPEG data.
+  picture without an error; for example a Flate stream that cannot be
+  inflated becomes an all-zero picture (the filter logs
+  :ref:`a warning <malformed-logging>`).
+* ``Decode`` arrays are applied to gray images and to masks and CCITT images,
+  and only the inverting ``[1 0]`` form. Other ranges, other colour spaces,
+  Indexed images and JPEG data are not affected.
   ``SMask`` soft masks and ``Mask`` colour-key masks are not applied. A base
   image and its mask are separate objects.
 * The size of a JPEG image is the size stored in the JPEG data. The
@@ -122,6 +142,29 @@ You can check the colour-space mapping yourself:
   >>> from pdfreader.types.objects import Image
   >>> [Image.get_pil_colorspace(cs) for cs in ("DeviceRGB", "DeviceGrey", "DeviceGray")]
   ['RGB', 'L', 'L']
+
+The sample :download:`little-heron-lighthouse-images.pdf
+<examples/pdfs/little-heron-lighthouse-images.pdf>` has one image of each main
+kind: two palette images, an RGB image, a gray image, a stencil mask and a JPEG
+photo. This prints the stored colour space and filter next to the Pillow mode:
+
+.. doctest::
+
+  >>> heron = os.path.join(samples_dir, 'little-heron-lighthouse-images.pdf')
+  >>> with open(heron, "rb") as fd:
+  ...     viewer = SimplePDFViewer(fd)
+  ...     viewer.render()
+  ...     for name, image in sorted(viewer.canvas.images.items()):
+  ...         cs = image.ColorSpace
+  ...         cs = cs[0] if isinstance(cs, list) else cs
+  ...         pil_image = image.to_Pillow()
+  ...         print(name, image.Filter, cs, pil_image.mode, pil_image.size)
+  img0 ['FlateDecode'] Indexed P (148, 200)
+  img1 FlateDecode DeviceRGB RGB (96, 64)
+  img2 FlateDecode DeviceGray L (64, 64)
+  img3 None None 1 (64, 64)
+  img4 DCTDecode DeviceRGB RGB (48, 48)
+  img5 FlateDecode Indexed P (16, 16)
 
 For the last rows of the table, read the raw attributes (``image.ColorSpace``,
 ``image.BitsPerComponent``, ``image.filtered``) and decode them with a library
@@ -187,9 +230,24 @@ sample <examples/pdfs/library-annual-report.pdf>`:
 Common errors
 -------------
 
+:class:`~pdfreader.exceptions.ImageConversionError`
+  Raised by ``to_Pillow()`` for an ``ICCBased`` colour space whose profile
+  declares a component count other than 1, 3 or 4 (or none). It is an
+  :class:`~pdfreader.exceptions.ExtractionException`, so ``except
+  PDFException`` covers it. Read ``image.filtered`` and decode the samples
+  yourself.
+
 Pillow raises ``UnidentifiedImageError`` or ``OSError``
   Pillow could not read a ``DCTDecode`` or ``JPXDecode`` stream, for example
   because the stream is damaged or uses a JPEG variant Pillow does not support.
+
+:class:`~pdfreader.exceptions.FilterException`
+  A stream filter failed: a ``CCITTFaxDecode`` stream that is invalid or over
+  the size limits, or an earlier filter of a JPEG chain. An unknown filter name
+  raises :class:`~pdfreader.exceptions.UnsupportedFilterError`
+  (:doc:`pdf-compatibility`). Note that ``image.filtered`` of a ``DCTDecode``
+  image is the raw pixel data, not the JPEG file, and that of a ``JPXDecode``
+  or ``JBIG2Decode`` image is the still-encoded stream.
 
 Wrong colours but no error
   Compare ``image.ColorSpace`` with the table above. Unlisted colour spaces
