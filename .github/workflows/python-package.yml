@@ -5,10 +5,22 @@ on:
     branches: ["master"]
   pull_request:
 
+permissions:
+  contents: read
+
+# A newer push to the same pull request supersedes the in-progress run.
+# Pushes to master are keyed by commit, so they are never cancelled.
+concurrency:
+  group: python-package-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     container: python:${{ matrix.python-version }}
+    env:
+      PIP_CACHE_DIR: /tmp/pip-cache
     strategy:
       fail-fast: false
       matrix:
@@ -16,6 +28,11 @@ jobs:
 
     steps:
     - uses: actions/checkout@v7
+    - name: Cache pip downloads
+      uses: actions/cache@v5
+      with:
+        path: /tmp/pip-cache
+        key: pip-test-${{ matrix.python-version }}-${{ hashFiles('setup.py', 'pyproject.toml', 'requirements.txt') }}
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
@@ -39,11 +56,19 @@ jobs:
 
   package:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     container: python:3.14
+    env:
+      PIP_CACHE_DIR: /tmp/pip-cache
     steps:
     - uses: actions/checkout@v7
     - name: Check release version consistency
       run: python scripts/check_release_version.py
+    - name: Cache pip downloads
+      uses: actions/cache@v5
+      with:
+        path: /tmp/pip-cache
+        key: pip-package-3.14-${{ hashFiles('setup.py', 'pyproject.toml', 'requirements.txt') }}
     - name: Check example PDFs match their generators
       run: |
         python -m pip install -r requirements.txt
@@ -64,9 +89,17 @@ jobs:
 
   docs:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     container: python:3.12
+    env:
+      PIP_CACHE_DIR: /tmp/pip-cache
     steps:
     - uses: actions/checkout@v7
+    - name: Cache pip downloads
+      uses: actions/cache@v5
+      with:
+        path: /tmp/pip-cache
+        key: pip-docs-3.12-${{ hashFiles('doc/requirements.txt', 'requirements.txt') }}
     - name: Install documentation dependencies
       run: |
         python -m pip install --upgrade pip
@@ -96,9 +129,17 @@ jobs:
     # Informational only: external sites can be down or rate-limit CI runners.
     runs-on: ubuntu-latest
     continue-on-error: true
+    timeout-minutes: 30
     container: python:3.12
+    env:
+      PIP_CACHE_DIR: /tmp/pip-cache
     steps:
     - uses: actions/checkout@v7
+    - name: Cache pip downloads
+      uses: actions/cache@v5
+      with:
+        path: /tmp/pip-cache
+        key: pip-docs-3.12-${{ hashFiles('doc/requirements.txt', 'requirements.txt') }}
     - name: Install documentation dependencies
       run: |
         python -m pip install --upgrade pip
