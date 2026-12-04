@@ -70,6 +70,16 @@ The viewer exposes the same document-level metadata through
   ...     viewer.metadata['Title']
   'Marrowfield spring planting notice'
 
+Encrypted files
+~~~~~~~~~~~~~~~
+
+Strings of an encrypted PDF are decrypted with the password given to
+:class:`~pdfreader.document.PDFDocument`. Decrypted strings are always byte
+strings, also when the file stores them as hexadecimal strings, so
+``metadata`` returns readable text for ``/Title`` and the other Info entries.
+Strings of the encryption dictionary, the trailer ``/ID`` and the ``/Contents``
+of signature dictionaries are never encrypted and stay as stored.
+
 Read metadata from the command line
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
