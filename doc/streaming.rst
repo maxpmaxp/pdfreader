@@ -8,7 +8,9 @@
 Stream selected page extraction
 ===============================
 
-Use :meth:`~pdfreader.viewer.SimplePDFViewer.stream_pages` when a sequential
+``SimplePDFViewer.stream_pages`` yields one plain-data record per page and
+releases that page's canvas before moving on, so memory does not grow with page
+count. Use :meth:`~pdfreader.viewer.SimplePDFViewer.stream_pages` when a sequential
 consumer should process one page at a time instead of retaining the complete
 set of rendered canvases. The default record contains text summaries and is a
 plain mapping that can be serialized as JSON::
@@ -25,6 +27,30 @@ plain mapping that can be serialized as JSON::
               print(json.dumps(page))
       finally:
           pages.close()
+
+A runnable example on a bundled sample, using the iterator as a context
+manager:
+
+.. testsetup::
+
+   import json
+   import os.path
+   from pdfreader import SimplePDFViewer
+   file_name = os.path.join(samples_dir, "annot-sample.pdf")
+
+.. doctest::
+
+   >>> with open(file_name, "rb") as stream:
+   ...     viewer = SimplePDFViewer(stream)
+   ...     with viewer.stream_pages(categories=("text", "annotations")) as pages:
+   ...         for page in pages:
+   ...             print(page["page_number"], page["text"]["strings"][:3],
+   ...                   len(page["annotations"]))
+   ...             print(sorted(page))
+   ...             print(isinstance(json.dumps(page), str))
+   1 ['W', 'h', 'a'] 3
+   ['annotations', 'categories', 'page_number', 'text']
+   True
 
 The selected category names are explicit extraction intents:
 
@@ -63,6 +89,51 @@ cache, and resolved page state while keeping the viewer and its input open.
 The ordinary ``SimplePDFViewer`` iterator and cache defaults are unchanged.
 The record owns all selected plain-data values; a ``full_rendering`` canvas is
 owned by that record and must be released by the consumer.
+
+Limits and behavior to know
+---------------------------
+
+* **One active iterator per viewer.** Creating a second
+  ``stream_pages`` iterator while the first is open raises ``RuntimeError``.
+  Close the first (or finish it) before starting another.
+* **The viewer's state is reset.** Creating the iterator clears the viewer's
+  canvas cache, decoder cache, and cached page state, and closing it clears
+  them again. Do not interleave ``navigate``, ``render``, or reads of
+  ``viewer.canvas`` with an active iterator and expect earlier results; the
+  iterator drives the viewer.
+* **Cancellation is cooperative only through the iterator.** There is no event,
+  visitor, or callback API and no timeout. Stop by calling ``close()`` or by
+  leaving the ``with`` block or ``for`` loop (``break``); the page being
+  interpreted when you do so is not interrupted.
+* **It is sequential.** Records come in page order starting at ``start_page``
+  (default 1); there is no parallel mode.
+* **Records are independent.** Records you already received stay valid after
+  an error or after ``close()``.
+
+Verify the single-iterator rule and early stop:
+
+.. doctest::
+
+   >>> with open(os.path.join(samples_dir, "tutorial-example.pdf"), "rb") as stream:
+   ...     viewer = SimplePDFViewer(stream)
+   ...     first = viewer.stream_pages(categories="text")
+   ...     try:
+   ...         viewer.stream_pages()
+   ...     except RuntimeError as error:
+   ...         print(error)
+   ...     print(next(first)["page_number"])
+   ...     first.close()
+   ...     print(first.closed, list(first))
+   only one active streaming iterator is supported per viewer
+   1
+   True []
+   >>> with open(os.path.join(samples_dir, "tutorial-example.pdf"), "rb") as stream:
+   ...     viewer = SimplePDFViewer(stream)
+   ...     print([page["page_number"] for page in viewer.stream_pages(start_page=14)])
+   [14, 15]
+
+Closing and errors
+------------------
 
 Call ``close()`` when stopping early, or use the iterator as a context manager.
 Page navigation and interpretation exceptions are propagated unchanged after

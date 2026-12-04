@@ -1,7 +1,7 @@
 .. meta::
-   :description: Browse raw PDF objects and locate objects by number and generation with PDFDocument.
+   :description: How to read the raw objects of a PDF in Python with pdfreader: catalog, page tree, streams, and lookup by object number and generation. Tested examples.
    :google-site-verification: JxOmE0CjwDilnJCbNX5DOrH78HKS6snrAxA1SGvyAzs
-   :og:title: Browse and locate raw PDF objects
+   :og:title: How to read raw PDF objects in Python (catalog, pages, streams)
    :og:description: Use PDFDocument for direct object access and lookup by object number and generation.
    :og:site_name: pdfreader documentation
    :og:type: article
@@ -14,11 +14,25 @@
   file_name = os.path.join(samples_dir, 'tutorial-example.pdf')
 
 
-Browse raw PDF objects
-======================
+How to read raw PDF objects in Python
+=====================================
 
-Use :class:`~pdfreader.document.PDFDocument` when you need raw PDF objects or
-must locate an object by its number and generation.
+Use :class:`~pdfreader.document.PDFDocument` when you need the objects a PDF
+is built from: the catalog, the page tree, dictionaries, streams, and objects
+identified by number and generation. The shortest answer:
+
+.. doctest::
+
+  >>> with open(file_name, "rb") as fd:
+  ...     doc = PDFDocument(fd)
+  ...     page = doc.page(1)
+  ...     print(doc.root.Type, page.Type, len(list(doc.pages())))
+  Catalog Page 15
+
+Dictionary keys are attributes, objects load on first access, and
+``doc.pages()`` iterates every page. Read this page's sections for streams and
+lookup by object number. For decoded page content instead of raw objects, use
+:doc:`document_vs_viewer`.
 
 Access document objects
 -----------------------
@@ -105,3 +119,33 @@ values to locate an object:
   >>> obj = doc.build(raw_obj)
   >>> obj.Type
   'Catalog'
+
+Look up an object that does not exist
+-------------------------------------
+
+``locate_object`` does not raise for an unknown object number. It logs an
+error and returns ``None``, so check the result:
+
+.. doctest::
+
+  >>> doc.locate_object(99999, 0) is None
+  True
+
+Common errors
+-------------
+
+``IndexError`` from ``doc.page(n)``
+  The page number is out of range. Pages are numbered from 1.
+
+Attribute is ``None``
+  PDF names are case-sensitive and many keys are optional; a misspelled key
+  also returns ``None`` instead of raising.
+
+Garbage or truncated input
+  Non-PDF bytes raise at ``PDFDocument(...)`` time (``TypeError`` for random
+  bytes in this release, not a ``PDFException``). For the
+  exception hierarchy and recovery notes, see :doc:`../malformed-pdfs`. For
+  encrypted files, pass ``password=...``; a missing password raises
+  ``InvalidPasswordError``.
+
+See :doc:`index` for other tasks.

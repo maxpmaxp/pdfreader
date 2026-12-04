@@ -1,39 +1,43 @@
 ---
 name: Bug report
 about: Create a report to help us improve
-title: "[BUG]"
+title: "[BUG] "
 labels: bug
 assignees: maxpmaxp
 
 ---
 
+**Do not attach private or confidential PDFs.** Public issues are visible to everyone.
+If your file is sensitive, reduce it to a minimal PDF that still reproduces the problem
+(see CONTRIBUTING.rst, "Reporting a bug"), or describe its structure instead.
+
 **Describe the bug**
 A clear and concise description of what the bug is.
 
 **To Reproduce**
-Code snippet and steps to reproduce the behavior:
-```
-<your code>
+A short, self-contained snippet:
+```python
+from pdfreader import PDFDocument
+
+fd = open("minimal.pdf", "rb")
+doc = PDFDocument(fd)
 ```
 
-Error:
+**Traceback / actual output**
 ```
-<stacktrace>
+<full traceback>
 ```
 
-**PDF file**
-Please attach the file you see the issue with.
+**Minimal, non-confidential PDF**
+Attach it (zip it if GitHub refuses the extension) or link to it.
 
 **Expected behavior**
-A clear and concise description of what you expected to happen.
+What you expected to happen.
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+**Environment**
+ - pdfreader version [`python -c "import pdfreader; print(pdfreader.__version__)"`]:
+ - Python version [`python --version`]:
+ - OS:
 
-**Desktop (please complete the following information):**
- - Pdfreader version [output of `python -c "import pdfreader; print(pdfreader.__version__)"`]
- - OS: [e.g. ubuntu-22.04]
- - Python [e.g. 3.12]
- 
 **Additional context**
-Add any other context about the problem here.
+Anything else that helps.

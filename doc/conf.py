@@ -100,7 +100,11 @@ html_theme_options = {
 }
 
 # Additional static files.
-html_static_path = ['examples/img', 'examples/downloads', 'examples/pdfs']
+html_static_path = ['examples/img', 'examples/pdfs']
+# Canonical URL base: lets Sphinx emit <link rel="canonical"> on every page.
+html_baseurl = 'https://pdfreader.readthedocs.io/en/latest/'
+# Files copied verbatim to the site root (robots.txt, llms.txt).
+html_extra_path = ['_extra']
 
 # The name for this set of Sphinx documents.  If None, it defaults to
 # "<project> v<release> documentation".
@@ -182,3 +186,52 @@ intersphinx_mapping = {
     'gevent': ('http://www.gevent.org/', None),
     'py': ('https://docs.python.org/3/', None),
 }
+
+intersphinx_timeout = 10
+
+# -- Link checking (sphinx-build -b linkcheck) ------------------------------------
+
+linkcheck_timeout = 15
+linkcheck_retries = 3
+linkcheck_workers = 5
+linkcheck_anchors = False  # GitHub renders anchors with JavaScript
+linkcheck_ignore = [
+    r'https://github\.com/maxpmaxp/pdfreader/(issues|pull)/new.*',
+    r'https://github\.com/maxpmaxp/pdfreader/releases/new.*',
+    r'https?://localhost.*',
+    r'https?://127\.0\.0\.1.*',
+]
+
+# -- Structured data (JSON-LD) -------------------------------------------------
+#
+# Every HTML page gets one schema.org SoftwareSourceCode block describing the
+# project. Only facts that are true of the repository are emitted.
+
+import json
+
+_STRUCTURED_DATA = {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareSourceCode',
+    'name': 'pdfreader',
+    'description': ('Read-only, pure-Python library for parsing PDF files and '
+                    'extracting text, images, forms, annotations, fonts and '
+                    'metadata.'),
+    'programmingLanguage': 'Python',
+    'license': 'https://opensource.org/licenses/MIT',
+    'codeRepository': 'https://github.com/maxpmaxp/pdfreader',
+    'url': 'https://pdfreader.readthedocs.io/en/latest/',
+    'sameAs': ['https://pypi.org/project/pdfreader/'],
+    'version': release,
+}
+
+
+def _add_structured_data(app, pagename, templatename, context, doctree):
+    # Escape "</" so the payload can never terminate the script element.
+    payload = json.dumps(_STRUCTURED_DATA, indent=2).replace('</', '<\\/')
+    tag = '\n<script type="application/ld+json">\n%s\n</script>\n' % payload
+    context['metatags'] = context.get('metatags', '') + tag
+
+
+def setup(app):
+    app.connect('html-page-context', _add_structured_data)
+    return {'parallel_read_safe': True, 'parallel_write_safe': True}

@@ -59,6 +59,21 @@ and page numbers and font resource names provide bounded context. Use
 ``viewer.glyph_diagnostics.clear()`` to discard collected records without
 disabling collection.
 
+Diagnostics limits:
+
+* Entries are deduplicated by font, raw code, ``cid`` and ``gid``. Repeats
+  increment ``count``.
+* Each entry keeps at most 16 distinct page numbers and 16 distinct resource
+  names; ``contexts_truncated`` becomes ``True`` when more were seen.
+* There is no cap on the number of distinct entries, so a document with many
+  fonts and unmapped codes grows the collection. Call ``clear()`` between
+  pages if that matters, or use :doc:`streaming` with the ``diagnostics``
+  category, which clears per page.
+* A code is recorded before the resolver runs, so codes your resolver maps
+  still appear in the diagnostics.
+* The collection is a plain ordered dictionary with no locking. Use one viewer
+  per thread.
+
 ``font_key`` is a stable identity within the current document. ``font_name``
 is display metadata and may be missing or duplicated. ``raw_code`` contains
 the original bytes; ``code_hex`` is the same value formatted as uppercase
@@ -97,24 +112,82 @@ Choose an unknown-glyph policy
 ------------------------------
 
 ``unknown_glyph_policy`` controls codes that reliable PDF mappings and the
-custom resolver do not handle:
+custom resolver do not handle. The accepted values are exactly ``legacy``,
+``diagnose``, ``replace``, ``escape``, and ``raise``; any other value (for
+example ``"warn"`` or ``"strict"``) raises ``ValueError``.
 
 ``legacy``
   Preserve pdfreader's historical fallback. This is the default.
 
 ``diagnose``
-  Preserve the legacy fallback and collect structured diagnostics.
+  Preserve the legacy fallback and collect structured diagnostics (it enables
+  collection, like ``collect_glyph_diagnostics=True``).
 
 ``replace``
   Emit ``unknown_glyph_replacement``. The default replacement is ``�``.
 
 ``escape``
   Emit every raw byte as an ASCII escape. For example, ``8005`` becomes
-  ``\\x80\\x05``.
+  ``\x80\x05``.
 
 ``raise``
   Raise :class:`~pdfreader.UnknownGlyphError`. Inspect ``error.glyph`` for the
   structured font and source-code information.
+
+Precedence for one unresolved code, in order:
+
+1. Reliable PDF mappings (``ActualText``, ``ToUnicode``, encodings).
+2. ``glyph_resolver``, if given. A string (including ``""``) is used as is and
+   the policy is not consulted. ``None`` falls through to the policy.
+3. ``unknown_glyph_policy``.
+
+A resolver that returns a non-string, non-``None`` value raises ``TypeError``.
+Any exception raised inside the resolver propagates to the caller unchanged;
+pdfreader does not catch it.
+
+The example PDF ``example-font.pdf`` has one unmapped code, byte ``67``, in the
+text after ``(503)648-0766``. The helper below shows what each setting emits at
+that position:
+
+.. testsetup::
+
+   import os.path
+   from pdfreader import SimplePDFViewer, UnknownGlyphError
+   sample = os.path.join(samples_dir, "example-font.pdf")
+
+   def around(**options):
+       with open(sample, "rb") as stream:
+           viewer = SimplePDFViewer(stream, **options)
+           viewer.navigate(1)
+           viewer.render()
+           text = "".join(viewer.canvas.strings)
+       start = text.index("0766") + 4
+       return text[start:start + 8]
+
+.. doctest::
+
+   >>> print(around())
+   gFax(503
+   >>> print(around(unknown_glyph_policy="replace"))
+   �Fax(503
+   >>> print(around(unknown_glyph_policy="replace", unknown_glyph_replacement="[?]"))
+   [?]Fax(5
+   >>> print(around(unknown_glyph_policy="escape"))
+   \x67Fax(
+   >>> print(around(glyph_resolver=lambda info: "G", unknown_glyph_policy="raise"))
+   GFax(503
+   >>> print(around(glyph_resolver=lambda info: None, unknown_glyph_policy="replace"))
+   �Fax(503
+   >>> try:
+   ...     around(unknown_glyph_policy="raise")
+   ... except UnknownGlyphError as error:
+   ...     print(error.glyph.code_hex, error.glyph.font_key)
+   67 object:32:0
+   >>> try:
+   ...     around(unknown_glyph_policy="warn")
+   ... except ValueError as error:
+   ...     print(error)
+   unknown_glyph_policy must be one of: legacy, diagnose, replace, escape, raise
 
 For pipelines that must never silently accept an unresolved character::
 

@@ -1,0 +1,43 @@
+# pdfreader
+
+> pdfreader is a read-only, pure-Python library (MIT license, Python 3.6-3.14) for parsing PDF files and extracting decoded text, images, forms, annotations, fonts, CMaps, metadata, and raw PDF objects. It needs no external PDF engine. Text follows PDF content-stream order; it is not reflowed into visual lines, columns, or tables. It does not create, edit, merge, split, rasterize, or OCR PDFs.
+
+Install: `python -m pip install pdfreader`. Command line: `pdfreader --json document.pdf`.
+
+## Start here
+
+- [Install pdfreader](https://pdfreader.readthedocs.io/en/latest/installation.html): pip commands and supported Python versions.
+- [Tutorial](https://pdfreader.readthedocs.io/en/latest/tutorial.html): open a PDF, choose PDFDocument or SimplePDFViewer, extract content.
+- [Frequently asked questions](https://pdfreader.readthedocs.io/en/latest/faq.html): scanned PDFs, reading order, passwords, memory, garbled text.
+- [Command-line interface](https://pdfreader.readthedocs.io/en/latest/cli.html): `pdfreader` / `python -m pdfreader` with a versioned JSON report.
+
+## Task guides
+
+- [Text extraction and unknown-glyph diagnostics](https://pdfreader.readthedocs.io/en/latest/text-extraction.html)
+- [Extract images](https://pdfreader.readthedocs.io/en/latest/images.html)
+- [Read metadata](https://pdfreader.readthedocs.io/en/latest/metadata.html)
+- [Task-based recipes](https://pdfreader.readthedocs.io/en/latest/examples/task-recipes.html)
+- [Integration recipes: FastAPI, batch jobs, streams, OCR fallback](https://pdfreader.readthedocs.io/en/latest/examples/integration-recipes.html)
+- [PDFDocument vs SimplePDFViewer](https://pdfreader.readthedocs.io/en/latest/examples/document_vs_viewer.html)
+
+## Large files and reliability
+
+- [Large-PDF performance and bounded caches](https://pdfreader.readthedocs.io/en/latest/large-files.html)
+- [Stream extraction page by page](https://pdfreader.readthedocs.io/en/latest/streaming.html)
+- [Persistent indexes for repeated opens](https://pdfreader.readthedocs.io/en/latest/persistent-index.html)
+- [Diagnose malformed PDFs](https://pdfreader.readthedocs.io/en/latest/malformed-pdfs.html)
+- [PDF version compatibility](https://pdfreader.readthedocs.io/en/latest/pdf-compatibility.html)
+
+## Reference
+
+- [API reference](https://pdfreader.readthedocs.io/en/latest/api/index.html)
+- [Compare pdfreader, pypdf, pdfplumber, and PyMuPDF](https://pdfreader.readthedocs.io/en/latest/comparison.html)
+
+## Optional
+
+- [Source code](https://github.com/maxpmaxp/pdfreader)
+- [Issue tracker](https://github.com/maxpmaxp/pdfreader/issues)
+- [PyPI](https://pypi.org/project/pdfreader/)
+- [Contributing guide](https://github.com/maxpmaxp/pdfreader/blob/master/CONTRIBUTING.rst)
+- [Security policy](https://github.com/maxpmaxp/pdfreader/blob/master/SECURITY.md)
+- [Changelog](https://github.com/maxpmaxp/pdfreader/blob/master/CHANGELOG.txt)

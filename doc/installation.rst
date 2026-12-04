@@ -24,6 +24,10 @@ Verify that the package is available::
 
   python -c "import pdfreader; print(pdfreader.version)"
 
+The command prints the installed version. pip also installs the required
+dependencies (Pillow, pycryptodome, python-dateutil, and bitarray).
+No external PDF engine is needed.
+
 If your system has several Python installations, replace ``python`` with the
 specific interpreter name, such as ``python3.12``.
 

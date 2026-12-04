@@ -104,9 +104,14 @@ Using the repository's bundled fixtures on one pinned benchmark environment:
 
 ## Release sequence
 
-- **0.1.16:** test and packaging foundation, parser and decoder correctness
+Both releases below are published (see `CHANGELOG.txt` for the authoritative
+list of changes). The issue numbers and lanes above are plans and priorities,
+not commitments or a delivery schedule; check the GitHub issue tracker for the
+current state of each item.
+
+- **0.1.16 (released):** test and packaging foundation, parser and decoder correctness
   fixes, CCITT Group 3 support, and backward-compatible annotations and grouped
   text APIs, plus documented and tested PDF 2.0 header recognition.
-- **0.2.0:** decoder and parser performance improvements, bounded caches,
+- **0.2.0 (released):** decoder and parser performance improvements, bounded caches,
   structured glyph diagnostics, custom glyph resolution policies, correctness
   fixes, and the documented PDF 2.0 compatibility boundary.

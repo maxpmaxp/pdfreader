@@ -7,22 +7,107 @@ Contributing to pdfreader
 * Code patches
 * Bug reports
 * Patch reviews
-* Introduce new features
+* New features
 * Documentation improvements
 
+*pdfreader* uses GitHub `issues <https://github.com/maxpmaxp/pdfreader/issues>`_
+to keep track of bugs and feature requests. It is a read-only PDF parser: creating,
+editing, rasterizing or OCR-ing PDFs is out of scope (see ``ROADMAP.md``).
 
-*pdfreader* uses GitHub `issues <https://github.com/maxpmaxp/pdfreader/issues>`_ to keep track of bugs,
-feature requests, etc.
+Development setup
+=================
 
-Tests and coverage
+Python 3.6 or newer is supported; CI runs 3.6 through 3.14. From a clone::
+
+    python -m venv .venv
+    . .venv/bin/activate
+    python -m pip install -e ".[test,docs,typing]"
+
+The extras are ``test`` (coverage, flake8), ``docs`` (Sphinx) and ``typing`` (mypy,
+used by the stub check).
+
+Running the checks
 ==================
 
-Install the test dependencies and run the complete suite with branch coverage::
+Run these before opening a pull request; CI runs the same commands.
 
-    python -m pip install ".[test]"
+Unit tests with branch coverage::
+
     python -m coverage run -m pdfreader.tests
     python -m coverage report
 
-The coverage configuration in ``pyproject.toml`` enforces the repository's
-current coverage floor. The floor is a ratchet: changes must preserve or
-improve the measured coverage rather than lowering the configured threshold.
+``python -m pdfreader.tests`` alone runs the suite without coverage.
+
+The coverage floor is ``fail_under`` in ``pyproject.toml`` (currently 82). It is a
+fixed minimum, not a ratchet: ``coverage report`` fails below it, and nothing
+forces it upwards automatically. New code should still come with tests; do not
+lower the floor to make a change pass.
+
+Public type stubs (``*.pyi``) and API examples::
+
+    python scripts/check_stubs.py
+
+Run it whenever you change the public API, and update the stubs together with the code.
+
+flake8 (the first command is blocking in CI, the second is advisory)::
+
+    flake8 pdfreader benchmarks setup.py doc/conf.py --count --select=E9,F63,F7,F82 --show-source --statistics
+    flake8 pdfreader benchmarks setup.py doc/conf.py --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+
+Every bug fix needs a focused regression test.
+
+Building the documentation
+==========================
+
+From the repository root::
+
+    python -m sphinx -W --keep-going -E -b html doc doc/_build/html
+    python -m sphinx -E -b doctest doc doc/_build/doctest
+    python -m sphinx -E -b linkcheck doc doc/_build/linkcheck
+
+The HTML build must be warning-free (``-W`` turns warnings into errors) and the
+doctest build must report 0 failures; both are enforced in CI and on Read the Docs.
+The link check is informational, because external sites can be down or rate-limit
+CI runners; fix real broken links when you see them.
+
+Writing documentation
+=====================
+
+* Make examples executable. Prefer ``.. doctest::`` blocks (with
+  ``.. testsetup::`` / ``.. testcleanup::`` when needed) over plain code blocks, so
+  that the doctest build proves the example still works.
+* Use the sample PDFs in ``doc/examples/pdfs`` via the ``samples_dir`` variable that
+  ``doc/conf.py`` injects into every doctest. Add a new sample only if no existing
+  one demonstrates the behavior.
+* Never add private or confidential PDFs, in docs, tests or fixtures. A sample must be
+  small, minimal and redistributable, ideally generated or reduced by hand.
+* Describe what the library does today. Do not promise reading-order reflow, table
+  detection, OCR or PDF editing; pdfreader returns text in content-stream order.
+* Keep API reference pages (``doc/api``) in sync with the code, and add new pages to a
+  ``toctree``.
+
+Reporting a bug
+===============
+
+Open an issue using the bug report template and include:
+
+1. the pdfreader version (``python -c "import pdfreader; print(pdfreader.__version__)"``),
+   Python version and OS;
+2. a short, self-contained snippet that reproduces the problem;
+3. the full traceback or the actual versus expected output;
+4. a **minimal, non-confidential PDF**.
+
+Issues are public. Do not attach documents containing personal, financial or other
+confidential data. If your file is sensitive, reduce it to the smallest PDF that still
+reproduces the problem: keep only the failing page (for example with a PDF page
+extractor), replace real text with dummy text, and confirm that the error remains. If
+that is not possible, describe the structure (producer, filters, fonts, encryption)
+instead. For vulnerabilities, follow ``SECURITY.md`` rather than opening a public issue.
+
+Pull requests
+=============
+
+* Keep each pull request focused: one fix, feature or maintenance change.
+* Do not change the release version or ``CHANGELOG.txt`` in a regular pull request;
+  maintainers do that in the release pull request (see ``RELEASING.md``).
+* Add tests and documentation for new behavior, and run the checks above.
