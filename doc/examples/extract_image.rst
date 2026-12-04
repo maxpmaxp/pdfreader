@@ -31,14 +31,13 @@ Shortest answer: render the page and call ``to_Pillow()`` on each image.
   ...         print(name, pil_image.mode, pil_image.size)
   img0 P (148, 200)
   img1 RGB (96, 64)
-  img2 P (64, 64)
+  img2 L (64, 64)
   img3 1 (64, 64)
   img4 RGB (48, 48)
   img5 P (16, 16)
 
 The sample page holds six images: a palette logo (``img0``), an RGB badge
-(``img1``), a ``DeviceGray`` chart (``img2``, mode ``P`` because of the
-limit described in :doc:`../images`), a stencil mask (``img3``), a JPEG
+(``img1``), a ``DeviceGray`` chart (``img2``, mode ``L``), a stencil mask (``img3``), a JPEG
 photo (``img4``) and a tiny palette image with an inline lookup table
 (``img5``).
 
@@ -46,7 +45,7 @@ The tutorial covers :ref:`tutorial-images`. This guide focuses on image
 XObjects, the viewer's image collections, and image masks. Read
 :doc:`../images` before relying on ``to_Pillow()`` for other files: it lists
 the colour spaces and filters that are converted, and the cases (for example
-``DeviceGray`` images and filter chains ending in ``DCTDecode``) that are not.
+``Separation`` or ``DeviceN`` colour spaces) that are not.
 
 Extract an image XObject
 ------------------------
