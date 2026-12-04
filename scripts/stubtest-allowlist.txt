@@ -34,7 +34,7 @@ pdfreader(\.viewer)?(\.simple)?\.SimplePDFViewer\.(canvas|current_page_number)
 # Module-level helper constants of pdfreader.pillow, module loggers, and
 # pdfreader.types.constants (the PostScript glyph name table) are
 # implementation details, not public API.
-pdfreader\.pillow\.(CCITT_FILTERS|DCT_JPX_FILTERS|GRAY_INVERT_TABLE|INLINE_COLORSPACES|MAX_PADDING|log)
+pdfreader\.pillow\.(CCITT_FILTERS|DCT_JPX_FILTERS|GRAY_INVERT_TABLE|INLINE_COLORSPACES|MAX_PADDING|PASSTHROUGH_FILTERS|log)
 pdfreader\.types(\.native|\.xref)?\.log
 pdfreader\.types\.constants
 

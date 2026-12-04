@@ -19,6 +19,8 @@ INLINE_COLORSPACES = {
 # Names and inline image abbreviations of the image filters handled by to_Pillow
 DCT_JPX_FILTERS = ('DCTDecode', 'DCT', 'JPXDecode')
 CCITT_FILTERS = ('CCITTFaxDecode', 'CCF')
+# Filters that return the encoded data unchanged (no decoder is implemented)
+PASSTHROUGH_FILTERS = ('JBIG2Decode',)
 GRAY_INVERT_TABLE = tuple(range(255, -1, -1))
 # Missing image data is padded with zeros (broken images are still converted),
 # but only up to this many bytes or to the size of the data that is present,
@@ -96,14 +98,25 @@ class PILImageMixin(object):
             raw = apply_filter_multi(Array(filters[:-1]), raw, params)
         return raw
 
-    @staticmethod
-    def _check_declared_size(size, expected_size, available):
+    def _is_passthrough(self):
+        """ True when the last filter does not decode the data (JBIG2Decode returns the encoded
+            bytes), so the length of `filtered` says nothing about the bitmap size """
+        filters = self.Filter
+        if isinstance(filters, Array):
+            filters = filters[-1] if filters else None
+        return filters in PASSTHROUGH_FILTERS
+
+    def _check_declared_size(self, size, expected_size, available):
         """ Rejects a declared image size that the decoded data cannot back, before anything
             proportional to the declared size is allocated.
 
             expected_size is the number of bytes the declared Width, Height, components and bit
-            depth need, available is the number of bytes decoded from the stream. Shortage up to
-            max(MAX_PADDING, available) is tolerated and padded with zeros by the callers. """
+            depth need, available is the number of bytes decoded from the stream.
+
+            Shortage up to max(MAX_PADDING, available) is tolerated and padded with zeros by the
+            callers, so an image whose data backs the declared size is never rejected for being
+            large. For passthrough filters the data length is meaningless; only the Pillow pixel
+            limit protects memory there. """
         width, height = size
         if not (isinstance(width, int) and isinstance(height, int)):
             return
@@ -112,12 +125,14 @@ class PILImageMixin(object):
                 "Invalid image size {}x{}; recovery_action: skip the image".format(width, height)
             )
         limit = Image.MAX_IMAGE_PIXELS
-        if limit is not None and width * height > 2 * limit:
-            raise ImageConversionError(
-                "Declared image size {}x{} ({} pixels) exceeds the Pillow limit of {} pixels; "
-                "recovery_action: skip the image or raise PIL.Image.MAX_IMAGE_PIXELS".format(
-                    width, height, width * height, 2 * limit)
-            )
+        if self._is_passthrough():
+            if limit is not None and width * height > 2 * limit:
+                raise ImageConversionError(
+                    "Declared image size {}x{} ({} pixels) exceeds the Pillow limit of {} pixels "
+                    "and the data is not decoded; recovery_action: skip the image or raise "
+                    "PIL.Image.MAX_IMAGE_PIXELS".format(width, height, width * height, 2 * limit)
+                )
+            return
         if expected_size - available > max(MAX_PADDING, available):
             raise ImageConversionError(
                 "Declared image size {}x{} needs {} bytes but only {} bytes are available; "

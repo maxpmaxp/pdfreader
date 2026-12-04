@@ -274,7 +274,7 @@ class TestDeclaredSizeGuard(unittest.TestCase):
 
     def test_huge_gray_is_rejected_with_sizes(self):
         self.assert_rejected(
-            b"/Width 100000 /Height 100000 /ColorSpace /DeviceGray /BitsPerComponent 8", message="pixels")
+            b"/Width 100000 /Height 100000 /ColorSpace /DeviceGray /BitsPerComponent 8", message="needs")
         self.assert_rejected(
             b"/Width 8000 /Height 8000 /ColorSpace /DeviceGray /BitsPerComponent 8",
             message="needs 64000000 bytes but only 3 bytes")
@@ -300,23 +300,73 @@ class TestDeclaredSizeGuard(unittest.TestCase):
 
     def test_huge_image_mask_is_rejected(self):
         self.assert_rejected(
-            b"/Width 100000 /Height 100000 /ImageMask true /BitsPerComponent 1", message="pixels")
+            b"/Width 100000 /Height 100000 /ImageMask true /BitsPerComponent 1", message="needs")
         self.assert_rejected(b"/Width 8000 /Height 8000 /ImageMask true /BitsPerComponent 1")
 
-    def test_pillow_pixel_limit_is_an_image_conversion_error(self):
+    def test_fully_backed_image_above_pixel_limit_is_converted(self):
+        original = Image.MAX_IMAGE_PIXELS
+        Image.MAX_IMAGE_PIXELS = 100
+        try:
+            pil = xobject_image(
+                b"/Width 100 /Height 100 /ColorSpace /DeviceGray /BitsPerComponent 8",
+                bytes(10000)).to_Pillow()
+            self.assertEqual(pil.size, (100, 100))
+            pil = xobject_image(
+                b"/Width 100 /Height 100 /ImageMask true /BitsPerComponent 1 /Filter /FlateDecode",
+                zlib.compress(bytes(1300))).to_Pillow()
+            self.assertEqual(pil.size, (100, 100))
+        finally:
+            Image.MAX_IMAGE_PIXELS = original
+
+    def test_unbacked_image_above_pixel_limit_is_rejected(self):
+        original = Image.MAX_IMAGE_PIXELS
+        Image.MAX_IMAGE_PIXELS = 100
+        try:
+            # more than 2 * MAX_PADDING bytes are missing
+            self.assert_rejected(
+                b"/Width 3000 /Height 3000 /ColorSpace /DeviceGray /BitsPerComponent 8",
+                message="needs")
+        finally:
+            Image.MAX_IMAGE_PIXELS = original
+
+    def test_jbig2_page_with_small_encoded_data_is_not_rejected(self):
+        # JBIG2Decode returns the encoded bytes, their length says nothing about the bitmap
+        pil = xobject_image(
+            b"/Width 2480 /Height 3508 /ColorSpace /DeviceGray /BitsPerComponent 1"
+            b" /Filter /JBIG2Decode", bytes(30000)).to_Pillow()
+        self.assertEqual(pil.size, (2480, 3508))
+
+    def test_jbig2_above_pixel_limit_is_rejected(self):
         original = Image.MAX_IMAGE_PIXELS
         Image.MAX_IMAGE_PIXELS = 100
         try:
             self.assert_rejected(
-                b"/Width 100 /Height 100 /ColorSpace /DeviceGray /BitsPerComponent 8",
-                bytes(10000), message="limit")
-            # within the limit the image is converted
-            pil = xobject_image(
-                b"/Width 10 /Height 10 /ColorSpace /DeviceGray /BitsPerComponent 8",
-                bytes(100)).to_Pillow()
-            self.assertEqual(pil.size, (10, 10))
+                b"/Width 100 /Height 100 /ColorSpace /DeviceGray /BitsPerComponent 1"
+                b" /Filter /JBIG2Decode", message="not decoded")
         finally:
             Image.MAX_IMAGE_PIXELS = original
+
+    def test_large_uniform_flate_images_are_converted(self):
+        cases = (
+            (b"/ColorSpace /DeviceGray /BitsPerComponent 8", 4000 * 3000, "L"),
+            (b"/ColorSpace /DeviceRGB /BitsPerComponent 8", 4000 * 3000 * 3, "RGB"),
+            (b"/ColorSpace /DeviceCMYK /BitsPerComponent 8", 4000 * 3000 * 4, "CMYK"),
+            (b"/ColorSpace /DeviceGray /BitsPerComponent 1", 500 * 3000, "L"),
+            (b"/ImageMask true /BitsPerComponent 1", 500 * 3000, "1"),
+        )
+        for entries, size, mode in cases:
+            pil = xobject_image(
+                b"/Width 4000 /Height 3000 /Filter /FlateDecode " + entries,
+                zlib.compress(bytes(size))).to_Pillow()
+            self.assertEqual((pil.mode, pil.size), (mode, (4000, 3000)), entries)
+
+    def test_rgb_low_bit_depth_keeps_padding_within_tolerance(self):
+        # bits per component are ignored for RGB (8 bits assumed), as before
+        pil = xobject_image(
+            b"/Width 10 /Height 10 /ColorSpace /DeviceRGB /BitsPerComponent 1", bytes(5)).to_Pillow()
+        self.assertEqual(pil.size, (10, 10))
+        self.assert_rejected(
+            b"/Width 3000 /Height 3000 /ColorSpace /DeviceRGB /BitsPerComponent 1", message="needs")
 
     def test_decompression_bomb_error_is_wrapped(self):
         original = Image.MAX_IMAGE_PIXELS
