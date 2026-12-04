@@ -88,7 +88,7 @@ catching these.
 
 Malformed input is expected to surface as a ``PDFException``. A few
 low-level failures on heavily corrupted files can still escape as built-in
-``KeyError``, ``AttributeError``, ``TypeError`` or ``IndexError``; the test
+``KeyError``, ``TypeError`` or ``IndexError``; the test
 suite fuzzes truncated and byte-flipped sample PDFs and tracks these. Treat
 them as bugs and report them.
 
