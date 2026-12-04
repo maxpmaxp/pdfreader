@@ -22,6 +22,86 @@ See :doc:`pdf-compatibility` for the supported scope and reporting guidance.
   decoded text, images, forms, and inline images to a
   :class:`~pdfreader.viewer.SimpleCanvas`.
 
+Quick start: extract text in Python
+-----------------------------------
+
+.. testsetup::
+
+  import os.path
+  sample = os.path.join(samples_dir, 'tutorial-example.pdf')
+
+Install with ``python -m pip install pdfreader``, then render a page and read
+its decoded text fragments (the example uses the bundled
+:download:`sample PDF <examples/pdfs/tutorial-example.pdf>`):
+
+.. doctest::
+
+  >>> from pdfreader import SimplePDFViewer
+  >>> with open(sample, "rb") as stream:
+  ...     viewer = SimplePDFViewer(stream)
+  ...     viewer.navigate(1)
+  ...     viewer.render()
+  ...     text = "".join(viewer.canvas.strings)
+  >>> text.strip()[:33]
+  'Plaintiff’s Complaint Page 1 of 3'
+  >>> len(list(viewer.doc.pages()))
+  15
+
+``viewer.canvas.strings`` holds the text fragments of the rendered page in PDF
+content-stream order. The :doc:`tutorial` explains each step, and
+:doc:`faq` answers common questions.
+
+When to use pdfreader
+---------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - You need to
+     - Use
+   * - Read the text, images, forms, or annotations a PDF encodes
+     - pdfreader (:doc:`tutorial`)
+   * - Inspect raw PDF objects, fonts, CMaps, or the page tree
+     - pdfreader (:doc:`examples/navigate_objects`)
+   * - Scan large files with a bounded memory footprint
+     - pdfreader (:doc:`large-files`)
+   * - Text from scanned pages (OCR)
+     - An OCR engine; pdfreader can extract the page images first
+       (:doc:`faq`)
+   * - Visual lines, columns, or tables
+     - A layout-aware library (:doc:`comparison`)
+   * - Create, edit, merge, split, or rasterize PDFs
+     - Another tool; pdfreader is read-only
+
+Common tasks
+------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Task
+     - Page
+   * - Extract text from a page
+     - :doc:`examples/extract_page_text`
+   * - Fix missing or garbled characters
+     - :doc:`text-extraction`
+   * - Save images
+     - :doc:`images`
+   * - Read form fields or form text
+     - :doc:`examples/extract_form_text`
+   * - Read metadata
+     - :doc:`metadata`
+   * - Open a password-protected PDF
+     - :doc:`tutorial`
+   * - Process thousands of pages
+     - :doc:`large-files` and :doc:`streaming`
+   * - Handle a damaged PDF
+     - :doc:`malformed-pdfs`
+   * - Run from a shell or CI job
+     - :doc:`cli`
+
 Choose a starting point
 -----------------------
 
@@ -80,7 +160,7 @@ pdfreader can:
 * decode text strings and preserve content-stream text operators;
 * extract image XObjects, inline images, image masks, and form XObjects;
 * inspect fonts, CMaps, annotations, metadata, and other PDF objects;
-* open encrypted or password-protected documents when given the password; and
+* open encrypted or password-protected documents when given the password;
 * read objects lazily instead of loading the complete file up front;
 * bound retained objects, pages, decoders, CMaps, and canvases; and
 * diagnose unresolved font codes or map them with a document-local resolver.

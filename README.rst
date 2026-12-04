@@ -11,9 +11,7 @@ fragments, expose images, forms, and annotations, and inspect metadata, fonts,
 CMaps, and other PDF objects without an external PDF engine.
 
 Choose pdfreader when you need inspectable, low-level access to PDF content or
-predictable memory controls for large documents. Text extraction preserves PDF
-content-stream order; it does not automatically reconstruct visual paragraphs,
-columns, or tables.
+predictable memory controls for large documents.
 
 Install
 ========
@@ -37,8 +35,21 @@ Use ``SimplePDFViewer`` to decode text fragments from every page::
           print(text)
           print()
 
-The compact example reads page-level strings. Text rendered inside a form
-XObject is available in the nested canvases under ``canvas.forms``.
+For the sample PDF ``doc/examples/pdfs/tutorial-example.pdf`` in the source
+repository, page 1 starts with ``Plaintiff’s Complaint Page 1 of 3`` and the
+document has 15 pages. Text rendered inside a form XObject is available in the
+nested canvases under ``canvas.forms``.
+
+Use pdfreader or something else?
+================================
+
+* Use pdfreader to read text, images, forms, annotations, metadata, or raw
+  objects, or to scan large files with bounded memory.
+* For scanned pages, extract the page images and use an OCR engine; pdfreader
+  does not perform OCR.
+* For visual lines, columns, or tables, use a layout-aware library. See the
+  `library comparison <https://pdfreader.readthedocs.io/en/latest/comparison.html>`_.
+* To create, edit, merge, split, or rasterize PDFs, use another tool.
 
 Command-line reports
 ====================
@@ -112,6 +123,7 @@ Documentation
 * `Compare Python PDF libraries <https://pdfreader.readthedocs.io/en/latest/comparison.html>`_
 * `Use integration recipes <https://pdfreader.readthedocs.io/en/latest/examples/integration-recipes.html>`_
 * `Choose PDFDocument or SimplePDFViewer <https://pdfreader.readthedocs.io/en/latest/examples/document_vs_viewer.html>`_
+* `Read the FAQ <https://pdfreader.readthedocs.io/en/latest/faq.html>`_
 * `Browse task-based examples <https://pdfreader.readthedocs.io/en/latest/examples/index.html>`_
 * `Read the API reference <https://pdfreader.readthedocs.io/en/latest/api/index.html>`_
 
