@@ -449,7 +449,7 @@ Hyperlink annotations have a ``Subtype`` of ``Link``. Extract their URIs:
 Open an encrypted PDF
 ---------------------
 
-Pass the password, as a ``str``, when creating
+Pass the password, as a ``str`` or ``bytes``, when creating
 :class:`~pdfreader.document.PDFDocument` or
 :class:`~pdfreader.viewer.SimplePDFViewer`. Standard-handler revisions 2 to 5
 open; revision 6 raises :class:`~pdfreader.exceptions.UnsupportedEncryptionError`.

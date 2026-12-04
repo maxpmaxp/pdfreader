@@ -386,7 +386,8 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
         On initialization automatically navigates to the 1st page.
 
         :param fobj: file-like object: binary file descriptor, BytesIO stream etc.
-        :param password: Optional. Password to access PDF content.
+        :param password: Optional. Password to access PDF content: ``str`` (UTF-8) or ``bytes``;
+                         ``None`` means no password.
         :param collect_glyph_diagnostics: Collect unresolved font-code records
                                           without changing extracted text.
                                           Defaults to ``False``.

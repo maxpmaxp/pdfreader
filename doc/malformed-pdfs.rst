@@ -123,9 +123,6 @@ The "Observed" column was produced by damaging a copy of the bundled
      - :class:`~pdfreader.exceptions.ParserException`
      - The ``startxref`` offset points at the wrong place; the file was edited
        or rewritten by a tool that did not fix offsets.
-   * - A truncated file smaller than 1024 bytes, opened from disk
-     - ``OSError`` (``Errno 22``), which is not a ``PDFException``
-     - Treat as truncation. See the note below.
    * - The PDF opens, but one page's text is empty and the log shows
        ``Skipping broken stream``
      - No exception; the filter logs and returns what it could decode (see
@@ -207,11 +204,11 @@ Catch input errors with one boundary:
 
    Empty and non-PDF input raises
    :class:`~pdfreader.exceptions.BufferReadError`, which is a ``PDFException``,
-   so it needs no separate ``TypeError`` handler. ``OSError`` is only raised
-   for a file object opened from disk that is smaller than 1024 bytes (the
-   parser seeks 1024 bytes back from the end); an in-memory ``io.BytesIO`` of
-   the same bytes raises ``ParserException`` instead. Treat both as a damaged or truncated
-   input. Leading bytes before ``%PDF-`` usually also break the file's
+   so it needs no separate ``TypeError`` handler. A file shorter than 1024
+   bytes opens normally when it is a valid PDF; when it is truncated, a file
+   object opened from disk and an in-memory ``io.BytesIO`` of the same bytes
+   both raise :class:`~pdfreader.exceptions.ParserException`. Treat it as a
+   damaged or truncated input. Leading bytes before ``%PDF-`` usually also break the file's
    cross-reference offsets, which then fail with ``Invalid numeric token``.
 
 .. _malformed-logging:
