@@ -1,5 +1,5 @@
 .. meta::
-   :description: Save and reuse a read-only sidecar index to speed up repeated opens of the same large PDF with pdfreader. Covers validation, invalidation, and safety.
+   :description: Opt-in sidecar index for repeated opens of one PDF in pdfreader: when it helps, when the full-file hash makes it no faster, plus validation and safety.
    :og:title: Persistent indexes for repeated PDF opens in pdfreader
    :og:description: Opt in to a versioned, pickle-free sidecar index that skips xref and page-tree scanning when the same PDF is opened again.
    :og:site_name: pdfreader documentation
@@ -7,6 +7,12 @@
 
 Persistent indexes for repeated opens
 =====================================
+
+A persistent index is an opt-in sidecar file that stores a PDF's xref locations
+and page locations so a later open can skip xref parsing and page-tree
+discovery. It does not help every workload: every indexed open still reads the
+whole PDF to compute a SHA-256 digest. See `When it helps and when it does not`_
+before adopting it.
 
 Applications that open the same PDF repeatedly can opt into a sidecar index.
 The ordinary parser remains the default and pdfreader never creates a sidecar
@@ -58,31 +64,84 @@ Readers do not lock or modify a published sidecar. Applications must reserve
 the destination path in an application-owned directory, coordinate all writers
 and cleanup calls, and set permissions so untrusted users or processes cannot
 replace it. Applications also own the retention policy and explicit cleanup.
-Because the digest is unkeyed, it detects corruption but does not authenticate
-stored lookup data.
+The trailing digest is an integrity check against accidental corruption, not
+authentication. It is unkeyed, so anyone who can write the index directory can
+produce a sidecar with a valid digest. Pdfreader still rejects a sidecar unless
+its recorded PDF hash matches the file being opened and range-checks xref
+offsets against the file size, but a forged sidecar for a matching PDF could
+still steer object lookups to other offsets inside that file. Keep the index
+directory writable only by the application.
 
 After the application no longer needs the sidecar, it can remove it
 explicitly::
 
   index.remove()
 
-Performance evidence
---------------------
+When it helps and when it does not
+----------------------------------
 
-Repeat-open profiling on macOS arm64 with CPython 3.10.9 found the largest
-repeated initialization cost in the deterministic 869 KiB, 20,001-entry xref
-fixture at about 20.4 ms median. A 48-level page tree took about 38.7 ms for
-full page enumeration after warm-up. The bundled tutorial and form PDFs were
-about 1.5 ms and 3.3 ms for initialization, respectively. The narrow index
-therefore targets xref parsing and completed page-tree discovery; timing is
-workload-dependent.
+Every indexed open computes a SHA-256 over the complete PDF, twice: once before
+the sidecar is read and once after it is validated, to detect a file that
+changed during loading. The cost of that hashing grows with file size. The
+index saves only xref parsing and page-tree discovery.
 
-Run the reproducible comparison locally with::
+* It can help when open time is dominated by xref parsing or a deep page tree,
+  for example a PDF with many xref entries, and the file is opened many times.
+* It will not help, and can be slower, when the PDF is small or when xref and
+  page-tree work is already cheap, because the hashing and sidecar validation
+  can cost as much as the parsing they replace.
+* It does not speed up content-stream interpretation, text extraction, or image
+  decoding.
+* It does not help encrypted PDFs, which fall back to ordinary parsing.
 
-  python benchmarks/repeat_open.py --repeat 5 \
-      --output repeat-open-results.json
+Measure with your own files before adopting it. The repository's benchmark
+reports the ratio of indexed to ordinary open time for four fixtures:
 
-The benchmark reports first-open and indexed repeated-open medians, individual
-samples, index construction cost, and a semantic digest over the checked
-outputs and representative xref lookups. It is advisory for timing and fails
-if indexed output differs from ordinary parsing.
+.. code-block:: console
+
+   python benchmarks/repeat_open.py --repeat 15 --output repeat-open-results.json
+
+Two local runs of that command produced indexed/ordinary median ratios between
+roughly 0.5 and 1.0 for the bundled form and tutorial PDFs and the generated
+xref-heavy and deep-page-tree fixtures, with the larger fixtures close to 1.0
+(no gain beyond noise). Absolute timings depend on the machine and are not
+quoted here. The benchmark also reports index build and save cost and fails if
+indexed output differs from ordinary parsing; timings are advisory.
+
+Verify the round trip on a bundled sample. The first open finds no sidecar,
+``save_index`` publishes one, and the next open loads it:
+
+.. testsetup::
+
+   import os, tempfile
+   from pdfreader import PersistentIndex
+
+.. doctest::
+
+   >>> directory = tempfile.mkdtemp()
+   >>> path = os.path.join(directory, "form.pdfreader-index")
+   >>> source = os.path.join(samples_dir, "example-form.pdf")
+   >>> index = PersistentIndex(path)
+   >>> with open(source, "rb") as stream:
+   ...     document = PDFDocument(stream, index=index)
+   ...     print(index.last_load_status, len(list(document.pages())))
+   ...     document.save_index()
+   missing 8
+   >>> reader = PersistentIndex(path)
+   >>> with open(source, "rb") as stream:
+   ...     document = PDFDocument(stream, index=reader)
+   ...     print(reader.last_load_status, len(list(document.pages())))
+   loaded 8
+   >>> with open(path, "wb") as sidecar:
+   ...     unused = sidecar.write(b"not an index")
+   >>> broken = PersistentIndex(path)
+   >>> with open(source, "rb") as stream:
+   ...     document = PDFDocument(stream, index=broken)
+   ...     print(broken.last_load_status, len(list(document.pages())))
+   invalid 8
+   >>> broken.remove()
+   >>> os.rmdir(directory)
+
+A corrupt sidecar is ignored and the document parses normally.
+
+See :doc:`large-files` for other ways to reduce memory and open cost.
