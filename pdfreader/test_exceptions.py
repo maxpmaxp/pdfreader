@@ -136,6 +136,18 @@ class ExceptionHierarchyTests(unittest.TestCase):
         self.assertIsInstance(malformed.exception.__cause__, KeyError)
         self.assertNotIn("00", str(malformed.exception))
 
+    def test_encryption_dictionary_without_crypt_filters_is_reported(self):
+        # V 4 without /CF (found by mutation fuzzing) used to leak a bare
+        # AttributeError once only the password type was checked separately.
+        with self.assertRaises(EncryptionException) as missing_cf:
+            security_handler_factory(
+                ["00"],
+                {"V": 4, "R": 4, "P": -1, "O": b"0" * 32, "U": b"0" * 32,
+                 "StmF": "StdCF", "StrF": "StdCF"},
+            )
+        self.assertIsInstance(missing_cf.exception, EncryptionException)
+        self.assertIn("recovery_action", missing_cf.exception.context)
+
     def test_document_rejects_malformed_encryption_and_root_objects(self):
         class _Parser(object):
             header = object()

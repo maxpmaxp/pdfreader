@@ -63,7 +63,9 @@ def security_handler_factory(docid, encrypt, password=''):
         return SECURITY_HANDLERS_BY_VERSION[version](docid, encrypt, password)
     except EncryptionException:
         raise
-    except (IndexError, KeyError, TypeError, ValueError, struct.error) as error:
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError, struct.error) as error:
+        # The password was normalized above, so these come from the dictionary
+        # itself (a missing /CF, a non-dictionary entry, a short /O or /U, ...).
         raise EncryptionException(
             "The PDF encryption dictionary is invalid.",
             recovery_action="repair the encryption dictionary or use another PDF",

@@ -4,6 +4,23 @@ pdfreader 0.2.1.dev0 (unreleased)
 Fixes
 ~~~~~
 
+- open PDFs shorter than 1024 bytes from disk (the tail read no longer seeks
+  before the start of the file; a valid small PDF used to raise ``OSError``)
+- accept ``bytes`` as a password and raise a clear ``TypeError`` for other
+  non-``str`` types instead of reporting an invalid encryption dictionary
+- render a page without ``/Contents`` (a legal blank page), or with null,
+  dangling or non-stream content entries, as an empty page instead of raising
+  ``TypeError`` or ``AttributeError``; report an unterminated string literal
+  and a ``startxref`` that points at a stream without ``/Type`` as
+  ``ParserException``
+- convert image masks that omit ``/BitsPerComponent`` (default 1 bit), and
+  raise ``ImageConversionError`` instead of a string in an unreachable branch
+- command line: exit with status 2 and a clear message when standard output or
+  standard input is closed, never write error messages to standard output when
+  standard error is closed, and report annotation destinations compactly: the
+  page of an explicit destination is an ``indirect_reference`` object instead
+  of the whole page dictionary, and a named destination that is valid UTF-8 is
+  the decoded string instead of a bytes summary
 - raise ``ParserException`` instead of a bare ``AttributeError`` or
   ``TypeError`` when the document catalog is missing or not a dictionary, or
   when ``/Pages`` or a page-tree node ``/Kids`` is missing or has the wrong
