@@ -21,7 +21,7 @@ SAMPLES_DIR = os.path.join(
 # inputs. They are known gaps in the contract, tolerated here so the suite
 # stays green, and tracked so no *new* kind of exception can appear. Set
 # PDFREADER_STRICT_CONTRACT=1 to require a PDFException for every failure.
-KNOWN_ESCAPES = (KeyError, TypeError, IndexError)
+KNOWN_ESCAPES = (TypeError,)
 STRICT = os.environ.get("PDFREADER_STRICT_CONTRACT") == "1"
 
 MAX_PAGES = 3
