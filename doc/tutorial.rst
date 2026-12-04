@@ -472,7 +472,7 @@ The same password works with :class:`~pdfreader.document.PDFDocument`:
    >>> doc = PDFDocument(fd, password="qwerty")
    >>> page_one = next(doc.pages())
    >>> page_one.Contents
-   <Stream:len=576,data=b'...'>
+   <Stream:len=570,data=b'...'>
 
 
 An incorrect password raises
