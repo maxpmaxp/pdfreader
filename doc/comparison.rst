@@ -19,9 +19,12 @@ rendering pages, or editing files. This page helps you pick one for your task
 and says where pdfreader is the wrong choice.
 
 *Last verified: 2026-12-04, against pypdf 7.2.0, pdfplumber 0.11.10,
-PyMuPDF 1.28.2, pdfminer.six 20260107 and pikepdf 10.13.0 (the latest PyPI
-releases that day), and this source tree of pdfreader (0.2.1.dev0).* These
-projects change; check their current documentation before you commit to one.
+PyMuPDF 1.28.2, pdfminer.six 20260107 and pikepdf 10.13.0, and this source tree
+of pdfreader (0.2.1.dev0). Newer releases of some of these exist (PyMuPDF has
+since reached 2.x, pikepdf 10.18 and pdfplumber 0.11.11), and their
+requirements differ in places, for example PyMuPDF 2.x and pikepdf 10.18 need
+Python 3.11 or newer.* These projects change; check their current
+documentation before you commit to one.
 This is a capability guide, not a benchmark: it contains no speed or memory
 numbers, because results depend on the file, the producer and the operation.
 
@@ -40,7 +43,7 @@ Which library should I use?
   ``pypdf`` or ``PyMuPDF``.
 * **Read-only access to raw PDF objects, streams, fonts and content-stream
   text, with explicit diagnostics for characters that cannot be mapped to
-  Unicode, in a pure-Python package:** ``pdfreader``.
+  Unicode, from code written in pure Python:** ``pdfreader``.
 * **Scanned pages with no text layer:** every library here needs an OCR
   engine in addition; see :doc:`images`.
 
@@ -66,11 +69,13 @@ How do the libraries compare?
      - AGPL-3.0 or commercial (Artifex)
      - MPL-2.0
    * - Implementation
-     - Pure Python
-     - Pure Python
-     - Pure Python; depends on ``pdfminer.six`` and, for page images,
+     - Pure-Python code; installs binary wheels for ``bitarray``, ``pillow``
+       and ``pycryptodome``
+     - Pure-Python code (``cryptography`` is needed only for AES, via the
+       ``crypto`` extra)
+     - Pure-Python code; depends on ``pdfminer.six`` and, for page images,
        ``pypdfium2`` (native)
-     - Pure Python
+     - Pure-Python code
      - Native MuPDF (binary wheels)
      - Native qpdf (binary wheels)
    * - Python versions
@@ -78,8 +83,8 @@ How do the libraries compare?
      - 3.10 and newer
      - 3.8 and newer
      - 3.10 and newer
-     - 3.10 and newer
-     - Recent 3.x only
+     - 3.10 and newer (1.28.2); 3.11 and newer (2.x)
+     - 3.10 and newer (10.13.0); 3.11 and newer (10.18)
    * - Read-only?
      - Yes
      - No
@@ -154,8 +159,9 @@ How do the libraries compare?
 Notes on the table: ``Yes`` means a documented feature, not a quality
 guarantee; test on your own files. ``pypdfium2`` is a separate library
 (BSD-3-Clause or Apache-2.0) that ``pdfplumber`` pulls in. Python versions are
-the ``Requires-Python`` values of the releases named above; older releases of
-each library supported older Pythons. PyMuPDF's OCR support calls the external
+the ``Requires-Python`` values of the releases named above (plus the newer
+releases noted in the table); older releases of each library supported older
+Pythons. PyMuPDF's OCR support calls the external
 Tesseract engine rather than bundling it.
 
 Which one fits my scenario?
