@@ -17,7 +17,7 @@ editing, rasterizing or OCR-ing PDFs is out of scope (see ``ROADMAP.md``).
 Development setup
 =================
 
-Python 3.6 or newer is supported; CI runs 3.6 through 3.14. From a clone::
+Python 3.6 or newer is supported (``python_requires`` in ``setup.py``); CI runs 3.6 through 3.14. From a clone::
 
     python -m venv .venv
     . .venv/bin/activate
@@ -87,7 +87,11 @@ unless ``PDFREADER_STRICT_CONTRACT=1`` is set. To run a target on Linux, with
     python fuzz/fuzz_document.py /tmp/corpus -dict=fuzz/pdf.dict -timeout=30 -max_total_time=60
 
 A crash or timeout writes the offending input to the current directory; re-run the
-target with that file as its only argument to reproduce it.
+target with that file as its only argument to reproduce it. ``fuzz/make_seeds.py OUT_DIR``
+writes the seed corpora that CI uses.
+
+Dependency and GitHub Actions updates arrive as Dependabot pull requests
+(``.github/dependabot.yml``); the same checks run on them as on any other pull request.
 
 Building the documentation
 ==========================

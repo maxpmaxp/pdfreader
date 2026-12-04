@@ -145,8 +145,11 @@ Attribute is ``None``
   also returns ``None`` instead of raising.
 
 Garbage or truncated input
-  Non-PDF bytes raise at ``PDFDocument(...)`` time (``TypeError`` for random
-  bytes in this release, not a ``PDFException``). For the
+  Non-PDF bytes raise at ``PDFDocument(...)`` time. Random bytes raise
+  ``ParserException`` ("No PDF header found") and truncated or empty input
+  raises ``BufferReadError`` or ``ParserException``; all derive from
+  :class:`~pdfreader.exceptions.PDFException`. A file opened in text mode
+  raises ``TypeError``: always open with ``"rb"``. For the
   exception hierarchy and recovery notes, see :doc:`../malformed-pdfs`. For
   encrypted files, pass ``password=...``; a missing password raises
   ``InvalidPasswordError``.

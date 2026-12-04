@@ -90,7 +90,8 @@ Create a :class:`~pdfreader.document.PDFDocument` from a binary file:
   >>> doc = PDFDocument(fd)
 
 pdfreader resolves PDF objects lazily, so keep the file open while using the
-document.
+document. ``doc.close()`` (or ``with PDFDocument(fd) as doc:``) releases the
+document's own resources but does not close the file object you passed in.
 
 A binary file-like object also works. This example copies the file into memory:
 
@@ -163,7 +164,9 @@ and paths already discovered:
   >>> page_six = doc.page(6)
   >>> page_five = doc.page(5)
 
-An out-of-range number raises :class:`IndexError`. If application code mutates
+An out-of-range number raises :class:`IndexError` (the viewer's
+:meth:`~pdfreader.viewer.SimplePDFViewer.navigate` raises
+:class:`~pdfreader.PageDoesNotExist` instead). If application code mutates
 ``Pages`` or ``Kids`` in place, call
 :meth:`~pdfreader.document.PDFDocument.invalidate_page_tree` before starting a
 new lookup or page iterator. The same explicit invalidation applies when
@@ -247,7 +250,7 @@ page one, so this loop processes the complete document:
   ...     page_strings = canvas.strings
   >>>
 
-To process one page, select its one-based page number with
+After the loop the viewer stays on the last page. To process one page, select its one-based page number with
 :meth:`~pdfreader.viewer.SimplePDFViewer.navigate`, then call
 :meth:`~pdfreader.viewer.SimplePDFViewer.render`:
 
@@ -261,7 +264,8 @@ The canvas exposes:
 
 * image XObjects in ``images``;
 * inline images from ``BI``/``ID``/``EI`` operators in ``inline_images``;
-* form XObjects in ``forms``;
+* form XObjects (reusable drawing streams, not interactive AcroForm fields) in
+  ``forms``, as nested canvases by resource name;
 * decoded string fragments in ``strings`` and text-operation groups in
   ``grouped_strings``; and
 * decoded strings alongside PDF operators in ``text_content``.
@@ -445,8 +449,10 @@ Hyperlink annotations have a ``Subtype`` of ``Link``. Extract their URIs:
 Open an encrypted PDF
 ---------------------
 
-Pass the password when creating :class:`~pdfreader.document.PDFDocument` or
-:class:`~pdfreader.viewer.SimplePDFViewer`.
+Pass the password, as a ``str``, when creating
+:class:`~pdfreader.document.PDFDocument` or
+:class:`~pdfreader.viewer.SimplePDFViewer`. Standard-handler revisions 2 to 5
+open; revision 6 raises :class:`~pdfreader.exceptions.UnsupportedEncryptionError`.
 
 This :download:`encrypted sample <examples/pdfs/encrypted-board-memo.pdf>`
 is a short, fictional board memo protected with AES-128. It uses the password

@@ -8,12 +8,15 @@
 Read PDF metadata with pdfreader
 ================================
 
+Read this page to get the title, author and dates of a PDF, the PDF version and
+page count, or the raw XMP packet.
 :attr:`~pdfreader.document.PDFDocument.metadata` reads the document's trailer
-Info dictionary. It returns a dictionary or ``None`` when the file has no Info
-entry. Values stored as PDF byte strings are decoded when possible, and
-``CreationDate`` and ``ModDate`` are converted to
-:class:`datetime.datetime` values when they match the parser's full PDF date
-format. Shortened or otherwise unrecognized date strings remain strings.
+Info dictionary. It returns a dictionary, or ``None`` when the file has no Info
+entry (an empty Info dictionary gives ``{}``). Values stored as PDF byte
+strings are decoded as UTF-8 when possible, and ``CreationDate`` and
+``ModDate`` are converted to :class:`datetime.datetime` values when they match
+the full PDF date format described below. Shortened or otherwise unrecognized
+date strings remain strings.
 
 Read the Info dictionary
 ------------------------
@@ -37,16 +40,34 @@ the bundled ``annotated-garden-notice.pdf``:
 
 The keys depend on the source PDF. Common entries include ``Title``,
 ``Author``, ``Subject``, ``Creator``, ``Producer``, ``CreationDate``, and
-``ModDate``. Do not assume that any particular key exists or that an invalid
-value can be decoded; an unrecognizable byte value remains a byte string.
+``ModDate``. Do not assume that any particular key exists.
+
+What the values look like depends on how the producer stored them:
+
+* A literal string that is valid UTF-8 (this includes plain ASCII) becomes
+  ``str``.
+* A literal string that is not valid UTF-8, such as a PDFDocEncoding string with
+  accented letters or a UTF-16BE string (starting with the bytes ``FE FF``),
+  stays ``bytes``. Decode it yourself, for example
+  ``value[2:].decode("utf-16-be")`` after the byte order mark.
+* A hexadecimal string (``<FEFF0048...>``) in an unencrypted file is returned as
+  its hexadecimal text, not decoded; the object is a
+  :class:`~pdfreader.types.native.HexString`, so
+  ``value.to_bytes()`` gives the bytes. (In encrypted files, decrypted strings
+  are always bytes; see below.)
+* Names, numbers and indirect references are returned as they are; a
+  reference is not resolved.
 
 Dates: datetime or original string
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-A date that matches the full PDF date format becomes a
-:class:`datetime.datetime`. Anything else is left as the original string, so
-one file can mix both. ``lantern-lane-menu-fonts.pdf`` has a ``CreationDate`` without a
-time zone offset and a complete ``ModDate``:
+Only ``CreationDate`` and ``ModDate`` are converted, and only when the whole
+value has the form ``D:YYYYMMDDHHmmSS`` followed by ``+``, ``-`` or ``Z`` and
+``HH'mm'`` (for example ``D:20240312091500+02'00'`` or
+``D:20240312091500Z00'00'``). A date without the time zone part
+(``D:20240312091500``), with ``Z`` alone, or cut short (``D:2024``) is left as
+the original string, so one file can mix both. ``lantern-lane-menu-fonts.pdf``
+has a ``CreationDate`` with ``Z`` only and a complete ``ModDate``:
 
 .. doctest::
 
@@ -78,7 +99,17 @@ Strings of an encrypted PDF are decrypted with the password given to
 strings, also when the file stores them as hexadecimal strings, so
 ``metadata`` returns readable text for ``/Title`` and the other Info entries.
 Strings of the encryption dictionary, the trailer ``/ID`` and the ``/Contents``
-of signature dictionaries are never encrypted and stay as stored.
+of signature dictionaries are never encrypted and stay as stored. A UTF-16BE
+title in an encrypted file therefore still arrives as ``bytes``. Revision 6
+files cannot be opened at all (:ref:`compat-encryption`). The bundled
+``encrypted-board-memo.pdf`` shows decrypted metadata:
+
+.. doctest::
+
+  >>> with open(os.path.join(samples_dir, 'encrypted-board-memo.pdf'), 'rb') as stream:
+  ...     info = PDFDocument(stream, password='qwerty').metadata
+  ...     print(info['Title'], '/', info['Author'])
+  Spring seed order / Harbourlight treasurer
 
 Read metadata from the command line
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -111,9 +142,43 @@ has one:
   ...         print(raw_xmp[:30])
   b'<?xpacket begin="\xef\xbb\xbf" id="W5M0'
 
-``filtered`` is the decoded stream bytes. Parsing XML, reconciling XMP with
-the trailer Info dictionary, and interpreting application-specific fields are
-application responsibilities.
+``filtered`` is the decoded stream bytes. If the file is encrypted with
+``EncryptMetadata false`` the stream is stored unencrypted and is returned
+as stored. Parsing XML, reconciling XMP with the trailer Info dictionary, and
+interpreting application-specific fields are application responsibilities. The
+standard library is enough for simple lookups:
+
+.. doctest::
+
+  >>> import xml.etree.ElementTree as ET
+  >>> with open(os.path.join(samples_dir, 'lantern-lane-menu-fonts.pdf'), 'rb') as stream:
+  ...     packet = PDFDocument(stream).root.Metadata.filtered
+  >>> names = {'dc': 'http://purl.org/dc/elements/1.1/',
+  ...          'rdf': 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'}
+  >>> [item.text for item in ET.fromstring(packet).iterfind('.//dc:title//rdf:li', names)]
+  ['Lantern Lane Tea Room menu']
+
+``xml.etree`` does not protect against maliciously crafted XML; for packets from
+untrusted files use a hardened parser such as ``defusedxml``.
+
+Version and page count
+----------------------
+
+The header version and the page count are not part of ``metadata``. The page
+count is declared in the page tree root; pages are counted by walking the tree:
+
+.. doctest::
+
+  >>> with open(os.path.join(samples_dir, 'library-annual-report.pdf'), 'rb') as stream:
+  ...     document = PDFDocument(stream)
+  ...     print(document.header.version, document.root.Pages.Count)
+  ...     print(len(list(document.pages())))
+  1.6 12
+  12
+
+``Pages.Count`` is what the file claims and a damaged file may state a wrong
+number, so count with ``pages()`` when it matters. The same values are in the
+``document.pdf_version`` and ``document.page_count`` fields of the :doc:`cli` JSON report.
 
 Read-only boundary
 ------------------
