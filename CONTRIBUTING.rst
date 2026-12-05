@@ -29,7 +29,30 @@ used by the stub check).
 Running the checks
 ==================
 
-Run these before opening a pull request; CI runs the same commands.
+Run the same checks as CI locally
+---------------------------------
+
+One command runs every check that CI runs for a single Python version and exits
+non-zero if any of them fails (it still runs all of them and prints one ``PASS``,
+``FAIL`` or ``SKIP`` line per step)::
+
+    python -m pip install -e ".[test,docs,typing]" -r requirements.txt
+    scripts/check_all.sh
+
+Options: ``--python PYTHON`` selects the interpreter (default ``python3``),
+``--quick`` skips the documentation steps (doctest, HTML build, JSON-LD and
+metadata checks), and ``--base REF`` sets the branch the changelog fragment check
+compares with (default ``origin/master``; run ``git fetch origin`` first). It
+covers the public stub check, the blocking flake8 set, the unit tests with
+coverage, the benchmark harness tests, the Sphinx doctest and ``-W`` HTML builds
+(each from a clean build directory), the docs metadata check, the release
+version check, the example PDF check and the changelog fragment check, so it
+takes a few minutes.
+
+Individual checks
+-----------------
+
+Run these when you want one step only; CI runs the same commands.
 
 Unit tests with branch coverage::
 
@@ -60,7 +83,7 @@ Run it whenever you change the public API, and update the stubs together with th
 
 flake8 (the first command is blocking in CI, the second is advisory)::
 
-    flake8 pdfreader benchmarks fuzz setup.py doc/conf.py --count --select=E9,F63,F7,F82 --show-source --statistics
+    flake8 pdfreader benchmarks scripts fuzz setup.py doc/conf.py --count --select=E9,F63,F7,F82 --show-source --statistics
     flake8 pdfreader benchmarks setup.py doc/conf.py --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
 
 Benchmark harness tests, and a check that the generated example PDFs are
@@ -70,6 +93,18 @@ byte-identical to the checked-in ones (needs ``python -m pip install -r requirem
     python scripts/check_example_pdfs.py
 
 Every bug fix needs a focused regression test.
+
+Changelog fragments
+-------------------
+
+Pull requests do not edit ``CHANGELOG.txt``; each adds one small file to
+``changes/`` instead, such as ``changes/123.fix.rst`` containing the entry text.
+CI (the ``changelog`` job) fails a pull request that changes ``pdfreader/``,
+``scripts/``, ``benchmarks/``, ``doc/`` or ``setup.py`` and adds no fragment; use
+an empty ``<number>.skip.rst`` when no entry is needed. See ``changes/README.rst``
+for the file names, the types and how fragments are compiled at release time::
+
+    python scripts/changelog_fragments.py check
 
 Fuzzing
 =======
@@ -151,5 +186,6 @@ Pull requests
 
 * Keep each pull request focused: one fix, feature or maintenance change.
 * Do not change the release version or ``CHANGELOG.txt`` in a regular pull request;
-  maintainers do that in the release pull request (see ``RELEASING.md``).
+  maintainers do that in the release pull request (see ``RELEASING.md``). Add a
+  changelog fragment in ``changes/`` instead (see above).
 * Add tests and documentation for new behavior, and run the checks above.
