@@ -1,6 +1,5 @@
 import codecs
-
-from collections import defaultdict
+import weakref
 
 from typing import Tuple
 
@@ -8,7 +7,19 @@ from .agl import AGL
 from .zapfdingbatsgl import ZAPFDINGBATS_GL
 
 
-_cache = defaultdict(dict)
+# Glyph name -> string results, per codec class. The keys are weak so the
+# classes DifferencesCodec() builds (one per font) do not stay alive, with
+# their tables, for as long as the process runs.
+_cache = weakref.WeakKeyDictionary()
+
+_REPLACEMENT_CHARACTER = "\ufffd"
+
+
+def _code_point(value):
+    """Return the character for a code point; a lone surrogate gives U+FFFD."""
+    if 0xD800 <= value <= 0xDFFF:
+        return _REPLACEMENT_CHARACTER
+    return chr(value)
 
 
 class Codec(object):
@@ -60,9 +71,19 @@ class Codec(object):
             True
             >>> Codec.glyph_name_to_string("a100")
             ''
+
+        A surrogate code point is not a character: it gives U+FFFD.
+
+            >>> Codec.glyph_name_to_string("uniD83D") == "\\ufffd"
+            True
+            >>> Codec.glyph_name_to_string("uDE00") == "\\ufffd"
+            True
         """
-        if name in _cache[cls]:
-            return _cache[cls][name]
+        names = _cache.get(cls)
+        if names is None:
+            names = _cache[cls] = {}
+        if name in names:
+            return names[name]
 
         components = name.split(".")[0].split("_")
         res = ""
@@ -75,19 +96,19 @@ class Codec(object):
                 val = AGL[glyph]
             elif glyph.startswith("uni") and (len(glyph) - 3) % 4 == 0:
                 try:
-                    val = "".join([chr(int(glyph[i:i+4], 16)) for i in range(3, len(glyph), 4)])
+                    val = "".join([_code_point(int(glyph[i:i+4], 16)) for i in range(3, len(glyph), 4)])
                 except ValueError:
                     # char code out of range
                     pass
             elif glyph.startswith("u") and 5 <= len(glyph) <= 7:
                 try:
-                    val = chr(int(glyph[1:], 16))
+                    val = _code_point(int(glyph[1:], 16))
                 except ValueError:
                     # char code out of range
                     pass
             res += val
 
-        _cache[cls][name] = res
+        names[name] = res
         return res
 
     @classmethod

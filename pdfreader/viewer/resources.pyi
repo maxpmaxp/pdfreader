@@ -15,6 +15,8 @@ class Resources:
 
     def font_reference(self, name: Any) -> Any: ...
 
+    def xobject_reference(self, name: Any) -> Any: ...
+
     @classmethod
     def from_page(
         cls,

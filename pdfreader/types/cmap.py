@@ -3,12 +3,60 @@ from bisect import bisect_right
 from .constants import PS_CHARNAMES
 from .native import HexString
 
+_REPLACEMENT_CHARACTER = "\ufffd"
+
+
+def _utf16_units(hex_code: str):
+    """Split a hexadecimal ``ToUnicode`` destination into UTF-16 code units.
+
+    >>> _utf16_units("D835DC00")
+    [55349, 56320]
+    >>> _utf16_units("0041")
+    [65]
+    >>> _utf16_units("41")
+    [65]
+    """
+    return [int(hex_code[i:i + 4], 16) for i in range(0, len(hex_code), 4)]
+
+
+def _utf16_to_str(units):
+    """Decode a list of UTF-16 code units into a string.
+
+    Surrogate pairs give one character. A surrogate that is not part of a
+    pair cannot be represented in text, so it gives U+FFFD.
+
+    >>> _utf16_to_str([0xD83D, 0xDE00]) == "\U0001F600"
+    True
+    >>> _utf16_to_str([0x66, 0x69])
+    'fi'
+    >>> _utf16_to_str([0xD83D, 0x41]) == "\ufffdA"
+    True
+    >>> _utf16_to_str([0xDE00]) == "\ufffd"
+    True
+    """
+    result = []
+    i = 0
+    count = len(units)
+    while i < count:
+        unit = units[i]
+        i += 1
+        if 0xD800 <= unit <= 0xDBFF and i < count and 0xDC00 <= units[i] <= 0xDFFF:
+            unit = 0x10000 + ((unit - 0xD800) << 10) + (units[i] - 0xDC00)
+            i += 1
+            result.append(chr(unit))
+        elif 0xD800 <= unit <= 0xDFFF:
+            result.append(_REPLACEMENT_CHARACTER)
+        else:
+            result.append(chr(unit))
+    return "".join(result)
+
 
 class Range(object):
 
     def __init__(self, begin: str, end: str):
         if len(begin) != len(end):
-            raise AssertionError
+            raise ValueError(
+                "Range bounds have different lengths: {!r} and {!r}".format(str(begin), str(end)))
         begin = HexString(begin)
         end = HexString(end)
         self.int_begin = begin.as_int
@@ -40,6 +88,10 @@ class Range(object):
         Traceback (most recent call last):
         ...
         ValueError: 000f
+        >>> Range("00", "000a")
+        Traceback (most recent call last):
+        ...
+        ValueError: Range bounds have different lengths: '00' and '000a'
         """
         return len(item) == self.size and self.int_begin <= HexString(item).as_int <= self.int_end
 
@@ -68,7 +120,11 @@ class MapRange(Range):
 
     def __init__(self, begin: str, end: str, map_to_start: [int,str]):
         super(MapRange, self).__init__(begin, end)
+        self._units = None
         if isinstance(map_to_start, str):
+            # ToUnicode destination: UTF-16BE code units, the last one
+            # increases along the range
+            self._units = _utf16_units(map_to_start)
             map_to_start = HexString(map_to_start).as_int
         self.map_to_start = map_to_start
 
@@ -86,11 +142,29 @@ class MapRange(Range):
         '\U0010ffff'
         >>> r["01"], r["02"], r["03"], r["04"]
         ('�', '�', '�', '�')
+
+        A hexadecimal destination is UTF-16BE: the last code unit increases.
+
+        >>> r = MapRange("10", "12", "D83DDE00")
+        >>> r["10"] == "\U0001F600", r["11"] == "\U0001F601", r["12"] == "\U0001F602"
+        (True, True, True)
+        >>> r = MapRange("0001", "0002", "00660069")
+        >>> r["0001"], r["0002"]
+        ('fi', 'fj')
         """
         if item not in self:
             raise KeyError(item)
 
-        code = self.map_to_start + (HexString(item).as_int - self.int_begin)
+        offset = HexString(item).as_int - self.int_begin
+        if self._units is not None:
+            if not self._units:
+                return ""
+            units = self._units[:-1] + [self._units[-1] + offset]
+            if units[-1] > 0xFFFF:
+                return _REPLACEMENT_CHARACTER
+            return _utf16_to_str(units)
+
+        code = self.map_to_start + offset
         if 0 <= code <= 0x10FFFF:
             # valid unicode range
             val = chr(code)
@@ -178,6 +252,14 @@ class BFChar(object):
         >>> r["1E"]
         'fi'
 
+        The destination is UTF-16BE: a surrogate pair is one character and a
+        lone surrogate, which is not text, gives U+FFFD.
+
+        >>> BFChar("01", "D83DDE00")["01"] == "\U0001F600"
+        True
+        >>> BFChar("01", "D83D")["01"] == "\ufffd"
+        True
+
         It also may contain PostScript character names
 
         >>> r = BFChar("00", "/yen")
@@ -203,7 +285,7 @@ class BFChar(object):
             val = PS_CHARNAMES.get(self.mapped[1:], self.mapped)
         else:
             # decode
-            val = "".join([chr(HexString(self.mapped[i:i+4]).as_int) for i in range(0, len(self.mapped), 4)])
+            val = _utf16_to_str(_utf16_units(self.mapped))
         return val
 
     def get(self, item, default=None):

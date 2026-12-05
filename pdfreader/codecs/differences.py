@@ -1,6 +1,7 @@
 import logging
 log = logging.getLogger(__name__)
 
+from ..exceptions import ResourceException
 from . import winansi, pdfdoc, macroman, standard
 from .codec import Codec
 
@@ -38,6 +39,15 @@ def DifferencesCodec(encoding_obj):
         >>> codec.decode(b'ABC123DEF')
         ('ABC123DEF', 9)
 
+        A malformed array that does not start with a character code raises a
+        :class:`~pdfreader.exceptions.ResourceException`:
+
+        >>> obj.Differences = ['W', 65]
+        >>> DifferencesCodec(obj)
+        Traceback (most recent call last):
+        ...
+        pdfreader.exceptions.ResourceException: The /Differences array of a font encoding must start with a character code.
+
     """
 
     try:
@@ -53,10 +63,16 @@ def DifferencesCodec(encoding_obj):
     dt = dict(codec.decode_table)
     # update table with Differences
     if encoding_obj.Differences:
+        code = None
         for item in encoding_obj.Differences:
             if isinstance(item, int):
                 # sequence start
                 code = item
+            elif code is None:
+                raise ResourceException(
+                    "The /Differences array of a font encoding must start with a character code.",
+                    recovery_action="repair the font /Encoding /Differences array",
+                )
             else:
                 dt[code] = item
                 code += 1

@@ -206,7 +206,7 @@ class ContextualViewer(object):
 
     def on_i(self, obj):
         """ Set flatness tolerance """
-        self.gss.state.FL = obj.args[0]
+        self.gss.state.I = obj.args[0]
 
     def on_gs(self, obj):
         """ Set graphics state from resources """
