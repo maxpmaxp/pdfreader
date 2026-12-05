@@ -248,6 +248,34 @@ that is damaged (for example a missing ``O`` entry) raises
 :class:`~pdfreader.exceptions.EncryptionException`, the common base class of all
 three. Both the user and the owner password open a file.
 
+**Passwords.** A ``bytes`` password is used exactly as given. A ``str`` is
+encoded the way the specification asks for the revision of the file: as
+Latin-1 for revisions 2 to 4 (ISO 32000-1, 7.6.3.3; ``"café"`` becomes
+``b"caf\xe9"``) and, for revision 5, as UTF-8 after the RFC 4013 (SASLprep)
+preparation, which maps non-ASCII spaces to a space, removes characters that
+map to nothing and normalizes with NFKC, so a composed and a decomposed
+``"é"`` are the same password. When that form is not accepted, the UTF-8
+encoding of the unchanged ``str`` is tried too (the only form used by earlier
+releases) before :class:`~pdfreader.exceptions.InvalidPasswordError` is
+raised. Pass ``bytes`` for any other encoding.
+
+**Damaged encrypted data.** AES data that is shorter than its 16-byte
+initialization vector, such as the empty stream that some writers emit,
+decrypts to empty data. A partial trailing block cannot be decrypted and is
+dropped. A warning is logged in both cases, except for data that is empty to
+begin with. The password check is not affected: a wrong password is still
+rejected when the file key is derived, and a stream whose padding is not valid
+is returned as decrypted.
+
+**Incremental updates.** The ``/Encrypt`` entry of the last trailer applies to
+the whole file, as does the file identifier ``/ID``. An update trailer that
+leaves out ``/Encrypt`` or ``/ID`` keeps the entry of the older trailer, since
+an update cannot remove the encryption of a file. Encryption is a property of
+the file and not of a revision: a file that an update turns into an encrypted
+one, or whose update points ``/Encrypt`` at another dictionary, has all its
+objects read with the dictionary of the last trailer, so the objects of earlier
+revisions are not readable unless they were encrypted with it too.
+
 .. doctest::
 
   >>> from pdfreader.exceptions import InvalidPasswordError
