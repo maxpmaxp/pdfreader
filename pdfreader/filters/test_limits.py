@@ -53,11 +53,15 @@ class TestDecodedSizeLimit(unittest.TestCase):
         with limited(None):
             self.assertEqual(len(apply_filter("FlateDecode", data, {})), 100000)
 
-    def test_flate_damaged_streams_still_give_empty_data(self):
+    def test_flate_damaged_streams(self):
         good = zlib.compress(b"sample data" * 100)
-        for data in (b"BROKEN_STREAM", good[:-10], b""):
-            with self.subTest(data=data[:10]), self.assertLogs(level="ERROR"):
+        for data in (b"BROKEN_STREAM", b""):
+            with self.subTest(data=data[:10]), self.assertLogs(level="WARNING"):
                 self.assertEqual(apply_filter("FlateDecode", data, {}), b"")
+        with self.assertLogs(level="WARNING"):
+            truncated = apply_filter("FlateDecode", good[:-10], {})
+        self.assertTrue(truncated)
+        self.assertEqual(truncated, (b"sample data" * 100)[:len(truncated)])
         self.assertEqual(apply_filter("FlateDecode", good + b"trailing", {}), b"sample data" * 100)
 
     def test_lzw_over_the_limit(self):
