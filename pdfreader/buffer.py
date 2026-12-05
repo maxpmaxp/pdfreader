@@ -184,15 +184,82 @@ class Buffer(object):
 
     @property
     def current(self):
+        index = self.index
+        data = self.data
+        if 0 <= index < len(data):
+            return _BYTE_VALUES[data[index]]
         try:
-            if self.index >= len(self.data):
+            if index >= len(data):
                 self._read_forward()
-            elif self.index < 0:
+            else:
                 self._read_backward()
             res = _BYTE_VALUES[self.data[self.index]]
         except EOFException:
             res = None
         return res
+
+    def take(self, run):
+        """Consume and return the bytes matched by the compiled pattern ``run``.
+
+        ``run`` is a pattern matching one or more bytes (``[...]+``). The
+        result is the same as calling ``next()`` while the current byte is
+        matched, including the window reloads at the block boundaries, but
+        the bytes of the window are matched in a single step.
+
+        >>> import re
+        >>> b = Buffer(b'abc 123', 0, 4)
+        >>> b.take(re.compile(b'[a-z]+')), b.take(re.compile(b'[0-9]+'))
+        (b'abc', b'')
+        >>> b.next(), b.take(re.compile(b'[0-9]+')), b.current
+        (b' ', b'123', None)
+        """
+        data = self.data
+        index = self.index
+        if 0 <= index < len(data):
+            found = run.match(data, index)
+            if found is None:
+                return b''
+            end = found.end()
+            if end < len(data):
+                self.index = end
+                return data[index:end]
+        chunks = []
+        while self.current is not None:
+            data = self.data
+            index = self.index
+            found = run.match(data, index)
+            if found is None:
+                break
+            end = found.end()
+            chunks.append(data[index:end])
+            self.index = end
+            if end < len(data):
+                break
+        return b''.join(chunks)
+
+    def skip(self, run):
+        """Move behind the bytes matched by the compiled pattern ``run``.
+
+        Same as ``take`` without building the result.
+        """
+        data = self.data
+        index = self.index
+        if 0 <= index < len(data):
+            found = run.match(data, index)
+            if found is None:
+                return
+            end = found.end()
+            if end < len(data):
+                self.index = end
+                return
+        while self.current is not None:
+            data = self.data
+            found = run.match(data, self.index)
+            if found is None:
+                break
+            self.index = found.end()
+            if self.index < len(data):
+                break
 
     def reset(self, offset):
         if offset >= 0:

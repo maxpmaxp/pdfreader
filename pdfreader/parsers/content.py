@@ -22,7 +22,7 @@ class ContentParser(BasicTypesParser):
         """ Returns list of content objects as they follow in the document """
         operands = []
         self.maybe_spaces_or_comments()
-        while self.current:
+        while self.buffer.current:
             obj = self.object()
             if isinstance(obj, InlineImage):
                 if operands:
@@ -66,7 +66,8 @@ class ContentParser(BasicTypesParser):
         return val
 
     def _get_parser(self):
-        if self.current is not None and self.current in b'nft':
+        current = self.buffer.current
+        if current is not None and current in b'nft':
             # work around tokens which starts the same as null, false, true
             method = self.null_false_true_token
         else:
@@ -76,11 +77,18 @@ class ContentParser(BasicTypesParser):
             method = self.token
             # parse known content objects as objects rather than just tokens
             val = method()
-            for i in range(len(val)):
-                self.prev()
             if val == 'BI':
+                # the inline image parser reads the keyword itself
+                self.buffer.index -= len(val)
                 method = self.bi_ei
+            else:
+                self._token_value = val
+                method = self._parsed_token
         return method
+
+    def _parsed_token(self):
+        """ the token ``_get_parser`` has just read """
+        return self._token_value
 
     def bi_ei(self):
         """ returns InlineImage """
