@@ -20,7 +20,7 @@ def _classic_table(entries, size):
     return table
 
 
-def incremental_classic(update=NEW, updated_gen=0, freed_before_update=False):
+def incremental_classic(update=NEW, updated_gen=0, freed_before_update=False, trailing=b""):
     """Object 4 is rewritten by an appended section. Object 99 is never defined."""
     out = bytearray(b"%PDF-1.4\n")
     offsets = {}
@@ -43,6 +43,7 @@ def incremental_classic(update=NEW, updated_gen=0, freed_before_update=False):
         str(number).encode("ascii") + " {} obj\n".format(updated_gen).encode("ascii")
         + update + b"\nendobj\n"
     )
+    out += trailing
     section = len(out)
     out += b"xref\n4 1\n" + "{:010d} {:05d} n \n".format(new_offset, updated_gen).encode("ascii")
     out += "trailer\n<< /Size 5 /Root 1 0 R /Prev {} >>\n".format(start).encode("ascii")
@@ -105,6 +106,14 @@ class ObjectRevisionTests(unittest.TestCase):
     def test_dangling_reference_before_object_freed_and_redefined(self):
         data = incremental_classic(updated_gen=1, freed_before_update=True)
         self.check_all_orders(data, 222, generation=1)
+
+    def test_updated_stream_with_unresolvable_length_reads_new_revision(self):
+        # the xref-effective load of object 4 needs /Length, which starts the scan
+        # that meets the old copy of object 4 while the load is still in flight
+        for length, trailing in ((b"99 0 R", b""), (b"7 0 R", b"7 0 obj\n4\nendobj\n")):
+            update = b"<< /Val 222 /Length " + length + b" >>\nstream\nabcd\nendstream"
+            data = incremental_classic(update=update, trailing=trailing)
+            self.check_all_orders(data, 222)
 
     def test_bounded_cache_gives_the_same_answer(self):
         data = incremental_classic()

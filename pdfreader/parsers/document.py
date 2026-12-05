@@ -564,6 +564,10 @@ class RegistryPDFParser(PDFParser):
                 return False
         elif not (xre.is_compressed and gen == 0):
             return False
+        if (num, gen) in self.xref_lookup_stack:
+            # The xref-effective copy is being loaded right now (for example its
+            # stream /Length started this scan) and registers itself when done.
+            return True
         saved_state = self.get_state()
         saved_offsets = getattr(self, '_parsed_indirect_object_offsets', None)
         try:
