@@ -5,6 +5,7 @@ from .registry import Registry
 from .cache import create_cache, mapping_cache_statistics, normalize_cache_limits
 from .exceptions import (
     InvalidEncryptionObjectError,
+    NavigationException,
     ParseException,
     UnsupportedEncryptionError,
 )
@@ -17,7 +18,8 @@ from .types import (
     IndirectObject, Stream, Array, Dictionary, IndirectReference,
     Page, clear_resolved_object_caches, obj_factory,
 )
-from .utils import cached_property, from_pdf_datetime
+from .types.native import HexString
+from .utils import cached_property, decode_pdf_text_string, from_pdf_datetime
 
 
 class PDFDocument(object):
@@ -163,6 +165,14 @@ class PDFDocument(object):
         if not self._closed:
             self._closed = True
             self._input.close()
+
+    def _check_open(self):
+        if self._closed:
+            raise NavigationException(
+                "The document is closed; open it again to read pages "
+                "or metadata",
+                recovery_action="keep the document open while using it",
+            )
 
     @cached_property
     def encrypt(self):
@@ -374,13 +384,17 @@ class PDFDocument(object):
         Yields document pages one by one.
 
         :return:  :class:`~pdfreader.types.objects.Page` generator.
+        :raises NavigationException: if the document is closed.
         """
+        self._check_open()
         return self._page_tree_index.pages()
 
     def page(self, number):
         """Return a page by its one-based number.
 
         :raises IndexError: if *number* does not identify a document page.
+        :raises TypeError: if *number* is not an integer (``bool`` included).
+        :raises NavigationException: if the document is closed.
         """
         return self._page_tree_index.page(number)
 
@@ -399,7 +413,9 @@ class PDFDocument(object):
         Returns document metadata from file's trailer info dict
 
         :return: dict, if metadata exists `None` otherwise.
+        :raises NavigationException: if the document is closed.
         """
+        self._check_open()
         info = self.trailer.info
         if isinstance(info, IndirectReference):
             res = self.locate_object(info.num, info.gen)
@@ -410,13 +426,13 @@ class PDFDocument(object):
             return None
         res = dict(res)
         for k, v in res.items():
-            if isinstance(v, bytes):
-                try:
-                    res[k] = v.decode()
-                    if k in ('CreationDate', 'ModDate'):
+            if isinstance(v, (bytes, HexString)):
+                res[k] = decode_pdf_text_string(v)
+                if k in ('CreationDate', 'ModDate'):
+                    try:
                         res[k] = from_pdf_datetime(res[k])
-                except (UnicodeDecodeError, ValueError, TypeError):
-                    pass
+                    except (ValueError, TypeError):
+                        pass
         return res
 
 
