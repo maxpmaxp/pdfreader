@@ -1,0 +1,26 @@
+# Shared by CI, scripts/check_all.sh and local runs.
+#
+# A plain "flake8 <paths>" runs the BLOCKING set below: rules the code base is
+# clean for, so any hit is a real regression. CI and scripts/check_all.sh run
+# it with "--count --show-source --statistics".
+# scripts/flake8_advisory.sh runs everything else (E, F, W, C90) and prints a
+# short summary; that report is informational only. To make another rule
+# blocking, first make the code clean for it, then add it to "select".
+[flake8]
+select =
+    # syntax errors, bad "is" literals, undefined names, broken raise/yield
+    E9, F63, F7, F82,
+    # unused imports (re-exports in __init__.py are allowed, see below),
+    # shadowed loop variables, redefined names, unused local variables
+    F401, F402, F811, F841,
+    # %-format and str.format calls with wrong arguments (F523 is not included)
+    F501, F502, F503, F504, F505, F506, F507, F508, F509,
+    F521, F522, F524, F525,
+    # statement separators, comparisons to True/False, type comparison,
+    # ambiguous class and function names, invalid escape sequences
+    E702, E703, E712, E713, E714, E721, E742, E743, W6
+max-line-length = 127
+max-complexity = 10
+per-file-ignores =
+    # public API re-exports
+    __init__.py: F401, F403

@@ -5,7 +5,7 @@ import operator
 
 from .exceptions import NavigationException, ParserException
 from .types.native import IndirectReference
-from .types.objects import Page, PageTreeNode
+from .types.objects import Page
 
 
 log = logging.getLogger(__name__)

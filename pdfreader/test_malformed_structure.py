@@ -9,7 +9,7 @@ from io import StringIO
 from unittest.mock import patch
 
 from . import PDFDocument, cli
-from .viewer.test_glyph_diagnostics import _pdf, _stream
+from .viewer.test_glyph_diagnostics import _pdf
 
 
 def pdf_with(count=b"1", pages=1, info=None, trailer_extra=b""):
