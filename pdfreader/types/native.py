@@ -145,10 +145,13 @@ class Stream(object):
     @cached_property
     def filtered(self):
         """ :return: bytes, decoded image stream as it defined by image properties """
-        return apply_filter_multi(self.get('Filter'),
-                                  self.stream,
-                                  self.dictionary.get("DecodeParms"))
+        filters, params = self._filter_entries()
+        return apply_filter_multi(filters, self.stream, params)
 
+    def _filter_entries(self):
+        """ :return: /Filter and /DecodeParms as they are stored in the dictionary.
+            Stream-based document objects override it to resolve indirect references. """
+        return self.get('Filter'), self.dictionary.get("DecodeParms")
 
     def __eq__(self, other):
         return self.dictionary == other.dictionary and self.stream == other.stream
