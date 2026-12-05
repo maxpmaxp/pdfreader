@@ -14,7 +14,7 @@ from .exceptions import (
     InvalidPasswordError,
     UnsupportedEncryptionError,
 )
-from .types.native import HexString, Stream, String
+from .types.native import HexString, IndirectReference, Stream, String
 
 
 def _strip_pkcs7(data):
@@ -397,6 +397,10 @@ class StandardSecurityHandlerV4(StandardSecurityHandler):
                     params = params[index] if index < len(params) else None
                 if isinstance(params, dict):
                     return params.get('Name', 'Identity')
+                if isinstance(params, IndirectReference):
+                    # not resolvable while the stream is read: keep decrypting
+                    # with the document default rather than assume Identity
+                    return self.stmf
                 return 'Identity'
         return self.stmf
 

@@ -12,7 +12,7 @@ from .securityhandler import (
     security_handler_factory,
 )
 from .test_encrypted_sample import _aesv3_dictionary, _rc4_dictionary, pkcs7_encrypt
-from .types.native import Dictionary, HexString, IndirectObject, Stream, String
+from .types.native import Dictionary, HexString, IndirectObject, IndirectReference, Stream, String
 
 FILE_ID = bytes(bytearray(range(16)))
 
@@ -230,6 +230,11 @@ class CryptIdentityStreamTests(unittest.TestCase):
         self.assertEqual(name_of(Filter=["Crypt", "FlateDecode"], DecodeParms=[{"Name": "StdCF"}, None]), "StdCF")
         self.assertEqual(name_of(Filter=["Crypt"], DecodeParms=[{"Name": "Identity"}]), "Identity")
         self.assertEqual(name_of(Filter=["FlateDecode", "Crypt"], DecodeParms=[None, {}]), "Identity")
+        # references are not resolved while a stream is read: decrypt with the default
+        ref = IndirectReference(9, 0)
+        self.assertEqual(name_of(Filter=["Crypt"], DecodeParms=ref), "StdCF")
+        self.assertEqual(name_of(Filter=["Crypt"], DecodeParms=[ref]), "StdCF")
+        self.assertEqual(name_of(Filter=ref, DecodeParms=[{"Name": "Identity"}]), "StdCF")
 
 
 if __name__ == "__main__":
