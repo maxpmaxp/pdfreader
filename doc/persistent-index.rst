@@ -85,8 +85,17 @@ explicitly::
 
   index.remove()
 
-``remove()`` ignores a missing file and refuses (``PersistentIndexError``) to
-delete a path that holds a PDF instead of a pdfreader sidecar.
+``remove()`` ignores a missing file. ``save()`` and ``remove()`` only replace
+or delete a pdfreader sidecar (a file that starts with the sidecar's magic
+bytes, damaged or not) or an empty file: any other existing file, including a
+PDF whose header is not at the very start, makes them raise
+``PersistentIndexError`` and is left alone. When a sidecar is replaced its
+permission bits are kept; a new one is created readable and writable by the
+owner only (mode ``0600``). A missing or unwritable directory, or any other
+operating-system error while writing or removing, is reported as
+``PersistentIndexError`` too, with the original ``OSError`` as its cause.
+The directory itself is not flushed to disk on Windows, where it cannot be
+opened.
 
 Parameters, status and errors
 -----------------------------
