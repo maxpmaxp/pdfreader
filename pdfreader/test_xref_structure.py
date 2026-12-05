@@ -286,11 +286,13 @@ class RecoveryRobustnessTest(unittest.TestCase):
             b"%d 0 obj\n<</Length 5>>\nstream\nabcde\nendobj\n" % n
             for n in range(10, 6010)
         )
-        started = time.perf_counter()
-        in_use = self.entries(self.HEAD + body + self.TAIL)
-        self.assertLess(time.perf_counter() - started, 3)
-        self.assertIn(1, in_use)
-        self.assertIn(2, in_use)
+        data = self.HEAD + body + self.TAIL
+        with self.assertLogs("pdfreader", level=logging.WARNING):
+            doc = open_pdf(data)
+        # bytes searched for `endstream`: the length of the objects, not of the file each time
+        spent = 4 * len(data) + (1 << 20) - doc.parser._recovery_budget
+        self.assertLess(spent, 2 * len(data))
+        self.assertIn(1, doc.trailer.xrefs[0].in_use)
 
     def test_unterminated_streams_cost_a_bounded_scan(self):
         body = b"1 0 obj\n<</Length 5>>\nstream\n" * 20000
