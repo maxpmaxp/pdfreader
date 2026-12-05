@@ -157,6 +157,40 @@ class CMapDecoderTestCase(unittest.TestCase):
         self.assertEqual(result, "\x01")
         self.assertEqual(reports, [(b"\x00\x01", 1)])
 
+    def test_unmapped_multi_byte_code_is_consumed_whole(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("8001", "0058"))
+        codespaces = CodespaceRanges()
+        codespaces.add(Range("0000", "FFFF"))
+
+        # 8041 has no mapping and no Latin-1 reading: it must not leak
+        # its bytes ("\x80A") into the text or shift the next code
+        result = self.decoder(mappings, codespaces).decode_hexstring("80418001")
+
+        self.assertEqual(result, "X")
+
+    def test_unmapped_code_keeps_alignment_with_variable_width_codespace(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("01", "0041"))
+        mappings.add(BFChar("8002", "0042"))
+        codespaces = CodespaceRanges()
+        codespaces.add(Range("00", "7F"))
+        codespaces.add(Range("8000", "FFFF"))
+
+        result = self.decoder(mappings, codespaces).decode_hexstring("01" "8199" "8002" "01")
+
+        self.assertEqual(result, "ABA")
+
+    def test_unmapped_code_with_leading_zero_byte_is_still_read_as_latin1(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("0001", "0041"))
+        codespaces = CodespaceRanges()
+        codespaces.add(Range("0000", "FFFF"))
+
+        result = self.decoder(mappings, codespaces).decode_hexstring("000100420001")
+
+        self.assertEqual(result, "ABA")
+
 
 class MappedCodespaceRangesIndexTestCase(unittest.TestCase):
 

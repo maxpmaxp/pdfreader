@@ -8,6 +8,9 @@ from .canvas import SimpleCanvas
 from ..streaming import StreamingPageIterator
 from .pdfviewer import ContextualViewer, PDFViewer
 
+MAX_FORM_DEPTH: int
+MAX_NESTED_FORMS: int
+
 
 def object_to_string(obj: Any) -> str: ...
 
@@ -66,6 +69,8 @@ class TextOperatorsMixin:
 
     def on_EMC(self, op: Any) -> None: ...
 
+    def on_Do(self, op: Any) -> None: ...
+
 
 class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
     canvas: SimpleCanvas
@@ -94,8 +99,6 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
     def render(self) -> None: ...
 
     def after_navigate(self, n: int) -> None: ...
-
-    def on_Do(self, op: Any) -> None: ...
 
     def stream_pages(
         self,

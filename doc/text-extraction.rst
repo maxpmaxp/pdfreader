@@ -23,6 +23,13 @@ honored only when you opt in with a ``glyph_resolver`` or an
 ``unknown_glyph_policy`` other than ``legacy`` (see below). None of this
 reconstructs visual layout or performs OCR.
 
+A ``ToUnicode`` destination is read as UTF-16BE, so a surrogate pair is one
+character (``<D83DDE00>`` is U+1F600) and several code units are several
+characters (``<00660069>`` is ``fi``). For a ``bfrange`` the last code unit
+increases along the range. A surrogate that is not part of a pair cannot be
+represented in text and is extracted as U+FFFD, in ``ToUnicode`` maps and in
+glyph names such as ``uniD83D``.
+
 If a page is a scan with no usable text layer, inspect the page images and use
 an OCR workflow outside pdfreader. See :doc:`images` for the image boundary.
 

@@ -54,6 +54,42 @@ Fixes
   character that cannot be encoded as UTF-8 (a lone surrogate) no longer
   truncates an existing file and is reported as ``writing output failed: text
   encoding error`` with status 2 instead of "unable to read PDF input"
+- text extraction: Form XObjects drawn from other Form XObjects are rendered
+  onto the ``forms`` of the canvas of the form that draws them (their text was
+  dropped); a form that draws itself, directly or through other forms, is not
+  rendered inside itself, and a chain deeper than
+  ``pdfreader.viewer.simple.MAX_FORM_DEPTH`` (32) or more than
+  ``MAX_NESTED_FORMS`` (10000) nested forms on a page raises
+  ``ExtractionException``
+- text extraction: a ``ToUnicode`` destination is decoded as UTF-16BE (a
+  surrogate pair is one character, ``<00660069>`` is ``fi``), a ``bfrange``
+  increments the last code unit, a ``bfrange`` array shorter than its range no
+  longer raises ``IndexError`` and begin and end codes of different lengths
+  raise ``CMapParserException`` instead of ``AssertionError``; a lone surrogate
+  (in a ``ToUnicode`` destination or a glyph name such as ``uniD83D``) is
+  extracted as U+FFFD, so the text can always be encoded
+- text extraction: a ``Q`` without a matching ``q`` is ignored, so the current
+  font is not lost; the graphics state saved by ``q`` is a shallow copy (a
+  stream with many large ``d`` arrays no longer takes quadratic time)
+- text extraction: an unmapped multi-byte code is consumed whole instead of
+  one byte at a time, so the bytes of an unmapped code no longer leak into the
+  text and the codes after it stay aligned
+- text extraction: ``currency`` and ``bullet`` glyphs are no longer dropped
+  (WinAnsi ``0xA4``, MacRoman ``0xDB``, PDFDoc ``0xA4``, Standard ``0xA8`` and
+  ``0xB7``), and the unused WinAnsi codes ``0x81``, ``0x8D``, ``0x8F``,
+  ``0x90`` and ``0x9D`` are bullets, as the specification defines
+- text extraction: an ``/Encoding`` with ``/Differences`` builds its codec once
+  per font instead of once per string, and the glyph name cache no longer keeps
+  every such codec alive (memory grew with every ``Tj``)
+- text extraction: a ``Tj``, ``TJ``, ``'``, ``Do``, ``BDC`` or ``DP`` without
+  its operands is ignored instead of raising ``IndexError``; a ``/Differences``
+  array that does not start with a character code raises ``ResourceException``
+  instead of ``UnboundLocalError``
+- text extraction: ``render()`` after a failed ``render()`` starts from an empty
+  canvas and graphics state instead of duplicating text; ``ActualText`` in
+  UTF-8 with a byte order mark is decoded as UTF-8; the ``i`` operator sets the
+  graphics state field ``I`` (it set ``FL``); the font name
+  ``Helvetica-Oblique`` is recognized as a standard font
 - ``Stream.filtered`` resolves an indirect ``/Filter``, ``/DecodeParms`` and
   the names, dictionaries and values inside them (``/Filter 5 0 R``,
   ``/Filter [5 0 R]``, ``/DecodeParms [5 0 R]``, ``/Predictor 5 0 R``), as

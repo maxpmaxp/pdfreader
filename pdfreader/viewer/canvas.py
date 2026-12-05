@@ -7,7 +7,8 @@ class SimpleCanvas(object):
     images = None
 
     #: Shall be dict of *name* -> :class:`~pdfreader.viewer.SimpleCanvas` built from Form *XObjects*
-    #: displayed with *do* command
+    #: displayed with *do* command. A form that draws other forms has them on the ``forms``
+    #: of its own canvas.
     forms = None
 
     #: Shall be a meaningful string representation of page content for further usage

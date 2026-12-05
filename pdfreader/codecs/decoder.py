@@ -58,7 +58,7 @@ def _guess_encoding_by_font_name(name):
         log.debug("Symbol (aka cp1038) codec not implemented")
         encoding = 'Identity-H'
     elif name in ('Times-Roman', 'Helvetica', 'Courier', 'Symbol', 'Times-Bold', 'Helvetica-Bold', 'Courier-Bold',
-                  'Times-Italic', 'Helvetica-Qblique', 'Courier-Oblique', 'Times-BoldItalic', 'Helvetica-BoldOblique',
+                  'Times-Italic', 'Helvetica-Oblique', 'Courier-Oblique', 'Times-BoldItalic', 'Helvetica-BoldOblique',
                   'Courier-BoldOblique', 'ZapfDingbats'):
         # Predefined PostScript fonts
         encoding = 'Identity-H'
@@ -199,12 +199,22 @@ class CMAPDecoder(BaseDecoder):
                 )
                 break
 
-            code = s[offset:offset + 2]
-            if code != "00":
+            # Unmapped code. With declared codespace ranges it is consumed
+            # whole, so the codes that follow stay aligned; without them its
+            # width is unknown and it is read one byte at a time.
+            if self._source_code_lengths:
+                code = self._source_code(s, offset)
+            else:
+                code = s[offset:offset + 2]
+            # A code that is a Latin-1 character with leading zero bytes
+            # (0041 is "A") decodes as that character. Any other multi-byte
+            # code has no such reading, and decoding its bytes one by one
+            # would only produce unrelated characters.
+            if not code[:-2].strip("0") and code[-2:] != "00":
                 result.append(
-                    self._encoding_decoder.decode_hexstring(HexString(code))
+                    self._encoding_decoder.decode_hexstring(HexString(code[-2:]))
                 )
-            offset += 2
+            offset += len(code)
 
         return "".join(result)
 
@@ -277,6 +287,10 @@ class CMAPDecoder(BaseDecoder):
 
 class EncodingDecoder(BaseDecoder):
 
+    # Built once per decoder: DifferencesCodec() creates a new class and a
+    # 256-entry table, so it must not run for every string shown.
+    _differences_codec = None
+
     def decode_hexstring(self, s: HexString, on_unmapped=None):
         return self.decode_string(s.to_bytes(), on_unmapped=on_unmapped)
 
@@ -302,7 +316,9 @@ class EncodingDecoder(BaseDecoder):
             # Encoding object - See PDF spec PDF32000_2008.pdf p.255 sec 9.6.1
             # Base encoding with differences
             # Type=Encoding is optional. See https://github.com/maxpmaxp/pdfreader/issues/29
-            codec = DifferencesCodec(self.encoding)
+            codec = self._differences_codec
+            if codec is None:
+                codec = self._differences_codec = DifferencesCodec(self.encoding)
         else:
             # This should never happen
             raise TypeError("Unexpected type. Probably a bug: {} type of {}".format(self.encoding, type(self.encoding)))
