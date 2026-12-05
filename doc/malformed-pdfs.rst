@@ -255,7 +255,9 @@ brute-force scan that reads indirect objects one by one from the start of the
 file. The scan runs only when a referenced object is missing from the index. If
 the object is not found even after the scan, it is logged
 (``Failed to locate ... assuming null``) and treated as the null object, so a
-dangling reference gives ``None`` instead of an error. The parser can also
+dangling reference gives ``None`` instead of an error. A copy that the scan
+finds never replaces the object that a cross-reference entry points to, so
+an older revision left in an incrementally updated file is not used. The parser can also
 reload objects from recorded offsets when bounded caches evict them. This may
 make a specific nonconforming file readable, but it is best-effort recovery, not
 automatic PDF repair or validation.
