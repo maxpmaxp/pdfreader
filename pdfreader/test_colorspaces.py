@@ -7,8 +7,6 @@
 import tracemalloc
 import unittest
 
-from PIL import Image
-
 from .colorspaces import parse_function, resolve_colorspace
 from .exceptions import ImageConversionError
 from .test_pillow import inline_images, jpeg, xobject_image

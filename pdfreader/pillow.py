@@ -14,7 +14,7 @@ from .colorspaces import (
 )
 from .exceptions import ImageConversionError
 from .filters import limits
-from .types.native import Array, Stream, HexString, apply_filter_multi
+from .types.native import Array, apply_filter_multi
 
 # Colour space abbreviations of inline images (ISO 32000-1, 8.9.7, table 93)
 INLINE_COLORSPACES = {
