@@ -66,6 +66,8 @@ class CheckAllTests(unittest.TestCase):
         ):
             with self.subTest(step=step):
                 code, out = self.run_script(fail=marker)
+                if step == "changelog fragment" and "SKIP  changelog" in out:
+                    continue  # no usable git checkout (e.g. a CI container)
                 self.assertEqual(code, 1, out)
                 self.assertRegex(out, r"FAIL  .*" + step)
                 self.assertIn("fake failure", out)
