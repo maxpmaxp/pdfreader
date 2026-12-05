@@ -23,38 +23,30 @@ def decode(data, *_):
     """
     res = bytearray()
     limit = limits.MAX_DECODED_SIZE
-    buffer = []
-    state = 'need_length'
-    for c in data:
-        if state == 'need_length':
-            if c == 128:
-                state = 'done'
+    index = 0
+    size = len(data)
+    while index < size:
+        length = data[index]
+        if length == 128:
+            # the end of data marker
+            return bytes(res)
+        if length >= 129:
+            count = 257 - length
+            chunk = data[index + 1:index + 2] * count
+            index += 2
+        else:
+            chunk = data[index + 1:index + length + 2]
+            if len(chunk) != length + 1:
                 break
-            buffer = []
-            length = c
-            if c >= 129:
-                state = 'need_one'
-            else:
-                state = 'need_many'
-        elif state == 'need_one':
-            if limit is not None and len(res) + 257 - length > limit:
-                raise limits.exceeded('RunLengthDecode')
-            res += bytes([c] * (257 - length))
-            state = 'need_length'
-        elif state == 'need_many':
-            buffer.append(c)
-            if len(buffer) == length + 1:
-                if limit is not None and len(res) + len(buffer) > limit:
-                    raise limits.exceeded('RunLengthDecode')
-                res += bytes(buffer)
-                buffer = []
-                state = 'need_length'
+            index += length + 2
+        if not chunk:
+            break
+        if limit is not None and len(res) + len(chunk) > limit:
+            raise limits.exceeded('RunLengthDecode')
+        res += chunk
 
-    if state != 'done':
-        log.error("Skipping broken stream")
-        return b''
-
-    return bytes(res)
+    log.error("Skipping broken stream")
+    return b''
 
 
 if __name__ == "__main__":
