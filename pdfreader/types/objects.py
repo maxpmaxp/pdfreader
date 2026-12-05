@@ -1,5 +1,14 @@
+import copy
+
 from ..pillow import PILImageMixin
 from .native import IndirectObject, IndirectReference, Stream, Dictionary, Array
+
+
+_INTERNALS = frozenset(('doc', '_cache', 'dictionary', 'stream', 'declared_length'))
+_NOT_PICKLABLE = (
+    "{} objects belong to an open PDFDocument and cannot be pickled; "
+    "copy.copy() and copy.deepcopy() work and share the document"
+)
 
 
 def _retain_resolved_children(doc, source=None, resolved=None):
@@ -50,7 +59,11 @@ class StartXRef(object):
         return "<StartXRef: {}>".format(self.offset)
 
     def __eq__(self, other):
+        if not isinstance(other, StartXRef):
+            return NotImplemented
         return self.offset == other.offset
+
+    __hash__ = None
 
 
 class Trailer(object):
@@ -67,7 +80,11 @@ class Trailer(object):
         return "<Trailer: {}>".format(self.params)
 
     def __eq__(self, other):
+        if not isinstance(other, Trailer):
+            return NotImplemented
         return self.params == other.params
+
+    __hash__ = None
 
 
 class StreamBasedObject(Stream):
@@ -84,7 +101,22 @@ class StreamBasedObject(Stream):
     def from_stream(cls, other):
         return cls(other.doc, other)
 
+    def __copy__(self):
+        return type(self)(self.doc, Stream(
+            dict(self.dictionary), self.stream, self.declared_length))
+
+    def __deepcopy__(self, memo):
+        clone = type(self)(self.doc, Stream(
+            copy.deepcopy(self.dictionary, memo), self.stream, self.declared_length))
+        memo[id(self)] = clone
+        return clone
+
+    def __reduce__(self):
+        raise TypeError(_NOT_PICKLABLE.format(type(self).__name__))
+
     def __getattr__(self, item):
+        if item.startswith('__') or item in _INTERNALS:
+            raise AttributeError(item)
         if item in self._cache:
             return self._cache[item]
         source = super(StreamBasedObject, self).__getattr__(item)
@@ -140,6 +172,19 @@ class ArrayBasedObject(Array):
 
     def _resolved(self):
         return list(self)
+
+    def __copy__(self):
+        return type(self)(self.doc, list.__iter__(self))
+
+    def __deepcopy__(self, memo):
+        clone = type(self)(self.doc, ())
+        memo[id(self)] = clone
+        for item in list.__iter__(self):
+            list.append(clone, copy.deepcopy(item, memo))
+        return clone
+
+    def __reduce__(self):
+        raise TypeError(_NOT_PICKLABLE.format(type(self).__name__))
 
     def __reversed__(self):
         return self._reverse_iterator(len(self) - 1)
@@ -249,7 +294,22 @@ class DictBasedObject(Dictionary):
         self._cache = {}
 
     def __getattr__(self, item):
+        if item.startswith('__') or item in _INTERNALS:
+            raise AttributeError(item)
         return self.get(item)
+
+    def __copy__(self):
+        return type(self)(self.doc, dict.items(self))
+
+    def __deepcopy__(self, memo):
+        clone = type(self)(self.doc)
+        memo[id(self)] = clone
+        for key, value in dict.items(self):
+            dict.__setitem__(clone, copy.deepcopy(key, memo), copy.deepcopy(value, memo))
+        return clone
+
+    def __reduce__(self):
+        raise TypeError(_NOT_PICKLABLE.format(type(self).__name__))
 
     def __getitem__(self, item):
         if item in self._cache:

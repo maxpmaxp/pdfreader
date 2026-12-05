@@ -316,6 +316,10 @@ class BasicTypesParser(object):
         >>> BasicTypesParser(s, 0).name()
         'Name with spaces'
 
+        >>> s = b'/Caf#C3#A9'
+        >>> BasicTypesParser(s, 0).name()
+        'Café'
+
         >>> s = b'/Name#with!^speci_#0_als#'
         >>> BasicTypesParser(s, 0).name()
         'Name#with!^speci_#0_als#'
@@ -352,7 +356,7 @@ class BasicTypesParser(object):
                     code += self.next()
                 if len(code) == 2:
                     # must be exactly 2 characters
-                    token += chr(int(code.decode(DEFAULT_ENCODING), 16)).encode(DEFAULT_ENCODING)
+                    token += bytes([int(code.decode(DEFAULT_ENCODING), 16)])
                 else:
                     # leave as is
                     token += b'#' + code
@@ -361,7 +365,19 @@ class BasicTypesParser(object):
         if not self.empty_names_allowed and not token:
             self.on_parser_error("Empty /Name found")
 
-        return Name(token.decode(DEFAULT_ENCODING))
+        return Name(self._decode_name(token))
+
+    @staticmethod
+    def _decode_name(token):
+        """ Names are UTF-8 (ISO 32000-2, 7.3.5); bytes that are not valid UTF-8 read as latin-1
+
+            >>> BasicTypesParser._decode_name(b'caf\\xc3\\xa9'), BasicTypesParser._decode_name(b'caf\\xe9')
+            ('café', 'café')
+        """
+        try:
+            return token.decode('utf-8')
+        except UnicodeDecodeError:
+            return token.decode(DEFAULT_ENCODING)
 
     def dictionary_or_stream_or_hexstring(self):
         if self.current != b"<":
@@ -696,22 +712,22 @@ class BasicTypesParser(object):
                         if self.current is None or self.current not in b"01234567":
                             break
                         code += self.next()
-                    icode = int(code, 8)
-                    # 8 bits values are allowed only
-                    if icode <= 255:
-                        val += bytes([icode])
-                    else:
-                        # leave as is
-                        val += b"\\" + code
+                    # high-order overflow is ignored (ISO 32000-1, 7.3.4.2)
+                    val += bytes([int(code, 8) & 0xFF])
                 elif ch in EOL:
                     # multiline string - just skip
                     self.prev()
                     self.eol()
                 else:
-                    # unescape or leave as is
-                    val += STRING_ESCAPED.get(ch) or (b"\\" + ch)
+                    # a reverse solidus before any other character is ignored
+                    val += STRING_ESCAPED.get(ch, ch)
             elif ch == b')':
                 break
+            elif ch == CR:
+                # a raw CR or CR LF inside a string reads as a single LF
+                if self.current == LF:
+                    self.next()
+                val += LF
             else:
                 val += ch
         return String(val)

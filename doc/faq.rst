@@ -158,6 +158,18 @@ safety limits for hostile input are tracked in `issue #189
 size a filter may decode are limited (:ref:`compat-filter-limit`), but do not
 parse untrusted files in-process without your own time and memory limits.
 
+Can I copy or pickle pages and other document objects?
+------------------------------------------------------
+
+``copy.copy()`` and ``copy.deepcopy()`` work on the objects a document returns
+(pages, dictionaries, arrays, streams): the copy is independent of the original
+but still belongs to the same open document. They cannot be pickled, because
+they refer to the open file; pickling raises ``TypeError``. To keep data,
+extract the values you need into plain Python objects, or use
+:meth:`PDFDocument.build(obj, lazy=False) <pdfreader.document.PDFDocument.build>`
+for a copy with every indirect reference resolved (a reference that leads back
+to an object being built stays a reference).
+
 Is pdfreader thread-safe?
 -------------------------
 

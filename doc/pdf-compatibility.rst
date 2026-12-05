@@ -39,6 +39,12 @@ Current compatibility boundary
    * - PDF 2.0 file-header recognition
      - Supported
      - ``%PDF-2.0`` is parsed and reported as version ``2.0``.
+   * - Cross-reference structure
+     - Supported
+     - Classic tables, cross-reference streams, chains that mix both,
+       hybrid-reference files (``/XRefStm``), incremental updates, junk before
+       the header. A damaged table is rebuilt by a scan
+       (:ref:`malformed-xref-recovery`).
    * - PDF 2.0 AES-256 encryption (revision 6)
      - Not supported
      - Raises :class:`~pdfreader.exceptions.UnsupportedEncryptionError`

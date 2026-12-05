@@ -2,7 +2,7 @@ import logging
 import re
 
 from ..constants import WHITESPACE_CODES, EOL, SP
-from ..exceptions import EncryptionException, ParseException, ParserException
+from ..exceptions import EncryptionException, FilterException, ParseException, ParserException
 from ..types import *
 from ..types.xref import TYPE_FREE, TYPE_IN_USE
 
@@ -17,6 +17,10 @@ class BruteForceRecursion(Exception):
     def __init__(self, awaited=None):
         super(BruteForceRecursion, self).__init__(awaited)
         self.awaited = awaited  # (num, gen) of the awaited object, when known
+
+
+class CyclicXrefChainError(ParserException):
+    """The ``/Prev`` chain of cross-reference sections loops back (never recovered from)."""
 
 
 class PDFParser(BasicTypesParser):
@@ -112,7 +116,7 @@ class PDFParser(BasicTypesParser):
 
     def pdf_header(self):
         """
-        1. Acrobat viewers require only that the header appear somewhere within the first 1024 bytes of the file
+        1. Acrobat viewers require only that the header start somewhere within the first 1024 bytes of the file
         2. Acrobat viewers will also accept a header in the form of
         %IPS-Adobe-N.n PDF-M.m
 
@@ -140,11 +144,17 @@ class PDFParser(BasicTypesParser):
 
         Test missing header and one out of 1024 leading bytes
 
-        >>> f = b' '*1020 + b'\\n%PDF-1.5\\nblablabla'
+        >>> f = b' '*1030 + b'\\n%PDF-1.5\\nblablabla'
         >>> PDFParser(f).pdf_header()
         Traceback (most recent call last):
         ...
         pdfreader.exceptions.ParserException: No PDF header found
+
+        The header has to start, not to end, within the first 1024 bytes
+
+        >>> f = b' '*1020 + b'\\n%PDF-1.5\\nblablabla'
+        >>> PDFParser(f).pdf_header()
+        <PDF Header:v=1.5 (major=1, minor=5), offset=1021)>
 
 
         >>> f = b'\\nblablabla'*100
@@ -160,7 +170,7 @@ class PDFParser(BasicTypesParser):
         window = self.read(size)
         n_read = size
         m = self.PDF_HEADER.search(window) or self.IPS_HEADER.search(window)
-        while m is None and n_read < 1024 and not self.is_eof:
+        while m is None and n_read < 1024 + size and not self.is_eof:
             window = window[1:] + self.next()
             n_read += 1
             m = self.PDF_HEADER.search(window) or self.IPS_HEADER.search(window)
@@ -172,7 +182,10 @@ class PDFParser(BasicTypesParser):
         for _ in range(size):
             self.prev()
 
-        return PDFHeader(m.groups()[0].decode(DEFAULT_ENCODING), offset=self.buffer.index + m.start())
+        offset = self.buffer.position + m.start()
+        if offset >= 1024:
+            self.on_parser_error("No PDF header found")
+        return PDFHeader(m.groups()[0].decode(DEFAULT_ENCODING), offset=offset)
 
     def pdf_trailer(self, index_data=None):
         """
@@ -187,57 +200,104 @@ class PDFParser(BasicTypesParser):
             return index_data.trailer
 
         xref_offset = self.xref_offset()
-        self.reset(xref_offset)
-        if self.current == b'x':
-            # parse direct xref
-            all_xrefs = [self.direct_xref()]
-            # parse trailer
+        base = self._xref_base = self._section_base(xref_offset)
+        all_xrefs = []
+        first_params = None
+        visited_offsets = set()
+        pending = xref_offset
+        while pending is not None:
+            if pending in visited_offsets:
+                raise CyclicXrefChainError(
+                    "Cyclic xref chain: /Prev points back to a visited section",
+                    recovery_action="repair or replace the malformed PDF",
+                )
+            visited_offsets.add(pending)
+            self.reset(pending + base)
             self.maybe_spaces_or_comments()
-            t = last_trailer = self.trailer()
-            prev_xref_offset = self._prev_offset(t.params.get("Prev"))
-            visited_offsets = {xref_offset}
-            while prev_xref_offset:
-                if prev_xref_offset in visited_offsets:
-                    self.on_parser_error("Cyclic xref chain: /Prev points back to a visited section")
-                visited_offsets.add(prev_xref_offset)
-                self.reset(prev_xref_offset)
-                all_xrefs.append(self.direct_xref())
-                # parse previous trailer
+            if self.current == b'x':
+                # classic table followed by its trailer
+                xref = self.direct_xref()
                 self.maybe_spaces_or_comments()
-                t = self.trailer()
-                prev_xref_offset = self._prev_offset(t.params.get("Prev"))
+                params = self.trailer().params
+                stream_offset = self._prev_offset(params.get("XRefStm"), "XRefStm")
+                if stream_offset is not None:
+                    xref = self._hybrid_section(xref, stream_offset + base)
+                if first_params is None:
+                    first_params = params
+            else:
+                # cross-reference stream
+                xref, stream = self._xref_stream_at(pending + base)
+                params = stream
+                if first_params is None:
+                    first_params = {
+                        k: stream.get(k)
+                        for k in ('Size', 'Prev', 'Root', 'Encrypt', 'Info', 'ID')
+                    }
+            all_xrefs.append(xref)
+            pending = self._prev_offset(params.get("Prev"))
 
-            trailer = PDFTrailer(all_xrefs, **last_trailer.params)
-        else:
-            # Assume xref as a stream which may refer to the previous xref stream
-            last_offset = xref_offset
-            all_xrefs = []
-            stream_log = []
-            tdict = {}
-            visited_offsets = set()
-            while last_offset is not None:
-                if last_offset in visited_offsets:
-                    self.on_parser_error("Cyclic xref chain: /Prev points back to a visited section")
-                visited_offsets.add(last_offset)
-                self.reset(last_offset)
-                obj = self.indirect_object()
-                if not isinstance(obj.val, Stream) or obj.val.get("Type") != "XRef":
-                    self.on_parser_error("xref stream expected")
-                if not tdict:
-                    for k in ('Size', 'Prev', 'Root', 'Encrypt', 'Info', 'ID'):
-                        tdict[k] = obj.val.get(k)
-                xr = XRef.from_stream(obj.val)
-                all_xrefs.append(xr)
-                stream_log.append(obj.val)
-                last_offset = self._prev_offset(obj.val.get("Prev"))
-            trailer = PDFTrailer(all_xrefs, **tdict)
-        return trailer
+        if base:
+            # offsets are relative to the header (Acrobat convention)
+            for xref in all_xrefs:
+                for entry in xref.in_use.values():
+                    entry.offset += base
+        return PDFTrailer(all_xrefs, **first_params)
 
-    def _prev_offset(self, value):
+    _xref_base = 0
+    _SECTION_START = re.compile(
+        br'[\x00\t\n\x0c\r ]*(?:xref|\d+[\x00\t\n\x0c\r ]+\d+[\x00\t\n\x0c\r ]+obj)'
+    )
+
+    def _section_base(self, offset):
+        """ Offsets are normally absolute. Files with junk before the header may use
+            offsets counted from the header (the Acrobat convention): detect which one
+            the ``startxref`` offset follows. """
+        header = getattr(self, 'header', None)
+        shift = header.offset if header is not None and header.offset else 0
+        if not shift or self._SECTION_START.match(self.buffer.peek_at(offset, 64)):
+            return 0
+        if self._SECTION_START.match(self.buffer.peek_at(offset + shift, 64)):
+            return shift
+        return 0
+
+    def _xref_stream_at(self, offset):
+        self.reset(offset)
+        obj = self.indirect_object()
+        if not isinstance(obj.val, Stream) or obj.val.get("Type") != "XRef":
+            self.on_parser_error("xref stream expected")
+        return XRef.from_stream(obj.val), obj.val
+
+    def _hybrid_section(self, table, stream_offset):
+        """ A hybrid-reference section (ISO 32000-1, 7.5.8.4): the table lists the objects that
+            old readers need, the cross-reference stream at ``/XRefStm`` the others (usually
+            marked free in the table). Entries of the stream replace free entries of the table. """
+        saved = self.get_state()
+        try:
+            stream_xref, _ = self._xref_stream_at(stream_offset)
+        finally:
+            self.set_state(saved)
+        in_stream = set()
+        for entries in (stream_xref.free, stream_xref.in_use, stream_xref.compressed, stream_xref.unknown):
+            in_stream.update(entries)
+        merged = XRef()
+        in_table = set()
+        for entries in (table.in_use, table.compressed, table.unknown, table.free):
+            for number, entry in entries.items():
+                if entry.is_free and number in in_stream:
+                    continue
+                in_table.add(number)
+                merged.add_entry(entry)
+        for entries in (stream_xref.free, stream_xref.in_use, stream_xref.compressed, stream_xref.unknown):
+            for number, entry in entries.items():
+                if number not in in_table:
+                    merged.add_entry(entry)
+        return merged
+
+    def _prev_offset(self, value, name="Prev"):
         """ /Prev must be a non-negative integer (or missing); anything else is not an offset """
         if value is not None and (
                 not isinstance(value, int) or isinstance(value, bool) or value < 0):
-            self.on_parser_error("Invalid /Prev: a non-negative integer offset expected")
+            self.on_parser_error("Invalid /{}: a non-negative integer offset expected".format(name))
         return value
 
     def trailer(self):
@@ -484,6 +544,8 @@ _PLAIN_INTEGER_OBJECT = re.compile(
     br'[\x00\t\n\x0c\r ]+(\d{1,18})[\x00\t\n\x0c\r ]+endobj(?![^\x00\t\n\x0c\r %/<>\[\]()])'
 )
 _PLAIN_INTEGER_OBJECT_WINDOW = 96
+# the start of an indirect object, as seen by the recovery scan
+_OBJECT_HEADER = re.compile(br'\d{1,10}[\x00\t\n\x0c\r ]+\d{1,5}[\x00\t\n\x0c\r ]+obj(?![A-Za-z])')
 
 
 class RegistryPDFParser(PDFParser):
@@ -506,13 +568,98 @@ class RegistryPDFParser(PDFParser):
         self.security_handler = security_handler
         #: ids (number, generation) of indirect objects that are never encrypted (Encrypt dictionary)
         self.unencrypted_object_ids = frozenset()
+        self.xref_index = {}
+        self.brute_force_lookup_stack = []
+        self.xref_lookup_stack = set()
         self.header = self.pdf_header()
-        self.trailer = self.pdf_trailer(index_data)
+        try:
+            self.trailer = self.pdf_trailer(index_data)
+        except CyclicXrefChainError:
+            raise
+        except (ParseException, FilterException) as error:
+            self.trailer = self._recover_trailer(error)
         self.xref_index = XRef.build_lookup(self.trailer.xrefs)
         self.reset(self.header.offset)
         self.brute_force_state = self.get_state()
-        self.brute_force_lookup_stack = []
-        self.xref_lookup_stack = set()
+
+    def _recover_trailer(self, error):
+        """ Rebuilds the cross-reference table by scanning the whole file.
+
+            Used when the ``startxref``/``xref``/``trailer`` data cannot be followed. Every
+            ``N G obj`` found is recorded (the last copy of an object wins, as in an
+            incremental update); the trailer is the merge of the ``trailer`` dictionaries
+            and cross-reference stream dictionaries found, newest last. When there is none
+            the last document catalog (``/Type /Catalog``) becomes the root.
+        """
+        log.warning(
+            "Cannot read the cross-reference data (%s): rebuilding it by scanning the file", error)
+        entries = {}
+        params = {}
+        catalog = None
+        # no length lookups and no nested scans: /Length is only a hint here
+        skip_lookup, self._skip_length_lookup = self._skip_length_lookup, True
+        outer_bf_parsing, self._bf_parsing = self._bf_parsing, True
+        try:
+            self.reset(self.header.offset)
+            while True:
+                self.maybe_spaces_or_comments()
+                if self.is_eof:
+                    break
+                position = self.buffer.position
+                head = self.buffer.peek_at(position, 48)
+                try:
+                    if _OBJECT_HEADER.match(head):
+                        try:
+                            obj = PDFParser.indirect_object(self)
+                        except (ParseException, FilterException):
+                            self.reset(position)
+                            if not self.buffer.skip_until(b"endobj"):
+                                break
+                            continue
+                        entries[obj.num] = (obj.gen, position)
+                        value = obj.val
+                        kind = value.get("Type") if isinstance(value, (Stream, dict)) else None
+                        if kind == "XRef" and isinstance(value, Stream):
+                            for key in ('Size', 'Root', 'Encrypt', 'Info', 'ID'):
+                                if value.get(key) is not None:
+                                    params[key] = value.get(key)
+                        elif kind == "Catalog" and isinstance(value, dict):
+                            catalog = IndirectReference(obj.num, obj.gen)
+                        continue
+                    if head.startswith(b"trailer"):
+                        try:
+                            found = self.trailer().params
+                        except (ParseException, FilterException):
+                            found = None
+                        if found is not None:
+                            for key, value in found.items():
+                                if key not in ('Prev', 'XRefStm'):
+                                    params[key] = value
+                            continue
+                except RecursionError:
+                    pass
+                # not something known: continue with the next line
+                self.reset(position)
+                while not self.is_eof and not self.is_eol:
+                    self.next()
+                self.next()
+        finally:
+            self._skip_length_lookup = skip_lookup
+            self._bf_parsing = outer_bf_parsing
+
+        if not isinstance(params.get("Root"), IndirectReference):
+            if catalog is None:
+                raise ParserException(
+                    "The cross-reference data is damaged ({}) and the file cannot be recovered: "
+                    "no trailer or document catalog was found.".format(error),
+                    recovery_action="repair or replace the malformed PDF",
+                ) from error
+            params["Root"] = catalog
+        xref = XRef()
+        for number, (generation, offset) in entries.items():
+            xref.add_parsed_entry(number, offset, generation, 'n')
+        log.warning("Recovered %d objects by scanning the file", len(entries))
+        return PDFTrailer([xref], **params)
 
     def set_security_handler(self, handler):
         """

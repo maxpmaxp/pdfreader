@@ -115,14 +115,16 @@ The "Observed" column was produced by damaging a copy of the bundled
      - :class:`~pdfreader.exceptions.ParserException` ("No PDF header found")
      - The header is not in the first 1024 bytes. Check for leading junk or a
        wrapper format (for example a download that added HTTP headers).
-   * - ``startxref not found`` or ``%%EOF not found``
+   * - The log shows ``Cannot read the cross-reference data ... rebuilding it
+       by scanning the file``
+     - No exception: the table was rebuilt (:ref:`malformed-xref-recovery`)
+     - The ``startxref`` offset, the table or the trailer is damaged, or the
+       file is truncated. The document opens, but verify what you read.
+   * - ``The cross-reference data is damaged ... cannot be recovered``
      - :class:`~pdfreader.exceptions.ParserException`
-     - The file is probably truncated (interrupted download or copy). Compare
-       the size with the source.
-   * - ``Invalid numeric token`` while reading the cross-reference data
-     - :class:`~pdfreader.exceptions.ParserException`
-     - The ``startxref`` offset points at the wrong place; the file was edited
-       or rewritten by a tool that did not fix offsets.
+     - Neither a trailer, a cross-reference stream dictionary nor a document
+       catalog could be found by scanning. The file is probably truncated
+       (interrupted download or copy). Compare the size with the source.
    * - The PDF opens, but one page's text is empty and the log shows
        ``Skipping broken stream``
      - No exception; the filter logs and returns what it could decode (see
@@ -184,17 +186,24 @@ sample PDF in memory and prints the exception class and message:
   ...     'no header': good.replace(b'%PDF-1.3', b'%XXX-1.3', 1),
   ...     'no startxref': good.replace(b'startxref', b'startxrex'),
   ...     'no %%EOF': good[:-60],
+  ...     'nothing to recover': good.replace(b'startxref', b'startxrex')
+  ...         .replace(b'trailer', b'trailex').replace(b'/Type /Catalog', b'/Type /Catalo_'),
   ... }
+  >>> import logging
+  >>> logging.disable(logging.CRITICAL)  # hide the recovery warnings here
   >>> for name, data in cases.items():
   ...     try:
   ...         PDFDocument(io.BytesIO(data))
   ...     except PDFException as error:
   ...         print(name, '->', type(error).__name__, '-', error)
+  ...     else:
+  ...         print(name, '-> opened')
   empty -> BufferReadError - Cannot read beyond the end of the buffer
   html page -> BufferReadError - Cannot read beyond the end of the buffer
   no header -> ParserException - No PDF header found
-  no startxref -> ParserException - startxref not found
-  no %%EOF -> ParserException - %%EOF not found
+  no startxref -> opened
+  no %%EOF -> opened
+  nothing to recover -> ParserException - The cross-reference data is damaged (startxref not found) and the file cannot be recovered: no trailer or document catalog was found.
 
 Catch input errors with one boundary:
 
@@ -217,8 +226,9 @@ Catch input errors with one boundary:
    bytes opens normally when it is a valid PDF; when it is truncated, a file
    object opened from disk and an in-memory ``io.BytesIO`` of the same bytes
    both raise :class:`~pdfreader.exceptions.ParserException`. Treat it as a
-   damaged or truncated input. Leading bytes before ``%PDF-`` usually also break the file's
-   cross-reference offsets, which then fail with ``Invalid numeric token``.
+   damaged or truncated input. Leading bytes before ``%PDF-`` are accepted
+   (up to 1024 of them) and offsets counted either from the start of the file
+   or from the header are followed.
 
 .. _malformed-logging:
 
@@ -246,6 +256,29 @@ The :doc:`command-line interface <cli>` also exits with status 0 for such a
 file, but it discards the library's log records unless you pass ``-v``
 (warnings and errors) or ``-vv`` (debug output with tracebacks); see
 :ref:`cli-stderr`.
+
+.. _malformed-xref-recovery:
+
+Cross-reference recovery
+------------------------
+
+The cross-reference chain is read from the last ``startxref``. Each section of
+the chain may be a classic table or a cross-reference stream, so files whose
+newest section is one kind and whose ``/Prev`` is the other kind open, and the
+``/XRefStm`` stream of a hybrid-reference file is read after the table of its
+section (its entries replace the free entries of that table, as ISO 32000-1,
+7.5.8.4 requires).
+
+When the chain cannot be followed (a missing or wrong ``startxref``, a table
+whose counts do not match, a missing ``trailer`` keyword, more than 1024 bytes
+after ``%%EOF``, a truncated file) the parser logs a warning, scans the whole
+file for ``N G obj`` and rebuilds the table. The last copy of an object wins,
+as in an incremental update. The trailer is the merge of the ``trailer``
+dictionaries and cross-reference stream dictionaries found; without any of them
+the last ``/Type /Catalog`` object is the root. If there is no root,
+:class:`~pdfreader.exceptions.ParserException` is raised. A catalog that lives
+only inside an object stream cannot be found this way. A cyclic ``/Prev`` chain
+is an error, not a reason to scan.
 
 Best-effort recovery is not repair
 -----------------------------------
@@ -362,8 +395,9 @@ Useful limits and boundaries
 
 * The PDF header must be discoverable in the parser's supported header window;
   a missing header is a structural error.
-* A missing or invalid ``startxref``, trailer, object, or page tree entry can
-  fail at construction or later, when that value is requested. A missing or
+* A missing or invalid ``startxref`` or trailer is repaired by a scan when a
+  root can be found (:ref:`malformed-xref-recovery`); an invalid object or page
+  tree entry can fail at construction or later, when that value is requested. A missing or
   unusable stream ``/Length`` does not: see :ref:`malformed-stream-lengths`.
 * The parser targets the PDF 1.7 data model and recognizes a PDF 2.0 header,
   but PDF 2.0 feature support remains feature-specific. See

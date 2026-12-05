@@ -197,8 +197,10 @@ class NumberAndOffsetTests(unittest.TestCase):
         for value in (10 ** 30, 2 ** 63, 2 ** 70):
             with self.subTest(value=value):
                 broken = data[:marker] + b"startxref\n" + str(value).encode() + b"\n%%EOF\n"
-                with self.assertRaises(ParserException):
-                    PDFDocument(io.BytesIO(broken))
+                # the table cannot be reached: it is rebuilt by scanning the file
+                with self.assertLogs("pdfreader", level="WARNING"):
+                    document = PDFDocument(io.BytesIO(broken))
+                self.assertEqual(document.root.Type, "Catalog")
 
     def test_prev_of_the_wrong_type(self):
         data = one_page_pdf()
@@ -206,14 +208,16 @@ class NumberAndOffsetTests(unittest.TestCase):
                       b"1000000000000000000000000000000", b"9223372036854775808"):
             with self.subTest(value=value):
                 broken = data.replace(b"/Root 1 0 R", b"/Root 1 0 R /Prev " + value)
-                with self.assertRaises(ParserException):
-                    PDFDocument(io.BytesIO(broken))
+                with self.assertLogs("pdfreader", level="WARNING"):
+                    document = PDFDocument(io.BytesIO(broken))
+                self.assertEqual(document.root.Type, "Catalog")
 
     def test_prev_of_an_xref_stream_of_the_wrong_type(self):
         for value in (b"1.5", b"(abc)", b"10000000000000000000000000000000"):
             with self.subTest(value=value):
-                with self.assertRaises(ParserException):
-                    PDFDocument(io.BytesIO(xref_stream_pdf(b"/Prev " + value)))
+                with self.assertLogs("pdfreader", level="WARNING"):
+                    document = PDFDocument(io.BytesIO(xref_stream_pdf(b"/Prev " + value)))
+                self.assertEqual(document.root.Type, "Catalog")
 
     def test_valid_xref_stream_opens(self):
         self.assertEqual(len(PDFDocument(io.BytesIO(xref_stream_pdf())).trailer.xrefs), 1)

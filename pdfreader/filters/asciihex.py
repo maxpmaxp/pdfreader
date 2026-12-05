@@ -25,28 +25,24 @@ def decode(data, *_):
     >>> decode(data)
     b''
     """
-    buffer = b""
-    res = b""
+    end = data.find(b">")
+    if end >= 0:
+        data = data[:end]
+    digits = bytes(data).translate(None, b"".join(WHITESPACES))
+    if len(digits) % 2:
+        digits += b"0"
     try:
-        for i in range(0, len(data)):
-            c = data[i:i + 1]
-            if c in WHITESPACES:
-                continue
-            elif c == b">":
-                break
-            buffer += c
-            if len(buffer) > 1:
-                res += bytes.fromhex(buffer.decode(DEFAULT_ENCODING))
-                buffer = b""
-
-        if buffer:
-            if len(buffer) == 1:
-                buffer += b"0"
-            res += bytes.fromhex(buffer.decode(DEFAULT_ENCODING))
+        return bytes.fromhex(digits.decode(DEFAULT_ENCODING))
     except ValueError:
-        # invalid characters on stream
+        # invalid characters on stream: keep what precedes the first broken pair
         log.exception("Skipping broken stream")
-    return res
+    res = bytearray()
+    for i in range(0, len(digits), 2):
+        try:
+            res += bytes.fromhex(digits[i:i + 2].decode(DEFAULT_ENCODING))
+        except ValueError:
+            break
+    return bytes(res)
 
 
 if __name__ == "__main__":
