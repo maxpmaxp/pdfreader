@@ -111,7 +111,8 @@ Limits and behavior to know
   ``stream_pages`` iterator while the first is open raises ``RuntimeError``,
   because both would drive the same page position, caches, and extraction
   mode. Close the first (or finish it) before starting another, or open a
-  second viewer. Iterators and viewers are not thread-safe; see
+  second viewer. An iterator nobody refers to any more does not count: it is
+  closed when it is garbage collected (see below). Iterators and viewers are not thread-safe; see
   :doc:`large-files`.
 * **The viewer's caches are cleared, on purpose.** Creating the iterator
   clears the viewer's canvas cache, decoder cache, and cached page state, and
@@ -126,8 +127,15 @@ Limits and behavior to know
   an ordinary viewer's caches warm while streaming, use a second viewer on
   another file object for the stream.
 * **Cancellation is cooperative, between pages only.** Stop by calling
-  ``close()``, leaving the ``with`` block, or ``break``-ing out of the ``for``
-  loop; the page being interpreted is never interrupted, and there is no
+  ``close()`` or leaving the ``with`` block. ``break``-ing out of a ``for``
+  loop does not close the iterator by itself: the iterator stays open, and
+  keeps the viewer in streaming mode, for as long as something refers to it.
+  Once the last reference is dropped (the loop was over a temporary, the
+  variable went out of scope, or an early ``return`` left the function) the
+  iterator closes itself when it is garbage collected, which CPython does
+  at once, and the viewer is restored as ``close()`` would. Do not rely on
+  that on other implementations: use ``with`` or ``close()``. The page being
+  interpreted is never interrupted, and there is no
   timeout. There is deliberately no ``should_stop`` or ``on_page`` callback,
   event, or visitor API: the loop body already runs between pages and can stop
   at any time, so a callback would add a second way to do the same thing, and

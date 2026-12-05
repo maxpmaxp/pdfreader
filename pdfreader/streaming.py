@@ -7,6 +7,7 @@ and releases the viewer caches before returning the next page.
 """
 
 import logging
+import weakref
 from collections import OrderedDict
 
 from .intent import ExtractionIntent
@@ -172,6 +173,12 @@ def _record_for(viewer, categories):
     return StreamingPage(viewer.current_page_number, categories, values)
 
 
+def _active_iterator(viewer):
+    """Return the viewer's live streaming iterator, or ``None``."""
+    reference = getattr(viewer, "_streaming_iterator", None)
+    return None if reference is None else reference()
+
+
 class StreamingPageIterator(object):
     """Explicitly closable iterator over selected page extraction records."""
 
@@ -180,7 +187,7 @@ class StreamingPageIterator(object):
             raise TypeError("start_page must be a positive integer")
         if start_page < 1:
             raise ValueError("start_page must be a positive integer")
-        active_iterator = getattr(viewer, "_streaming_iterator", None)
+        active_iterator = _active_iterator(viewer)
         if active_iterator is not None and not active_iterator.closed:
             raise RuntimeError(
                 "only one active streaming iterator is supported per viewer"
@@ -199,7 +206,10 @@ class StreamingPageIterator(object):
         self._previous_page_number = getattr(
             self.viewer, "current_page_number", None
         )
-        self.viewer._streaming_iterator = self
+        # The viewer only holds a weak reference: an iterator that its
+        # caller dropped without closing is finalized (see __del__) instead
+        # of keeping the viewer in streaming mode for good.
+        self.viewer._streaming_iterator = weakref.ref(self)
         try:
             self.viewer._extraction_intent = self._extraction_intent
             # A caller may have rendered pages through the ordinary viewer
@@ -217,8 +227,27 @@ class StreamingPageIterator(object):
                 self.viewer.glyph_diagnostics.clear()
         except BaseException:
             self.viewer._extraction_intent = self._previous_extraction_intent
-            self.viewer._streaming_iterator = None
+            self._unregister()
             raise
+
+    def __del__(self):
+        # An abandoned iterator (``break`` out of a ``for`` loop, an early
+        # return, ``islice``) must not leave the viewer in extraction mode.
+        try:
+            if not getattr(self, "closed", True):
+                self.close()
+        except Exception:
+            try:
+                log.debug("Streaming cleanup failed while finalizing",
+                          exc_info=True)
+            except Exception:
+                pass
+
+    def _unregister(self):
+        """Forget this iterator on the viewer (also when it is already dead)."""
+        reference = getattr(self.viewer, "_streaming_iterator", None)
+        if reference is not None and reference() in (None, self):
+            self.viewer._streaming_iterator = None
 
     def __iter__(self):
         return self
@@ -332,8 +361,7 @@ class StreamingPageIterator(object):
                 # restored mode; make a later render() fail instead of
                 # silently producing partial content. navigate() recovers.
                 self.viewer.stream = None
-                if getattr(self.viewer, "_streaming_iterator", None) is self:
-                    self.viewer._streaming_iterator = None
+                self._unregister()
                 if not suppress:
                     raise
                 # Best effort: never replace StopIteration, close() or an
@@ -343,8 +371,7 @@ class StreamingPageIterator(object):
                     "navigate() before rendering again.",
                     exc_info=True,
                 )
-        if getattr(self.viewer, "_streaming_iterator", None) is self:
-            self.viewer._streaming_iterator = None
+        self._unregister()
 
     def _release_page(self, suppress=False):
         if self.viewer is None:
