@@ -56,6 +56,9 @@ The focused categories are:
   :class:`~pdfreader.exceptions.UnsupportedFilterError` also remains a
   ``NotImplementedError``, and :class:`~pdfreader.exceptions.InvalidFilterError`
   remains a ``TypeError``.
+  :class:`~pdfreader.exceptions.FilterLimitError` reports a stream that would
+  decode to more than ``pdfreader.filters.limits.MAX_DECODED_SIZE`` bytes
+  (:ref:`compat-filter-limit`).
 * :class:`~pdfreader.exceptions.EncryptionException` for unsupported
   encryption, authentication, or decryption. These exceptions remain
   ``ValueError`` or ``TypeError`` subclasses where the old API exposed those
@@ -125,6 +128,7 @@ as ``error.__cause__``.
 .. autoclass:: pdfreader.exceptions.EOFException
 .. autoclass:: pdfreader.exceptions.FilterException
 .. autoclass:: pdfreader.exceptions.UnsupportedFilterError
+.. autoclass:: pdfreader.exceptions.FilterLimitError
 .. autoclass:: pdfreader.exceptions.InvalidFilterError
 .. autoclass:: pdfreader.exceptions.EncryptionException
 .. autoclass:: pdfreader.exceptions.UnsupportedEncryptionError

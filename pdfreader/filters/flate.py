@@ -2,9 +2,26 @@ import zlib
 import logging
 log = logging.getLogger(__name__)
 
+from ..exceptions import FilterException
+from . import limits
 from .predictors import _remove_predictors
 
 filter_names = ('FlateDecode', 'Fl')
+
+
+def _inflate(data):
+    """ zlib.decompress() which stops at limits.MAX_DECODED_SIZE """
+    limit = limits.MAX_DECODED_SIZE
+    inflater = zlib.decompressobj()
+    if limit is None:
+        res = inflater.decompress(data)
+    else:
+        res = inflater.decompress(data, limit + 1)
+        if len(res) > limit:
+            raise limits.exceeded('FlateDecode')
+    if not inflater.eof:
+        raise zlib.error("Incomplete or truncated stream")
+    return res
 
 
 def decode(data, params):
@@ -19,7 +36,7 @@ def decode(data, params):
     b''
     """
     try:
-        data = zlib.decompress(data)
+        data = _inflate(data)
         data = _remove_predictors(
             data,
             params.get("Predictor"),
@@ -27,6 +44,8 @@ def decode(data, params):
             params.get("Colors", 1),
             params.get("BitsPerComponent", 8),
         )
+    except FilterException:
+        raise
     except (ValueError, zlib.error):
         log.exception("Skipping broken stream")
         data = b''

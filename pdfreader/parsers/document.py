@@ -194,7 +194,7 @@ class PDFParser(BasicTypesParser):
             # parse trailer
             self.maybe_spaces_or_comments()
             t = last_trailer = self.trailer()
-            prev_xref_offset = t.params.get("Prev")
+            prev_xref_offset = self._prev_offset(t.params.get("Prev"))
             visited_offsets = {xref_offset}
             while prev_xref_offset:
                 if prev_xref_offset in visited_offsets:
@@ -205,7 +205,7 @@ class PDFParser(BasicTypesParser):
                 # parse previous trailer
                 self.maybe_spaces_or_comments()
                 t = self.trailer()
-                prev_xref_offset = t.params.get("Prev")
+                prev_xref_offset = self._prev_offset(t.params.get("Prev"))
 
             trailer = PDFTrailer(all_xrefs, **last_trailer.params)
         else:
@@ -229,9 +229,16 @@ class PDFParser(BasicTypesParser):
                 xr = XRef.from_stream(obj.val)
                 all_xrefs.append(xr)
                 stream_log.append(obj.val)
-                last_offset = obj.val.get("Prev")
+                last_offset = self._prev_offset(obj.val.get("Prev"))
             trailer = PDFTrailer(all_xrefs, **tdict)
         return trailer
+
+    def _prev_offset(self, value):
+        """ /Prev must be a non-negative integer (or missing); anything else is not an offset """
+        if value is not None and (
+                not isinstance(value, int) or isinstance(value, bool) or value < 0):
+            self.on_parser_error("Invalid /Prev: a non-negative integer offset expected")
+        return value
 
     def trailer(self):
         """ Parses trailer represented directly
@@ -290,7 +297,7 @@ class PDFParser(BasicTypesParser):
             self.on_parser_error("xref expected")
         self.maybe_spaces_or_comments()
         xref = XRef()
-        while self.current in b'0123456789':
+        while self.current is not None and self.current in b'0123456789':
             first_object, n_entries = self.xref_range()
             self.eol()
             for i, (offset, gen, typ) in enumerate(self.xref_entries(n_entries)):
@@ -356,7 +363,7 @@ class PDFParser(BasicTypesParser):
     def xref_range(self):
         # read first object number
         d1 = b''
-        while self.current != SP:
+        while self.current is not None and self.current != SP:
             d1 += self.next()
 
         # skip space
@@ -364,7 +371,7 @@ class PDFParser(BasicTypesParser):
 
         # read number of entities
         d2 = b''
-        while self.current not in EOL:
+        while self.current is not None and self.current not in EOL:
             d2 += self.next()
 
         try:

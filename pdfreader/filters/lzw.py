@@ -8,6 +8,7 @@
 import struct, logging
 from itertools import takewhile
 
+from . import limits
 from .predictors import _remove_predictors
 
 log = logging.getLogger(__name__)
@@ -254,11 +255,16 @@ class Decoder(object):
         codepoints = [cp for cp in codepoints]
 
         decoded = []
+        total = 0
         for cp in codepoints:
             try:
-                decoded.append(self._decode_codepoint(cp))
+                piece = self._decode_codepoint(cp)
             except ValueError as error:
                 raise LZWDataError(str(error), b''.join(decoded)) from error
+            decoded.append(piece)
+            total += len(piece)
+            if limits.MAX_DECODED_SIZE is not None and total > limits.MAX_DECODED_SIZE:
+                raise limits.exceeded('LZWDecode')
         return b''.join(decoded)
 
     def _decode_codepoint(self, codepoint):

@@ -6,6 +6,11 @@ from ..exceptions import BufferReadError, ParserException
 # Tells a parser's _stream() to read the declared /Length from the dictionary itself.
 _UNSET = object()
 
+#: Deepest nesting of arrays, dictionaries and literal-string parentheses the parsers accept.
+#: Deeper input raises ParserException instead of exhausting the interpreter stack.
+#: Real documents nest a handful of levels.
+MAX_NESTING_DEPTH = 100
+
 
 class BasicTypesParser(object):
     """ can parse basic PDF types  """
@@ -13,6 +18,7 @@ class BasicTypesParser(object):
     exception_class = ParserException
     indirect_references_allowed = True
     empty_names_allowed = True
+    _depth = 0
 
     def __init__(self, fileobj_or_buffer, offset=0):
         if isinstance(fileobj_or_buffer, Buffer):
@@ -47,7 +53,11 @@ class BasicTypesParser(object):
         return self.buffer.set_state(state)
 
     def reset(self, n):
-        return self.buffer.reset(n)
+        try:
+            return self.buffer.reset(n)
+        except OverflowError:
+            # an offset no file can have, e.g. a startxref of 10**30
+            self.on_parser_error("Offset is out of range")
 
     @property
     def boundary_scan_stats(self):
@@ -86,7 +96,7 @@ class BasicTypesParser(object):
 
     def eol(self):
         """ EOL is either CR or LF or the both """
-        if self.current not in EOL:
+        if self.current is None or self.current not in EOL:
             self.on_parser_error("EOL expected")
         self.maybe_eol()
 
@@ -277,7 +287,11 @@ class BasicTypesParser(object):
             fpart = b'0'
 
         if is_integer:
-            val = int(ipart.decode(DEFAULT_ENCODING))
+            try:
+                val = int(ipart.decode(DEFAULT_ENCODING))
+            except ValueError:
+                # more digits than the interpreter converts (4300 by default)
+                self.on_parser_error("Integer has too many digits")
         else:
             val = Decimal("{}.{}".format(ipart.decode(DEFAULT_ENCODING), fpart.decode(DEFAULT_ENCODING)))
 
@@ -664,7 +678,13 @@ class BasicTypesParser(object):
                 self.on_parser_error("Unterminated string")
             if ch == b'(':
                 self.prev()
-                val += b"(" + self.string() + b")"
+                self._depth += 1
+                try:
+                    if self._depth > MAX_NESTING_DEPTH:
+                        self._too_deep()
+                    val += b"(" + self.string() + b")"
+                finally:
+                    self._depth -= 1
             elif ch == b'\\':
                 ch = self.next()
                 if ch is None:
@@ -721,14 +741,30 @@ class BasicTypesParser(object):
             method = self.name
         return method
 
+    def _too_deep(self):
+        self.on_parser_error(
+            "Objects are nested more than {} levels deep".format(MAX_NESTING_DEPTH))
+
     def object(self):
         val = None
         self.maybe_spaces_or_comments()
+        if self.current is None:
+            self.on_parser_error("Unexpected end of input")
         method = self._get_parser()
-        if method:
-            val = method()
-        else:
+        if not method:
             self.on_parser_error("Unexpected token")
+        self._depth += 1
+        try:
+            if self._depth > MAX_NESTING_DEPTH:
+                self._too_deep()
+            val = method()
+        except RecursionError:
+            # the interpreter limit is lower than MAX_NESTING_DEPTH allows for
+            if self._depth > 1:
+                raise
+            self._too_deep()
+        finally:
+            self._depth -= 1
         return val
 
     def indirect_reference(self):

@@ -7,6 +7,7 @@ from bitarray import bitarray
 from PIL import Image
 
 from .exceptions import ImageConversionError
+from .filters import limits
 from .types.native import Array, Stream, HexString, apply_filter_multi
 
 # Colour space abbreviations of inline images (ISO 32000-1, 8.9.7, table 93)
@@ -149,6 +150,27 @@ class PILImageMixin(object):
                 "recovery_action: skip the image".format(width, height, expected_size, available)
             )
 
+    def _check_pixel_buffer(self, size, bytes_per_pixel=1):
+        """ Rejects an image whose pixel buffer would be larger than limits.MAX_DECODED_SIZE.
+
+            Samples of 1, 2 or 4 bits are expanded to one byte each, so a small, or highly
+            compressed, stream can describe a bitmap that is many times larger than its data.
+            Unlike the Pillow pixel limit this does not look at how much data backs the image. """
+        width, height = size
+        limit = limits.MAX_DECODED_SIZE
+        if limit is None or not (isinstance(width, int) and isinstance(height, int)):
+            return
+        if self._is_passthrough():
+            # the stream holds encoded data, the Pillow pixel limit applies (_check_declared_size)
+            return
+        if width * height * bytes_per_pixel > limit:
+            raise ImageConversionError(
+                "Image size {}x{} needs {} bytes of pixel data, more than the limit of {} bytes; "
+                "recovery_action: skip the image or raise "
+                "pdfreader.filters.limits.MAX_DECODED_SIZE".format(
+                    width, height, width * height * bytes_per_pixel, limit)
+            )
+
     def _samples_8bit(self, size, bits, scale):
         """ Decoded samples of a single component as one byte per sample.
 
@@ -160,6 +182,7 @@ class PILImageMixin(object):
         row_bytes = (width * bits + 7) // 8
         expected_size = row_bytes * height
         self._check_declared_size(size, expected_size, len(self.filtered))
+        self._check_pixel_buffer(size)
         raw = bytes(self.filtered)[:expected_size]
         raw += bytes(expected_size - len(raw))
         if bits == 16:
@@ -209,6 +232,8 @@ class PILImageMixin(object):
         elif filter in CCITT_FILTERS or self.ImageMask:
             if isinstance(size[0], int) and isinstance(size[1], int):
                 self._check_declared_size(size, (size[0] + 7) // 8 * size[1], len(self.filtered))
+            # self.decoded holds one list item per bit
+            self._check_pixel_buffer((len(self.filtered) * 8, 1))
             img = Image.frombytes("1", size, bitarray(self.decoded).tobytes())
         elif isinstance(colorspace, Array) and colorspace[0] == 'Indexed':
             # FlateDecode and others
@@ -223,6 +248,7 @@ class PILImageMixin(object):
                 img = Image.frombytes("P", size, self._samples_8bit(size, bpc, False))
             else:
                 self._check_declared_size(size, size[0] * size[1], len(self.filtered))
+                self._check_pixel_buffer(size)
                 img = Image.new("P", size)
                 img.frombytes(self.filtered)
             palette_mode = self.get_pil_colorspace(base_cs)
@@ -251,6 +277,7 @@ class PILImageMixin(object):
         n_pixels = size[0] * size[1]
         n_components = {'RGB': 3, 'CMYK': 4}.get(cs, 1)
         self._check_declared_size(size, n_pixels * n_components, len(raw))
+        self._check_pixel_buffer(size, n_components)
         if cs == 'RGB':
             expected_size = n_pixels * 3
         elif cs == 'CMYK':

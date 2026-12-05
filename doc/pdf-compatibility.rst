@@ -140,8 +140,31 @@ of this version. Filters named in a ``/Filter`` array are applied in order.
        entry of the wrong type raises
        :class:`~pdfreader.exceptions.InvalidFilterError`.
 
-Check the registry yourself. Decoding failures of the simple filters are
-logged on standard error and never raise:
+.. _compat-filter-limit:
+
+Decoded size limit
+~~~~~~~~~~~~~~~~~~
+
+A few hundred kilobytes of ``FlateDecode`` data can expand to hundreds of
+megabytes, and a gigabyte of zeros to less than 2 MB. To keep hostile input from
+exhausting memory, ``FlateDecode``, ``LZWDecode`` and ``RunLengthDecode`` raise
+:class:`~pdfreader.exceptions.FilterLimitError` (a
+:class:`~pdfreader.exceptions.FilterException`) as soon as one filter would
+produce more than ``pdfreader.filters.limits.MAX_DECODED_SIZE`` bytes. The
+default is 512 MiB, well above any ordinary content stream or image (an 8 bit
+RGB image of 100 million pixels needs 300 MB). The same limit bounds the pixel
+buffer that :meth:`~pdfreader.types.objects.Image.to_Pillow` builds
+(:doc:`images`). Change it for the process, or set it to ``None`` to remove it:
+
+.. code-block:: python
+
+  import pdfreader.filters.limits
+
+  pdfreader.filters.limits.MAX_DECODED_SIZE = 64 * 1024 ** 2   # 64 MiB
+  pdfreader.filters.limits.MAX_DECODED_SIZE = None             # no limit
+
+Every other decoding failure of the simple filters is logged on standard error
+and does not raise:
 
 .. doctest::
 

@@ -150,6 +150,15 @@ The "Observed" column was produced by damaging a copy of the bundled
        two rows above)
      - Unlike Flate and the other simple filters, these do not return empty
        data.
+   * - A ``FlateDecode``, ``LZWDecode`` or ``RunLengthDecode`` stream that
+       expands to more than 512 MiB (a decompression bomb)
+     - :class:`~pdfreader.exceptions.FilterLimitError` (a
+       :class:`~pdfreader.exceptions.FilterException`)
+     - Raise or remove ``pdfreader.filters.limits.MAX_DECODED_SIZE`` if the
+       stream is genuine (:ref:`compat-filter-limit`).
+   * - Arrays, dictionaries or strings nested more than 100 levels deep
+     - :class:`~pdfreader.exceptions.ParserException`
+     - Nothing to recover: real documents nest a few levels.
    * - Unsupported or damaged encryption
      - :class:`~pdfreader.exceptions.UnsupportedEncryptionError` or
        :class:`~pdfreader.exceptions.EncryptionException`

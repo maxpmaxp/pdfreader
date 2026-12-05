@@ -5,7 +5,7 @@ from .codecs import (
 from .cache import CacheLimits
 from .document import PDFDocument
 from .exceptions import (
-    BufferReadError, EncryptionException, ExtractionException, FilterException,
+    BufferReadError, EncryptionException, ExtractionException, FilterException, FilterLimitError,
     InvalidEncryptionObjectError, InvalidFilterError, InvalidPasswordError,
     NavigationException,
     ParseException, ParserException, PDFException, ResourceException,
