@@ -31,3 +31,10 @@ class TestInlineImageFilteredCache(unittest.TestCase):
             self.image.data = zlib.compress(b'x')
             self.assertEqual(self.image.filtered, b'x')
         self.assertEqual(decoder.call_count, 3)
+
+    def test_large_results_are_not_kept(self):
+        with self.decodes() as decoder, mock.patch.object(content, 'MAX_CACHED_FILTERED_SIZE', 8):
+            self.assertEqual(self.image.filtered, self.raw)
+            self.assertEqual(self.image.filtered, self.raw)
+        self.assertEqual(decoder.call_count, 2)
+        self.assertNotIn('_filtered_cache', self.image.__dict__)

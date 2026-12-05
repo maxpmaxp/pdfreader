@@ -219,6 +219,29 @@ class TestPredictorsMatchByteByByteDefinitions(QuietLogMixin, unittest.TestCase)
                              reference_tiff8(data, columns, colors))
 
 
+class TestByteOrders(unittest.TestCase):
+    """ The running sums read the low byte of native 8 byte integers: both byte orders are checked
+        against the definition, whatever the byte order of the machine running the tests. """
+
+    def test_lowest_bytes_in_both_byte_orders(self):
+        rng = random.Random(7)
+        values = [rng.randrange(1 << 64) for _ in range(50)] + [0, 255, 256, (1 << 64) - 1]
+        expected = bytes(value & 255 for value in values)
+        for order in ('little', 'big'):
+            packed = b''.join(value.to_bytes(8, order) for value in values)
+            self.assertEqual(predictors._lowest_bytes(packed, order), expected)
+
+    def test_running_sum_matches_definition(self):
+        rng = random.Random(8)
+        data = bytes(rng.randrange(256) for _ in range(1000))
+        total, expected = 0, bytearray()
+        for byte in data:
+            total = (total + byte) & 255
+            expected.append(total)
+        self.assertEqual(predictors._running_sum_modulo_256(data), bytes(expected))
+        self.assertEqual(predictors._running_sum_modulo_256(b''), b'')
+
+
 class TestInlineImageFilteredFollowsChanges(unittest.TestCase):
 
     def make(self, raw):

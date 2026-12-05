@@ -33,11 +33,15 @@ def _add_modulo_256(first, second):
     return (((first & low) + (second & low)) ^ ((first ^ second) & high)).to_bytes(size, "big")
 
 
+def _lowest_bytes(sums, byteorder):
+    """ The lowest byte of every 8 byte unsigned integer in the buffer ``sums`` stored in ``byteorder`` """
+    return sums[::8] if byteorder == "little" else sums[7::8]
+
+
 def _running_sum_modulo_256(values):
     """ Every byte plus all the bytes before it, modulo 256 """
-    sums = array("Q", accumulate(values)).tobytes()
-    # the lowest byte of every 8 byte sum
-    return sums[::8] if sys.byteorder == "little" else sums[7::8]
+    # array("Q") is always 8 bytes per item, in the byte order of the host
+    return _lowest_bytes(array("Q", accumulate(values)).tobytes(), sys.byteorder)
 
 
 def _whole_rows(data, row_size, predictor):
@@ -167,25 +171,13 @@ def _remove_png_predictor(data, predictor, columns, colors, bits_per_component, 
 
 def _remove_average_or_paeth(row, previous, bytes_per_pixel, paeth):
     """ PNG filters Average and Paeth, which depend on the already restored left neighbour """
-    for column in range(min(bytes_per_pixel, len(row))):
-        above = previous[column]
-        row[column] = (row[column] + (_paeth(0, above, 0) if paeth else above // 2)) & 255
-    for column in range(bytes_per_pixel, len(row)):
-        left = row[column - bytes_per_pixel]
+    for column, value in enumerate(row):
+        left = row[column - bytes_per_pixel] if column >= bytes_per_pixel else 0
         above = previous[column]
         if paeth:
-            upper_left = previous[column - bytes_per_pixel]
-            estimate = left + above - upper_left
-            left_distance = abs(estimate - left)
-            above_distance = abs(estimate - above)
-            upper_left_distance = abs(estimate - upper_left)
-            if left_distance <= above_distance and left_distance <= upper_left_distance:
-                predicted = left
-            elif above_distance <= upper_left_distance:
-                predicted = above
-            else:
-                predicted = upper_left
+            upper_left = previous[column - bytes_per_pixel] if column >= bytes_per_pixel else 0
+            value += _paeth(left, above, upper_left)
         else:
-            predicted = (left + above) // 2
-        row[column] = (row[column] + predicted) & 255
+            value += (left + above) // 2
+        row[column] = value & 255
     return row

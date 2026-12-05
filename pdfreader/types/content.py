@@ -3,6 +3,10 @@ from copy import deepcopy
 from ..pillow import PILImageMixin
 from ..types.native import apply_filter_multi
 
+#: Largest decoded inline image data (bytes) that is kept for the next ``filtered`` call.
+#: A larger result is decoded again instead, so that an image object never pins a large buffer.
+MAX_CACHED_FILTERED_SIZE = 4 * 1024 * 1024
+
 
 class StreamContent(object):
 
@@ -83,7 +87,7 @@ class InlineImage(PILImageMixin, StreamContent):
         if cached is not None and cached[0] == (data, filters, params):
             return cached[1]
         result = apply_filter_multi(filters, data, params)
-        if isinstance(result, bytes) and result is not data:
+        if isinstance(result, bytes) and result is not data and len(result) <= MAX_CACHED_FILTERED_SIZE:
             # Decoding is repeated by every to_Pillow() call, so the result is kept for as long
             # as the data and the filter entries are equal to the ones it was made from
             snapshot = (bytes(data) if isinstance(data, bytearray) else data,
