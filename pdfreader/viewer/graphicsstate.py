@@ -2,7 +2,7 @@ import logging
 log = logging.getLogger(__name__)
 
 from typing import List
-from copy import deepcopy
+from copy import copy
 
 
 class GraphicsState(object):
@@ -74,15 +74,24 @@ class GraphicsStateStack(List[GraphicsState]):
     """
 
     def save_state(self):
-        """ Copies current state and puts it on the top """
-        self.append(deepcopy(self.state))
+        """ Copies current state and puts it on the top.
+
+        The copy is shallow: operators replace the values of the state and
+        never change them in place, so saved states may share them.
+        """
+        self.append(copy(self.state))
 
     def restore_state(self):
-        """ Restore previously saved state from the top """
-        if self:
+        """ Restore previously saved state from the top.
+
+        The state that is not the result of a ``q`` is the base of the stack.
+        A ``Q`` that has no matching ``q`` leaves it in place, the current
+        font included (viewers do the same).
+        """
+        if len(self) > 1:
             self.pop()
         else:
-            log.debug("Can't reset empty state")
+            log.debug("Ignoring Q without a matching q")
 
     def _get_state(self):
         if not self:

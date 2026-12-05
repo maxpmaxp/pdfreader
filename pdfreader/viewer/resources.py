@@ -94,6 +94,7 @@ class Resources(object):
 
     def __init__(self, **kwargs):
         self._font_references = kwargs.pop('_font_references', {})
+        self._xobject_references = kwargs.pop('_xobject_references', {})
         invalid_resources = kwargs.pop('_invalid_resources', {})
 
         def resource_value(name, default):
@@ -113,6 +114,10 @@ class Resources(object):
     def font_reference(self, name):
         """Return the original indirect reference for a font, if available."""
         return self._font_references.get(name)
+
+    def xobject_reference(self, name):
+        """Return the original indirect reference for an XObject, if available."""
+        return self._xobject_references.get(name)
 
     @classmethod
     def from_page(cls, page: Page, resources_stack=None, intent=None, lazy=False):
@@ -148,6 +153,7 @@ class Resources(object):
         # build resources inheriting from parents if missing
         kwargs = {}
         font_references = {}
+        xobject_references = {}
         while resources_stack:
             res = resources_stack.pop()
             try:
@@ -168,11 +174,9 @@ class Resources(object):
                     for k, v in dict_or_array.items():
                         kwargs[entry][k] = v
                         if entry == 'Font':
-                            reference = _raw_reference(dict_or_array, k)
-                            if reference is None:
-                                font_references.pop(k, None)
-                            else:
-                                font_references[k] = reference
+                            _track_reference(font_references, dict_or_array, k)
+                        elif entry == 'XObject':
+                            _track_reference(xobject_references, dict_or_array, k)
                 elif isinstance(dict_or_array, Array):
                     if entry not in kwargs:
                         kwargs[entry] = set()
@@ -201,6 +205,7 @@ class Resources(object):
                     )
 
         kwargs['_font_references'] = font_references
+        kwargs['_xobject_references'] = xobject_references
         return Resources(**kwargs)
 
     @classmethod
@@ -231,6 +236,7 @@ class Resources(object):
 
         raw_fields = {}
         font_references = {}
+        xobject_references = {}
         invalid_resources = {}
 
         while resources_stack:
@@ -246,11 +252,9 @@ class Resources(object):
                     for key, item in _raw_items(value):
                         target[key] = item
                         if entry == 'Font':
-                            reference = _raw_reference(value, key)
-                            if reference is None:
-                                font_references.pop(key, None)
-                            else:
-                                font_references[key] = reference
+                            _track_reference(font_references, value, key)
+                        elif entry == 'XObject':
+                            _track_reference(xobject_references, value, key)
                 elif isinstance(value, Array):
                     if entry != 'ProcSet':
                         error = ResourceException(
@@ -308,6 +312,7 @@ class Resources(object):
             if isinstance(values, set)
         )
         kwargs["_font_references"] = font_references
+        kwargs["_xobject_references"] = xobject_references
         kwargs["_invalid_resources"] = invalid_resources
         return cls(**kwargs)
 
@@ -337,6 +342,14 @@ def _raw_reference(dictionary, key):
     else:
         value = dictionary.get(key)
     return value if isinstance(value, IndirectReference) else None
+
+
+def _track_reference(references, dictionary, key):
+    reference = _raw_reference(dictionary, key)
+    if reference is None:
+        references.pop(key, None)
+    else:
+        references[key] = reference
 
 
 def _raw_items(dictionary):

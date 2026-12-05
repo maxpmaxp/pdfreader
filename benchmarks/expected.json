@@ -47,13 +47,13 @@
     "render_form": {
       "facts": {
         "first_page_fm13_text": "Otter Pups, Saturday 09:00, Lane 2",
-        "forms": 181,
-        "images": 2,
+        "forms": 194,
+        "images": 4,
         "inline_images": 4,
         "page_count": 8,
-        "strings": 282
+        "strings": 295
       },
-      "semantic_sha256": "9c0ef6461a76a4ae1dd80e2deed327fe6ab691878f8faa0799f13a86ca9bea9d"
+      "semantic_sha256": "8cd4978ca8a43421c3baba141a0ef3e993bee6c2b70d2b7790b8e863c5eda2f6"
     },
     "render_large_stream": {
       "facts": {
@@ -68,13 +68,13 @@
     },
     "render_tutorial": {
       "facts": {
-        "forms": 12,
+        "forms": 24,
         "images": 0,
         "inline_images": 9,
         "page_count": 12,
         "strings": 170
       },
-      "semantic_sha256": "b10b835b404ad201a217cba1436f923a46f095a384ab4f2f276158e3200a2b90"
+      "semantic_sha256": "9677a9189dc4fa4c14db2fb53fef0a3c46ada17e76ea456f9237c779bd7f4dc2"
     },
     "resolve_object_stream": {
       "facts": {

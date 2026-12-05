@@ -41,9 +41,9 @@ rendered page, as in the walkthrough below.
 **Limits.** This reads text drawn on the page. It does not read interactive
 AcroForm fields (the ``/AcroForm`` dictionary and its widget annotations); the
 sample files used here contain none, so that case is not covered. Forms
-nested inside forms are not expanded: the address block ``Fm12`` of the sample
-draws three forms of its own, but its canvas has no strings and ``form.forms``
-is empty, so the address text is not returned.
+nested inside forms are rendered into the ``forms`` of the canvas of the form
+that draws them: the address block ``Fm12`` of the sample draws three forms of
+its own, so its text is under ``Fm12``, not in ``Fm12``'s own strings.
 
 Most page text comes from the page's content streams and is available as shown
 in :ref:`tutorial-texts` and :ref:`examples-parse-texts`.
@@ -96,13 +96,24 @@ Each entry in ``viewer.canvas.forms`` maps a resource name to a nested
   >>> "".join(form13_canvas.strings)
   'Otter Pups, Saturday 09:00, Lane 2'
 
-The address block ``Fm12`` only draws other forms, and nested forms are not
-expanded, so its canvas is empty:
+The address block ``Fm12`` only draws other forms. They are rendered too, onto
+the ``forms`` of its canvas, so its own strings are empty and the address is in
+the nested canvases:
 
 .. doctest::
 
-  >>> viewer.canvas.forms['Fm12'].strings, len(viewer.canvas.forms['Fm12'].forms)
-  ([], 0)
+  >>> address = viewer.canvas.forms['Fm12']
+  >>> address.strings
+  []
+  >>> sorted(address.forms)
+  ['Fm10', 'Fm11', 'Fm9']
+  >>> [address.forms[name].strings[0] for name in ('Fm9', 'Fm10', 'Fm11')]
+  ['14 Heron Lane', 'Maple Hollow, Eastmere', 'Postcode 00000']
+
+A form that draws itself, directly or through other forms, is not rendered
+again inside itself. Forms nested more than
+``pdfreader.viewer.simple.MAX_FORM_DEPTH`` (32) levels deep raise
+:class:`~pdfreader.ExtractionException`.
 
 See `PDF 1.7 section 8.10
 <https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=217>`_

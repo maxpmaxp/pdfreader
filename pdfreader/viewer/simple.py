@@ -21,6 +21,34 @@ from ..streaming import StreamingPageIterator
 
 ascii_filters = asciihex.filter_names + ascii85.filter_names
 
+#: Deepest chain of Form XObjects drawn from other Form XObjects that is
+#: rendered. A deeper chain raises :class:`~pdfreader.exceptions.ExtractionException`.
+MAX_FORM_DEPTH = 32
+
+#: Most Form XObjects rendered inside other forms while one page is rendered.
+#: Different names may refer to the same form, so a few small forms can
+#: otherwise multiply into a huge amount of work. Exceeding it raises
+#: :class:`~pdfreader.exceptions.ExtractionException`.
+MAX_NESTED_FORMS = 10000
+
+
+class _FormContext(object):
+    """Where a Form XObject is drawn: the page, resources and forms being rendered."""
+
+    def __init__(self, page, page_number, resources_stack=(), active=(), budget=None):
+        self.page = page
+        self.page_number = page_number
+        # raw resource dictionaries, the highest priority first
+        self.resources_stack = tuple(resources_stack)
+        # keys of the forms being rendered, outermost first
+        self.active = tuple(active)
+        # one-element list shared by all forms of a page: forms rendered so far
+        self.budget = budget if budget is not None else [0]
+
+    @property
+    def depth(self):
+        return len(self.active)
+
 
 class _UnmappedGlyphError(Exception):
     def __init__(self, error):
@@ -247,6 +275,9 @@ class TextOperatorsMixin(object):
         """
         if not self.extraction_intent.needs_text:
             return
+        if not op.args:
+            log.debug("Operator {} expects a string operand. Ignoring.".format(op.name))
+            return
         s = self._decode_operator_string(op.args[0], op.name)
         self.canvas.strings.append(s)
         self.canvas.grouped_strings.append(s)
@@ -264,7 +295,10 @@ class TextOperatorsMixin(object):
         """
         if not self.extraction_intent.needs_text:
             return
-        arr = op.args[0]
+        arr = op.args[0] if op.args else None
+        if not isinstance(arr, list):
+            log.debug("Operator {} expects an array operand. Ignoring.".format(op.name))
+            return
         strings = []
         for i in range(len(arr)):
             if isinstance(arr[i], (HexString, String)):
@@ -305,7 +339,10 @@ class TextOperatorsMixin(object):
         """
         if not self.extraction_intent.needs_text:
             return
-        tag, props = op.args
+        if len(op.args) < 2:
+            log.debug("Operator {} expects 2 operands, got {}. Ignoring.".format(op.name, len(op.args)))
+            return
+        tag, props = op.args[:2]
         if isinstance(props, dict):
             contents = props.get('Contents')
             if isinstance(contents, bytes):
@@ -322,6 +359,10 @@ class TextOperatorsMixin(object):
 
     def on_BDC(self, op):
         if not self.extraction_intent.needs_text:
+            return
+        if len(op.args) < 2:
+            log.debug("Operator BDC expects 2 operands, got {}. Ignoring.".format(len(op.args)))
+            self._marked_content_stack.append(None)
             return
         self._decode_prop_contents(op)
         props = op.args[1]
@@ -374,7 +415,106 @@ class TextOperatorsMixin(object):
             return value[2:].decode("utf-16-be")
         if value.startswith(b"\xff\xfe"):
             return value[2:].decode("utf-16-le")
+        if value.startswith(b"\xef\xbb\xbf"):
+            return value[3:].decode("utf-8")
         return value.decode("PDFDocEncoding")
+
+    # Form XObjects
+
+    def _form_context(self):
+        """Return the :class:`_FormContext` of the content this viewer interprets."""
+        raise NotImplementedError()
+
+    def on_Do(self, op):
+        if not (
+            self.extraction_intent.needs_images
+            or self.extraction_intent.needs_forms
+        ):
+            return
+        if not op.args:
+            log.debug("Operator Do expects an XObject name. Ignoring.")
+            return
+        name = op.args[0]
+        xobj = self.resources.XObject.get(name)
+        if not xobj:
+            log.debug("Can't locate XObject {}".format(name))
+        else:
+            if (
+                isinstance(xobj, Image)
+                and self.extraction_intent.needs_images
+            ):
+                self.canvas.images[name] = xobj
+            elif (
+                isinstance(xobj, Form)
+                and self.extraction_intent.needs_forms
+                and name not in self.canvas.forms
+            ):
+                canvas = self._render_form(name, xobj)
+                if canvas is not None:
+                    self.canvas.forms[name] = canvas
+
+    def _render_form(self, name, xobj):
+        """Render a Form XObject onto a new canvas.
+
+        Forms may draw other forms. A form that is already being rendered
+        (it draws itself, directly or through other forms) is skipped.
+        """
+        context = self._form_context()
+        reference = self.resources.xobject_reference(name)
+        key = (reference.num, reference.gen) if reference is not None else id(xobj)
+        if key in context.active:
+            log.debug("Form XObject {} draws itself. Skipping.".format(name))
+            return None
+        if context.depth >= MAX_FORM_DEPTH:
+            raise ExtractionException(
+                "Form XObjects are nested more than {} levels deep.".format(MAX_FORM_DEPTH),
+                page=context.page_number,
+                operator="Do",
+                resource=str(name),
+                recovery_action="repair the form XObjects or use another PDF",
+            )
+        if context.depth:
+            context.budget[0] += 1
+            if context.budget[0] > MAX_NESTED_FORMS:
+                raise ExtractionException(
+                    "More than {} Form XObjects are drawn inside other forms.".format(MAX_NESTED_FORMS),
+                    page=context.page_number,
+                    operator="Do",
+                    resource=str(name),
+                    recovery_action="repair the form XObjects or use another PDF",
+                )
+
+        form_resources = xobj.Resources
+        # The form's own resources win; the enclosing ones are the fallback.
+        stack = ([form_resources] if form_resources else []) + list(context.resources_stack)
+        form_intent = self.extraction_intent.for_form()
+        resources = Resources.from_page(
+            context.page,
+            resources_stack=list(stack),
+            intent=form_intent,
+            lazy=not form_intent.full,
+        )
+        subviewer = FormViewer(
+            xobj.filtered, resources, self.gss,
+            decoder_cache=self._decoder_cache,
+            _diagnostic_page_number=context.page_number,
+            extraction_intent=form_intent,
+            form_context=_FormContext(
+                context.page, context.page_number, stack,
+                context.active + (key,), context.budget,
+            ),
+        )
+        try:
+            subviewer.render()
+        except RecursionError as error:
+            raise ExtractionException(
+                "Form XObjects are nested too deeply for the interpreter recursion limit.",
+                page=context.page_number,
+                operator="Do",
+                resource=str(name),
+                recovery_action="repair the form XObjects or use another PDF",
+            ) from error
+        return subviewer.canvas
 
 
 class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
@@ -420,6 +560,8 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
     #: Contains current page number
     current_page_number = None
 
+    _form_budget = None
+
     def __init__(self, *args, **kwargs):
         cache_limits = kwargs.get(
             'cache_limits', args[2] if len(args) > 2 else None
@@ -435,8 +577,26 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
     def __exit__(self, type, value, traceback):
         self.close()
 
+    def _form_context(self):
+        if self._form_budget is None:
+            self._form_budget = [0]
+        return _FormContext(
+            self.current_page, self.current_page_number, budget=self._form_budget
+        )
+
+    def _reset_rendering(self):
+        """Forget what an earlier, possibly failed, rendering left behind."""
+        self.canvas.reset()
+        if self.extraction_intent.needs_annotations:
+            self.canvas.annotations = self.current_page.Annots
+        self.gss = self.graphics_state_stack_class()
+        self.bracket_commands_stack = []
+        self._marked_content_stack = []
+        self._form_budget = None
+
     def render(self):
         if self.current_page_number not in self._canvas_cache:
+            self._reset_rendering()
             super(SimplePDFViewer, self).render()
             self._canvas_cache[self.current_page_number] = self.canvas.copy()
         else:
@@ -462,45 +622,13 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
         self._marked_content_stack = []
         super(SimplePDFViewer, self).after_navigate(n)
 
-    def on_Do(self, op):
-        if not (
-            self.extraction_intent.needs_images
-            or self.extraction_intent.needs_forms
-        ):
-            return
-        name = op.args[0]
-        xobj = self.resources.XObject.get(name)
-        if not xobj:
-            log.debug("Can't locate XObject {}".format(name))
-        else:
-            if (
-                isinstance(xobj, Image)
-                and self.extraction_intent.needs_images
-            ):
-                self.canvas.images[name] = xobj
-            elif (
-                isinstance(xobj, Form)
-                and self.extraction_intent.needs_forms
-                and name not in self.canvas.forms
-            ):
-                # render form and save
-                form_resources = xobj.Resources
-                rs = [form_resources] if form_resources else []
-                form_intent = self.extraction_intent.for_form()
-                resources = Resources.from_page(
-                    self.current_page,
-                    resources_stack=rs,
-                    intent=form_intent,
-                    lazy=not form_intent.full,
-                )
-                subviewer = FormViewer(xobj.filtered, resources, self.gss,
-                                       decoder_cache=self._decoder_cache,
-                                       _diagnostic_page_number=self.current_page_number,
-                                       extraction_intent=form_intent)
-                subviewer.render()
-                self.canvas.forms[name] = subviewer.canvas
-
 
 class FormViewer(TextOperatorsMixin, ContextualViewer):
     """ Forms sub-viewer  """
-    pass
+
+    def __init__(self, *args, **kwargs):
+        self._context = kwargs.pop('form_context')
+        super(FormViewer, self).__init__(*args, **kwargs)
+
+    def _form_context(self):
+        return self._context
