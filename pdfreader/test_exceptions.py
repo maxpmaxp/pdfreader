@@ -198,7 +198,18 @@ class ExceptionHierarchyTests(unittest.TestCase):
         handler.encrypt_metadata = True
         handler.cfm = {"StdCF": handler.decrypt_aes128}
         with self.assertRaises(InvalidEncryptionObjectError) as malformed:
-            handler.decrypt(IndirectObject(5, 0, String(b"")))
+            handler.decrypt(IndirectObject(5, 0, Name("NotEncryptable")))
+        self.assertIsNone(malformed.exception.__cause__)
+
+        # a string without an AES IV is empty data, not a failure (see test_encryption_interop)
+        self.assertEqual(handler.decrypt(IndirectObject(5, 0, String(b""))), b"")
+
+        def failing_decryptor(*args):
+            raise ValueError("bad data")
+
+        handler.cfm = {"StdCF": failing_decryptor}
+        with self.assertRaises(InvalidEncryptionObjectError) as malformed:
+            handler.decrypt(IndirectObject(5, 0, String(b"data")))
         self.assertIsInstance(malformed.exception.__cause__, ValueError)
 
     def test_page_navigation_preserves_value_error_compatibility(self):
