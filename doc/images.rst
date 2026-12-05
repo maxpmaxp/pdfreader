@@ -119,7 +119,7 @@ Last filter ``CCITTFaxDecode``, or        Mode ``1`` (1 bit per pixel) built
                                           32000-1, 8.6.5.4, the white point is
                                           adapted to D50 and the result is
                                           sRGB.
-``Pattern`` or an unknown name           :class:`~pdfreader.exceptions.ImageConversionError`.
+``Pattern`` or an unknown name            :class:`~pdfreader.exceptions.ImageConversionError`.
 ========================================  =====================================
 
 Inline images may use the abbreviated names ``G``, ``RGB``, ``CMYK`` and ``I``,
