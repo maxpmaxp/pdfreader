@@ -225,13 +225,14 @@ Catch input errors with one boundary:
 Library logging and silent damage
 ---------------------------------
 
-Some damage does not raise. When a Flate, ASCII85 or RunLength stream cannot be
-decoded, the filter logs ``Skipping broken stream`` and carries on with empty
-data for that stream (Flate returns nothing even for a stream cut off part-way).
-An ASCIIHex stream with an invalid character logs the same message and keeps the
-bytes before it, and an LZW stream damaged part-way logs a warning and keeps the
-data decoded before the damage. An unsupported TIFF predictor (``Predictor`` 2)
-gives empty data in the same way. With Python's default logging setup, these
+Some damage does not raise. A Flate, LZW or ASCII85 stream that is truncated or
+damaged part-way logs a warning and keeps the data decoded before the damage
+(a Flate stream without its checksum and an ASCII85 stream without ``~>`` are
+returned whole, bytes after ``~>`` are ignored); data with an incomplete last
+predictor row is cut to whole rows. A stream that cannot be decoded at all, and a
+RunLength stream, log ``Skipping broken stream`` and carry on with empty data for
+that stream. An ASCIIHex stream with an invalid character logs the same message
+and keeps the bytes before it. With Python's default logging setup, these
 records go to standard error (most with a traceback). Text for the affected
 page may then be empty. To make this visible in your application, configure
 logging and inspect the result:
