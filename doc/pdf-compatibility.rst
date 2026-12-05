@@ -132,7 +132,12 @@ of this version. Filters named in a ``/Filter`` array are applied in order.
        (``MAX_PIXELS``; 128 MiB packed; a 600 dpi A0 page is about 558 million
        pixels). A rejected or undecodable stream raises
        :class:`~pdfreader.exceptions.FilterException`. A Group 4 stream stops
-       at ``Rows`` when it is a positive number.
+       at ``Rows`` when it is a positive number. Uncompressed mode (extension
+       ``0000001111``) is decoded in Group 4 data, with pixel ``1`` black and
+       the tag bit ``1`` of the exit code a black run, as in ITU-T T.6 Table 4;
+       it is not decoded in Group 3 data. When an image uses a CCITT filter,
+       ``to_Pillow()`` cuts rows decoded with a wider ``Columns`` to the
+       ``Width`` (:doc:`images`).
    * - ``JBIG2Decode``, ``JPXDecode``
      - No
      - A warning is logged and the raw, still-encoded bytes are returned from

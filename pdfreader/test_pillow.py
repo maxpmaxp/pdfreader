@@ -279,12 +279,11 @@ class TestImageMaskDefaults(unittest.TestCase):
 
 class TestUnsupportedMode(unittest.TestCase):
 
-    def test_unsupported_mode_raises_conversion_error(self):
-        image = xobject_image(b"/Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", b"\0")
-        with mock.patch.object(PdfImage, "get_pil_colorspace", staticmethod(lambda cs: "LAB")):
-            with self.assertRaises(ImageConversionError) as caught:
-                image.to_Pillow()
-        self.assertIn("LAB", str(caught.exception))
+    def test_unsupported_colorspace_raises_conversion_error(self):
+        image = xobject_image(b"/Width 1 /Height 1 /ColorSpace /Spectral /BitsPerComponent 8", b"\0")
+        with self.assertRaises(ImageConversionError) as caught:
+            image.to_Pillow()
+        self.assertIn("Spectral", str(caught.exception))
         self.assertTrue(caught.exception.recovery_action)
 
 

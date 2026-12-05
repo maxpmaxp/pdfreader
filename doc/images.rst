@@ -79,27 +79,47 @@ Last filter ``CCITTFaxDecode``, or        Mode ``1`` (1 bit per pixel) built
 ``DeviceRGB``, ``RGB``, ``CalRGB``        Mode ``RGB``. Samples of 1, 2, 4
                                           and 8 bits are read and stretched
                                           to 0-255; 16-bit samples keep their
-                                          high byte.
+                                          high byte. ``CalRGB`` is read as
+                                          ``DeviceRGB``: its gamma, matrix
+                                          and white point are ignored.
 ``DeviceCMYK``, ``CMYK``, ``CalCMYK``     Mode ``CMYK``, with the same sample
-                                          depths.
+                                          depths. The image stays CMYK.
 ``DeviceGray``, ``G``, ``CalGray``        Mode ``L``. Samples of 1, 2, 4 and 8
 (also the misspelt ``DeviceGrey`` and     bits are read and stretched to
 ``CalGrey``)                              0-255; 16-bit samples keep their
-                                          high byte. ``Decode [1 0]`` inverts
-                                          the picture.
+                                          high byte. ``CalGray`` is read as
+                                          ``DeviceGray``.
 ``ICCBased``                              Chosen by component count ``N``: 1,
                                           3 or 4 map to gray, RGB or CMYK. The
-                                          ICC profile itself is ignored.
-``Indexed`` (``I`` in inline images)      Mode ``P`` with the palette from the
-                                          lookup table, for 1, 2, 4 and 8 bits
-                                          per index. The base space may be
-                                          RGB or gray, also as an array such
-                                          as ``[/CalRGB ...]``. A CMYK base converts
-                                          without an error, but the palette is
-                                          then CMYK values in a ``P`` image
-                                          and converts to wrong RGB colours.
-Any other name (``Separation``,           Mode ``P``. Colours are probably
-``DeviceN``, ``Lab``)                     wrong; inspect the PDF attributes.
+                                          ICC profile and its ``Range`` are ignored. An
+                                          ``Alternate`` that is ``Lab`` with
+                                          ``N`` 3 is honoured, any other
+                                          alternate is ignored.
+``Indexed`` (``I`` in inline images)      Mode ``P`` with an RGB palette, for
+                                          1, 2, 4 and 8 bits per index. The
+                                          base space may be any space but
+                                          ``Indexed``: gray, RGB, CMYK, Lab,
+                                          ``Separation``, ``DeviceN`` or
+                                          ``ICCBased``, also as an array such
+                                          as ``[/CalRGB ...]``. Every table
+                                          entry is converted to RGB once.
+``Separation``, ``DeviceN``               One component: mode ``P`` whose
+                                          palette holds the colour of every
+                                          tint. Several components: mode
+                                          ``RGB``, colours are converted
+                                          once while they stay in a cache. The tint transform
+                                          takes the colour to the alternate
+                                          space, which is converted to RGB
+                                          (functions of types 0, 2, 3 and 4,
+                                          see below). The colorant names are
+                                          not interpreted: ``/None`` and
+                                          ``/All`` use the tint transform.
+``Lab``                                   Mode ``RGB``. The L\*a\*b\* values are
+                                          converted with the formulas of ISO
+                                          32000-1, 8.6.5.4, the white point is
+                                          adapted to D50 and the result is
+                                          sRGB.
+``Pattern`` or an unknown name            :class:`~pdfreader.exceptions.ImageConversionError`.
 ========================================  =====================================
 
 Inline images may use the abbreviated names ``G``, ``RGB``, ``CMYK`` and ``I``,
@@ -118,7 +138,8 @@ Other limits to know about:
   ``JBIG2Decode`` image is not decoded and is checked against the Pillow pixel
   limit instead.
 
-* Gray, RGB and CMYK images honour 1, 2, 4, 8 and 16 bits per component;
+* Gray, RGB, CMYK, ``Separation``, ``DeviceN`` and ``Lab`` images honour 1, 2, 4,
+  8 and 16 bits per component (a 16-bit sample is used with its high byte);
   ``Indexed`` images 1, 2, 4 and 8. Rows of packed samples are padded to a whole
   byte. Another ``BitsPerComponent`` raises
   :class:`~pdfreader.exceptions.ImageConversionError`.
@@ -127,9 +148,27 @@ Other limits to know about:
   such as ``2.0`` is accepted), as does an ``Indexed`` colour space without a
   usable lookup table or with a base space that Pillow cannot use for a palette.
   JPEG data is the exception: its size comes from the JPEG file.
-* A colour space given as an array is read as ``[name, base, hival, lookup]``
-  for ``Indexed`` and by component count for ``ICCBased``; other array colour
-  spaces are treated by their family name, as in the last row of the table.
+* A colour space given as an array is read by its family name; ``Indexed`` is
+  ``[name, base, hival, lookup]``. A colour space that is a name of the page
+  ``/Resources /ColorSpace`` dictionary can only belong to an inline image: pass
+  the resources with ``to_Pillow(resources=...)`` (a page ``Resources`` entry or
+  ``viewer.resources``). Without them such an image raises
+  :class:`~pdfreader.exceptions.ImageConversionError`, as do a missing
+  ``ColorSpace`` and a colour space that cannot be read.
+* DeviceCMYK is converted to RGB (for ``Separation``, ``DeviceN`` and ``Indexed``
+  images, which are not left in CMYK) with the formula of ISO 32000-1, 10.3.5:
+  ``red = 1 - min(1, cyan + black)``, and the same for green and blue.
+  This is the formula of the standard, not a colour-managed conversion: it
+  differs from Pillow's ``image.convert("RGB")`` of a CMYK image.
+* Tint transform functions: sampled (type 0, multilinear interpolation, at most
+  4 inputs; ``Order 3`` with 4 or more samples in a dimension is an error), exponential (type 2), stitching (type 3) and PostScript calculator
+  (type 4). The calculator has no loops and is bounded (4096 tokens, 100 stack
+  entries, 32 nested blocks, 32-bit integers); an unsupported operator or an error while it runs
+  raises :class:`~pdfreader.exceptions.ImageConversionError`. A ``DeviceN`` space has at most
+  32 colorants. A colour space of
+  several components reuses the conversion of a colour while it is in a bounded cache,
+  so an image with very many distinct colours takes time in proportion to their number, about a
+  few microseconds each for a simple function.
 * If the decoded data is shorter or longer than the size implied by the
   width, height and mode, the converter pads with zeros or truncates instead
   of raising (short ``JBIG2Decode`` data is the exception: it is not decoded, so
@@ -138,18 +177,32 @@ Other limits to know about:
   picture without an error; for example a Flate stream that cannot be
   inflated becomes an all-zero picture (the filter logs
   :ref:`a warning <malformed-logging>`).
-* ``Decode`` arrays are applied to gray images and to masks and CCITT images,
-  and only the inverting ``[1 0]`` form. Other ranges, other colour spaces,
-  Indexed images and JPEG data are not affected.
-  ``SMask`` soft masks and ``Mask`` colour-key masks are not applied. A base
-  image and its mask are separate objects.
+* ``Decode`` arrays are applied to every image (ISO 32000-1, 8.9.5.2): sample
+  ``v`` of a component becomes ``Dmin + v * (Dmax - Dmin) / (2^bits - 1)``.
+  Gray, RGB, CMYK, JPEG, ``Separation``, ``DeviceN`` and ``Lab`` images are mapped
+  per component (``Lab`` and ``Indexed`` have their own default arrays), an
+  ``Indexed`` image maps the index and clamps it to ``hival``, masks and CCITT
+  images honour ``[1 0]``. An absent array or the default one changes nothing.
+  An array with the wrong number of entries or with something other than
+  numbers raises :class:`~pdfreader.exceptions.ImageConversionError`. It is
+  ignored for JPEG 2000 images. ``SMask`` soft masks and ``Mask`` colour-key
+  masks are not applied. A base image and its mask are separate objects.
+* A JPEG image whose colour space is ``Separation``, ``DeviceN``, ``Lab`` or
+  ``Indexed`` is converted like other data of that space; the number of JPEG
+  components must match the colour space.
+* CCITT rows are ``/Columns`` pixels wide (1728 by default). When ``Columns``
+  is larger than ``Width`` the rows are cut to the width of the image; when it
+  is smaller the missing part of the rows is undefined and the image raises
+  :class:`~pdfreader.exceptions.ImageConversionError`.
 * The size of a JPEG image is the size stored in the JPEG data. The
   ``Width`` and ``Height`` entries of the image dictionary are not compared with it.
 * An Adobe CMYK JPEG stores inverted samples, and PDF producers add
   ``/Decode [1 0 1 0 1 0 1 0]`` so that consumers undo it. ``image.filtered``
   returns the stored samples, while ``to_Pillow()`` returns Pillow's ink
-  values (the same result as when that ``Decode`` array is present). The
-  ``Decode`` array itself is not read for JPEG images.
+  values (the same result as when that ``Decode`` array is present). For a
+  CMYK JPEG the default array and ``[1 0 1 0 1 0 1 0]`` leave Pillow's values as
+  they are, any other array is applied to the stored samples. For gray and
+  RGB JPEG images every ``Decode`` array is applied to the decoded samples.
 * The output is the image as stored. It is not composited with the page and
   is not clipped, rotated or scaled as drawn.
 
@@ -184,9 +237,10 @@ photo. This prints the stored colour space and filter next to the Pillow mode:
   img4 DCTDecode DeviceRGB RGB (48, 48)
   img5 FlateDecode Indexed P (16, 16)
 
-For the last rows of the table, read the raw attributes (``image.ColorSpace``,
-``image.BitsPerComponent``, ``image.filtered``) and decode them with a library
-that implements the colour space.
+When an image raises :class:`~pdfreader.exceptions.ImageConversionError`, read
+the raw attributes (``image.ColorSpace``, ``image.BitsPerComponent``,
+``image.filtered``) and decode them with a library that implements what the
+error message names.
 
 JPEG images with an earlier filter
 ----------------------------------

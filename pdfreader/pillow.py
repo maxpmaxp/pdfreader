@@ -1,4 +1,5 @@
 import logging
+import math
 log = logging.getLogger(__name__)
 
 from decimal import Decimal
@@ -8,9 +9,12 @@ from itertools import chain
 from bitarray import bitarray
 from PIL import Image
 
+from .colorspaces import (
+    DeviceSpace, IndexedSpace, resolve_colorspace, convert_to_rgb, decoded_bytes_table, to_number,
+)
 from .exceptions import ImageConversionError
 from .filters import limits
-from .types.native import Array, Stream, HexString, apply_filter_multi
+from .types.native import Array, apply_filter_multi
 
 # Colour space abbreviations of inline images (ISO 32000-1, 8.9.7, table 93)
 INLINE_COLORSPACES = {
@@ -251,11 +255,39 @@ class PILImageMixin(object):
             )
         return bits
 
-    def _bilevel_data(self, size):
+    def _ccitt_columns(self, filters):
+        """ /Columns of the CCITT filter (1728 by default), None for an image without one """
+        if not filters or filters[-1] not in CCITT_FILTERS:
+            return None
+        params = self.DecodeParms
+        if isinstance(params, Array):
+            params = params[len(filters) - 1] if len(filters) <= len(params) else None
+        columns = params.get('Columns', 1728) if hasattr(params, 'get') else 1728
+        number = _as_int(columns)
+        if number is None or number <= 0:
+            raise ImageConversionError(
+                "The CCITTFaxDecode Columns entry is not a positive integer: {!r}; "
+                "recovery_action: skip the image".format(columns)
+            )
+        return number
+
+    def _bilevel_data(self, size, columns=None):
         """ Data of a CCITT or mask image: one bit per pixel, rows padded to a whole byte.
             Short data is padded with zeros like it is for the other images, but the data of a
-            passthrough filter (JBIG2Decode) says nothing about the bitmap and cannot be padded. """
-        expected_size = (size[0] + 7) // 8 * size[1]
+            passthrough filter (JBIG2Decode) says nothing about the bitmap and cannot be padded.
+
+            CCITT rows are Columns pixels wide. When Columns exceeds the Width the rows are cut to
+            the Width; a row narrower than the image has no defined content for the rest and is
+            an error. """
+        width, height = size
+        if columns is not None and columns < width:
+            raise ImageConversionError(
+                "The CCITTFaxDecode Columns {} is smaller than the image Width {}; the rest of "
+                "every row is undefined; recovery_action: skip the image".format(columns, width)
+            )
+        source_row = ((columns if columns is not None else width) + 7) // 8
+        row_bytes = (width + 7) // 8
+        expected_size = source_row * height
         data = bytes(self.filtered)
         self._check_declared_size(size, expected_size, len(data))
         self._check_pixel_buffer(size)
@@ -267,91 +299,157 @@ class PILImageMixin(object):
             )
         data = data[:expected_size]
         data += bytes(expected_size - len(data))
+        if source_row != row_bytes:
+            data = b"".join(data[start:start + row_bytes] for start in range(0, expected_size, source_row))
         return data.translate(_INVERT_BYTES) if self._has_inverted_decode() else data
 
     def _has_inverted_decode(self):
         decode = self.Decode
         return isinstance(decode, Array) and len(decode) == 2 and decode[0] == 1 and decode[1] == 0
 
-    def to_Pillow(self):
+    def to_Pillow(self, resources=None):
         """ Converts image into PIL.Image object.
 
+            :param resources: page resources (a dictionary or an object with a ``ColorSpace`` entry
+                such as ``viewer.resources``) that name the colour spaces of an inline image;
+                only needed for an image whose colour space is a resource name
             :return:  PIL.Image instance
             :raises ImageConversionError: if the image cannot be converted, for example when its
-                declared size is far larger than the data of the stream or exceeds the Pillow
-                decompression bomb limit
+                declared size is far larger than the data of the stream, exceeds the Pillow
+                decompression bomb limit or uses a colour space or a function that is not supported
         """
         try:
-            return self._to_pillow()
+            return self._to_pillow(resources)
         except Image.DecompressionBombError as error:
             raise ImageConversionError(
                 "Image is too large for Pillow: {}; recovery_action: skip the image or raise "
                 "PIL.Image.MAX_IMAGE_PIXELS".format(error)
             ) from error
 
-    def _to_pillow(self):
+    @staticmethod
+    def _named_colorspaces(resources):
+        """ Function from a name to the colour space of the resource dictionary """
+        if resources is None:
+            return None
+
+        def named(name):
+            spaces = resources.get('ColorSpace') if hasattr(resources, 'get') else getattr(
+                resources, 'ColorSpace', None)
+            return spaces.get(name) if hasattr(spaces, 'get') else None
+        return named
+
+    def _colorspace(self, resources):
+        return resolve_colorspace(self.ColorSpace, self._named_colorspaces(resources))
+
+    def _decode_pairs(self, components):
+        """ /Decode as (min, max) pairs, None when it is absent """
+        decode = self.Decode
+        if decode is None or (isinstance(decode, (list, tuple)) and not decode):
+            return None
+        if not isinstance(decode, (list, tuple)) or len(decode) != 2 * components:
+            raise ImageConversionError(
+                "The image Decode array does not have {} entries; recovery_action: skip the "
+                "image".format(2 * components)
+            )
+        numbers = [to_number(value, "The image Decode entry") for value in decode]
+        return list(zip(numbers[::2], numbers[1::2]))
+
+    @staticmethod
+    def _decode_device_image(img, pairs, components, jpeg=False):
+        """ Applies Decode to the bands of a gray, RGB or CMYK image: every sample of the
+            component is mapped to Dmin + sample * (Dmax - Dmin) / 255 (ISO 32000-1, 8.9.5.2).
+
+            Pillow reads a CMYK JPEG as ink values, the stored samples inverted. That is what
+            Decode [1 0 1 0 1 0 1 0] of an Adobe CMYK JPEG asks for, so it and the default
+            array leave the image as it is, any other array is applied to the stored samples. """
+        if pairs is None or pairs == [(0.0, 1.0)] * components:
+            return img
+        tables = decoded_bytes_table(pairs)
+        if jpeg and components == 4:
+            if pairs == [(1.0, 0.0)] * 4:
+                return img
+            tables = [table[::-1] for table in tables]
+        return img.point([value for table in tables for value in table])
+
+    def _to_pillow(self, resources=None):
         filters = self.Filter
         if not isinstance(filters, Array):
             filters = [filters] if filters else []
         filter = filters[-1] if filters else None
-        colorspace = self._expanded_colorspace()
 
         if filter in DCT_JPX_FILTERS:
-            return Image.open(BytesIO(self._jpeg_data(filters)))
+            img = Image.open(BytesIO(self._jpeg_data(filters)))
+            return img if filter not in ('DCTDecode', 'DCT') else self._decode_jpeg(img, resources)
 
         size = self._image_size()
         if filter in CCITT_FILTERS or self.ImageMask:
-            img = Image.frombytes("1", size, self._bilevel_data(size))
-        elif isinstance(colorspace, Array) and colorspace and colorspace[0] == 'Indexed':
-            # FlateDecode and others
-            if len(colorspace) < 4:
+            return Image.frombytes("1", size, self._bilevel_data(size, self._ccitt_columns(filters)))
+        return self._raw_image(self._colorspace(resources), size)
+
+    def _decode_jpeg(self, img, resources):
+        """ Decode array and colour space of a JPEG image; without them Pillow's image is returned """
+        bands = {'L': 1, 'RGB': 3, 'CMYK': 4}.get(img.mode)
+        if bands is None:
+            return img
+        try:
+            space = self._colorspace(resources)
+        except ImageConversionError:
+            space = None  # the JPEG data say what the image is
+        if space is not None and not isinstance(space, DeviceSpace):
+            if space.n != bands:
                 raise ImageConversionError(
-                    "The Indexed colour space needs a base, hival and a lookup table; "
-                    "recovery_action: skip the image"
+                    "The JPEG image has {} components but its {} colour space {}; "
+                    "recovery_action: skip the image".format(bands, space.name, space.n)
                 )
-            base_cs, lookup = colorspace[1], colorspace[3]
+            self._check_pixel_buffer(img.size, max(bands, 3))
+            samples = img.tobytes()
+            if img.mode == 'CMYK':
+                samples = samples.translate(_INVERT_BYTES)  # the stored samples
+            return self._from_samples(space, samples, img.size, 8, self._decode_pairs(bands))
+        return self._decode_device_image(img, self._decode_pairs(bands), bands, jpeg=True)
 
-            if isinstance(lookup, Stream):
-                lookup = lookup.filtered
-            elif isinstance(lookup, HexString):
-                lookup = lookup.to_bytes()
-            if not isinstance(lookup, (bytes, bytearray)):
-                raise ImageConversionError(
-                    "The Indexed colour space has an unusable lookup table; recovery_action: skip the image")
-
-            img = Image.frombytes("P", size, self._samples_8bit(size, self._indexed_bits(), False))
-            palette_mode = self.get_pil_colorspace(base_cs)
-            if palette_mode == "L":
-                # PIL has no gray palettes
-                lookup = bytes(b for value in lookup for b in (value, value, value))
-                palette_mode = "RGB"
-            try:
-                img.putpalette(lookup, palette_mode)
-            except (TypeError, ValueError, KeyError) as error:
-                raise ImageConversionError(
-                    "The base colour space {!r} of the Indexed colour space is not supported; "
-                    "recovery_action: skip the image".format(base_cs)
-                ) from error
-        else:
-            if isinstance(colorspace, Array):
-                log.debug("Unexpected colorspace: {}".format(colorspace[0] if colorspace else None))
-                # ICCBased is resolved by the number of components, the others by their name
-                if not colorspace or colorspace[0] != "ICCBased":
-                    colorspace = colorspace[0] if colorspace else None
-            cs = self.get_pil_colorspace(colorspace)
-            if cs in ("L", "RGB", "CMYK"):
-                bpc = self._bits_per_component()
-            else:
-                bpc = 8
+    def _raw_image(self, space, size):
+        if isinstance(space, DeviceSpace):
+            cs = space.kind
+            bpc = self._bits_per_component()
             if bpc != 8:
-                img = Image.frombytes(cs, size, self._samples_8bit(
-                    size, bpc, True, {'RGB': 3, 'CMYK': 4}.get(cs, 1)))
+                img = Image.frombytes(cs, size, self._samples_8bit(size, bpc, True, space.n))
             else:
                 raw = self._recover_broken_image_if_necessary(cs, size, bytes(self.filtered))
                 img = Image.frombytes(cs, size, raw)
-            if cs == "L" and self._has_inverted_decode():
-                img = img.point(GRAY_INVERT_TABLE)
+            return self._decode_device_image(img, self._decode_pairs(space.n), space.n)
+        if isinstance(space, IndexedSpace):
+            bits = self._indexed_bits()
+            samples = self._samples_8bit(size, bits, False)
+        elif space.n == 1:
+            bits = min(self._bits_per_component(), 8)
+            samples = self._samples_8bit(size, self._bits_per_component(), False)
+        else:
+            bits = 8
+            self._check_pixel_buffer(size, 3)
+            samples = self._samples_8bit(size, self._bits_per_component(), True, space.n)
+        return self._from_samples(space, samples, size, bits, self._decode_pairs(space.n))
 
+    def _from_samples(self, space, samples, size, bits, pairs):
+        """ Image of 8 bit samples of an Indexed, Separation, DeviceN or Lab colour space.
+
+            ``samples`` are the indexes (of ``bits`` bits) of a one component space, else the
+            samples stretched to 0..255. One component images become palette images, the
+            palette holds the RGB colour of every possible index; the others are converted
+            once per distinct colour to an RGB image. """
+        if space.n > 1:
+            return Image.frombytes("RGB", size, convert_to_rgb(space, samples, pairs or space.default_decode(8)))
+        maximum = (1 << bits) - 1
+        low, high = pairs[0] if pairs else space.default_decode(bits)[0]
+        img = Image.frombytes("P", size, samples)
+        if isinstance(space, IndexedSpace):
+            if (low, high) == (0.0, float(maximum)):
+                palette = space.palette()
+            else:
+                palette = space.palette(maximum + 1, lambda i: int(math.floor(low + i * (high - low) / maximum + 0.5)))
+        else:
+            palette = b"".join(bytes(space.to_rgb([low + i * (high - low) / maximum])) for i in range(maximum + 1))
+        img.putpalette(palette)
         return img
 
     def _indexed_bits(self):

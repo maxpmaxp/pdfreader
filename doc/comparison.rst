@@ -252,8 +252,9 @@ When not to use pdfreader
   AES-256 scheme of PDF 2.0 writers (see :doc:`pdf-compatibility`).
 * You need to read digital signatures or embedded files; there is no API for
   them yet (the :ref:`known gaps <compat-gaps>` list the tracking issues).
-* You need image decoding for JBIG2 or JPEG 2000 streams, or reliable
-  conversion of Separation, DeviceN, Lab or soft-masked images (see
+* You need image decoding for JBIG2 streams (JPEG 2000 needs a Pillow built
+  with OpenJPEG), colour-managed conversion (ICC profiles are ignored) or
+  soft-masked images (see
   :doc:`pdf-compatibility` and :doc:`images`).
 
 pdfreader targets the PDF 1.7 data model and recognizes PDF 2.0 file headers;

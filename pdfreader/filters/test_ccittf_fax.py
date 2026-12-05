@@ -675,3 +675,95 @@ class TestCCITTResourceLimits(unittest.TestCase):
             b'\xff\xff')
         self.assertEqual(
             ccittfaxdecode(data, {'K': -1, 'Columns': 8}), b'\xff' * 5)
+
+
+def encode_uncompressed(pixels, tag):
+    """ Code words that spell a run of pixels in uncompressed mode, written from
+        ITU-T T.6, Table 4, and not from the decoder. ``pixels`` is a string of
+        1 (black) and 0 (white), ``tag`` the colour of the run that follows the
+        exit code, '1' for black and '0' for white.
+
+        Image patterns: 1, 01, 001, 0001 and 00001 (a white run of up to four
+        pixels and one black pixel) are sent as they are, 00000 as 000001.
+        Exit codes: 0000001T, and 00000001T, 000000001T, 0000000001T,
+        00000000001T when they carry one to four white pixels (every added zero
+        is one white pixel) """
+    bits = '0000001111'  # the entrance to uncompressed mode
+    while pixels:
+        zeros = len(pixels) - len(pixels.lstrip('0'))
+        if zeros >= 5:
+            bits += '000001'
+            pixels = pixels[5:]
+        elif zeros < len(pixels):
+            bits += '0' * zeros + '1'
+            pixels = pixels[zeros + 1:]
+        else:
+            break  # only up to four white pixels are left
+    return bits + '0' * (6 + len(pixels)) + '1' + tag
+
+
+class TestCCITTUncompressedMode(unittest.TestCase):
+    """ T.6 uncompressed mode: 1 is a black pixel, T = 1 is a black run next """
+
+    def decode(self, bits, columns, rows, black_is_1=False):
+        return ccittfaxdecode(pack_bits(bits), {
+            'K': -1, 'Columns': columns, 'Rows': rows, 'BlackIs1': black_is_1})
+
+    def test_the_encoder_follows_the_standard_table(self):
+        # 01 + 1 + 00001, then the exit code without pixels and a white tag
+        self.assertEqual(encode_uncompressed('01100001', '0'),
+                         '0000001111' + '01' + '1' + '00001' + '00000010')
+        # five white pixels are one code word, the others are exit pixels
+        self.assertEqual(encode_uncompressed('0000000', '1'),
+                         '0000001111' + '000001' + '00000000' + '1' + '1')
+
+    def test_row_is_aligned_and_a_second_row_is_coded_after_it(self):
+        # row 1 (1 black, 0 white): 0 1 1 0 0 0 0 1; row 2 repeats it, V0 four times
+        # (changes at 1, 3, 7 and the end of the row)
+        bits = encode_uncompressed('01100001', '0') + '1111'
+        # white is 1: 1 0 0 1 1 1 1 0 = 0x9e in both rows, BlackIs1 gives 0x61
+        self.assertEqual(self.decode(bits, 8, 2), b'\x9e\x9e')
+        self.assertEqual(self.decode(bits, 8, 2, black_is_1=True), b'\x61\x61')
+        self.assertEqual(self.decode(bits, 8, 0), b'\x9e\x9e')
+
+    def test_the_run_goes_on_in_the_row_the_exit_code_tag_names(self):
+        # row 1: B W W then black to the end: the uncompressed pixels 1 0 0 leave with
+        # two white pixels in the exit code and a black tag, V0 (b1 is the row end)
+        # fills the rest. Row 2 repeats it with four V0 codes.
+        bits = '0000001111' + '1' + '00000000' + '1' + '1' + '1' + '1111'
+        # white is 1: 0 1 1 0 0 0 0 0 = 0x60, BlackIs1: 1 0 0 1 1 1 1 1 = 0x9f
+        self.assertEqual(self.decode(bits, 8, 2), b'\x60\x60')
+        self.assertEqual(self.decode(bits, 8, 2, black_is_1=True), b'\x9f\x9f')
+
+    def test_exit_to_horizontal_mode_with_a_white_run(self):
+        # B B in uncompressed mode, exit with no pixels and a white tag, then
+        # horizontal mode: white run 3 (1000), black run 5 (0011)
+        bits = '0000001111' + '1' + '1' + '00000010' + '001' + '1000' + '0011'
+        # B B W W W B B B B B; white is 1: 00111000 00(000000)
+        self.assertEqual(self.decode(bits, 10, 1), b'\x38\x00')
+        self.assertEqual(self.decode(bits, 10, 1, black_is_1=True), b'\xc7\xc0')
+
+    def test_pixels_run_across_rows(self):
+        # three rows of 6 pixels: 000000 101101 110001 as one run of pixels,
+        # which starts with 5 white pixels in one code word
+        stream = '000000' + '101101' + '110001'
+        bits = encode_uncompressed(stream, '0')
+        self.assertEqual(self.decode(bits, 6, 3), b'\xfc\x48\x38')
+        self.assertEqual(self.decode(bits, 6, 3, black_is_1=True), b'\x00\xb4\xc4')
+        # Rows is optional, the exit code is read when the third row is complete
+        self.assertEqual(self.decode(bits, 6, 0), b'\xfc\x48\x38')
+
+    def test_exit_code_with_four_white_pixels(self):
+        # 4 columns: row 1 is BBBB, row 2 is four white pixels that only the exit
+        # code 00000000001T (ten zeros, 1, T = 0) carries; the row start is white,
+        # so the tag is white. Row 3 is coded by V0 against the white row 2.
+        stream = '1111' + '0000'
+        bits = encode_uncompressed(stream, '0')
+        self.assertEqual(bits, '0000001111' + '1' * 4 + '0' * 10 + '1' + '0')
+        self.assertEqual(self.decode(bits + '1', 4, 3), b'\x00\xf0\xf0')
+        self.assertEqual(self.decode(bits + '1', 4, 3, black_is_1=True), b'\xf0\x00\x00')
+
+    def test_invalid_exit_code_is_an_error(self):
+        # eleven zeros are not a code word of uncompressed mode
+        with self.assertRaises(CCITTG4Parser.InvalidData):
+            self.decode('0000001111' + '0' * 11 + '1' * 8, 8, 1)
