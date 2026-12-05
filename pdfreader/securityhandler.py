@@ -396,7 +396,7 @@ class StandardSecurityHandlerV4(StandardSecurityHandler):
                 if isinstance(params, list):
                     params = params[index] if index < len(params) else None
                 if isinstance(params, dict):
-                    return params.get('Name', 'Identity')
+                    return params.get('Name') or 'Identity'
                 if isinstance(params, IndirectReference):
                     # not resolvable while the stream is read: keep decrypting
                     # with the document default rather than assume Identity
