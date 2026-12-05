@@ -261,7 +261,7 @@ Verify the round trip on a bundled sample. The first open finds no sidecar,
    ...     print(reader.last_load_status, len(list(document.pages())))
    loaded 8
    >>> with open(path, "wb") as sidecar:
-   ...     unused = sidecar.write(b"not an index")
+   ...     unused = sidecar.write(b"PDFREADER-INDEX\x00truncated")
    >>> broken = PersistentIndex(path)
    >>> with open(source, "rb") as stream:
    ...     document = PDFDocument(stream, index=broken)
