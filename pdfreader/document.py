@@ -29,7 +29,9 @@ class PDFDocument(object):
     :param fobj: file-like object: binary file descriptor, BytesIO stream etc.
     :param index: Optional PersistentIndex sidecar. Loading is read-only;
                   saving is explicit with save_index.
-    :param password: Optional. Password to access PDF content, as ``str`` (encoded as UTF-8) or as already encoded ``bytes``.
+    :param password: Optional. Password to access PDF content, as ``str`` or as already encoded ``bytes`` (used exactly as given).
+        A ``str`` is encoded as the encryption revision requires (Latin-1 for revisions 2 to 4, SASLprep and UTF-8 for
+        revision 5), with the UTF-8 form of earlier releases as a fallback.
         ``None`` and the default empty string mean no password. Ignored for unencrypted PDFs.
         Any other type raises :class:`TypeError`.
     :param cache_limits: Optional :class:`pdfreader.CacheLimits`. Defaults to
@@ -54,7 +56,7 @@ class PDFDocument(object):
     ):
         """ Constructor method
         """
-        password = normalize_password(password)
+        normalize_password(password)  # a wrong type or an unencodable str fails before the file is read
         if index is not None and not isinstance(index, PersistentIndex):
             raise TypeError("index must be a PersistentIndex")
         self._persistent_index = index

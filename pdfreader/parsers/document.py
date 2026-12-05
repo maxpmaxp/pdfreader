@@ -224,6 +224,7 @@ class PDFParser(BasicTypesParser):
                     xref = self._hybrid_section(xref, stream_offset + base)
                 if first_params is None:
                     first_params = params
+                self._inherit_encryption_params(first_params, params)
             else:
                 # cross-reference stream
                 xref, stream = self._xref_stream_at(pending + base)
@@ -233,6 +234,7 @@ class PDFParser(BasicTypesParser):
                         k: stream.get(k)
                         for k in ('Size', 'Prev', 'Root', 'Encrypt', 'Info', 'ID')
                     }
+                self._inherit_encryption_params(first_params, params)
             all_xrefs.append(xref)
             pending = self._prev_offset(params.get("Prev"))
 
@@ -242,6 +244,18 @@ class PDFParser(BasicTypesParser):
                 for entry in xref.in_use.values():
                     entry.offset += base
         return PDFTrailer(all_xrefs, **first_params)
+
+    @staticmethod
+    def _inherit_encryption_params(newest, older):
+        """ Keeps ``/Encrypt`` and ``/ID`` of an older trailer when the newest one omits them.
+
+            The encryption of a file cannot be removed by an incremental update
+            (ISO 32000-1, 7.5.6), so an update trailer without ``/Encrypt`` is read as
+            unchanged encryption. The newest trailer wins whenever it has the entry.
+        """
+        for key in ('Encrypt', 'ID'):
+            if newest.get(key) is None and older.get(key) is not None:
+                newest[key] = older.get(key)
 
     _xref_base = 0
     _SECTION_START = re.compile(

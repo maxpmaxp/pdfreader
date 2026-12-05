@@ -230,9 +230,11 @@ class EncryptedStringsTests(unittest.TestCase):
         info = self.open_built("/Other << /Contents @ >>").parser.locate_object(3, 0)
         self.assertEqual(info["Other"]["Contents"], b"Reason text")
 
-    def test_undecryptable_hex_string_is_left_unchanged(self):
-        info = self.open_built("/Odd <ABC>").parser.locate_object(3, 0)
-        self.assertEqual(info["Odd"], HexString("ABC0"))
+    def test_hex_string_shorter_than_the_iv_is_empty(self):
+        # 2 bytes cannot hold the 16-byte AES IV: read as empty, with a warning
+        with self.assertLogs("pdfreader.securityhandler", level="WARNING"):
+            info = self.open_built("/Odd <ABC>").parser.locate_object(3, 0)
+        self.assertEqual(info["Odd"], b"")
 
     def test_nested_strings_use_the_key_of_their_indirect_object(self):
         doc = self.open_built()
