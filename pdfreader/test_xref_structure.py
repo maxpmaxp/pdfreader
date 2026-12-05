@@ -7,6 +7,8 @@ import unittest
 
 from . import PDFDocument
 from .exceptions import ParseException
+from .parsers.document import RegistryPDFParser
+from .registry import Registry
 
 
 class Builder(object):
@@ -295,11 +297,21 @@ class RecoveryRobustnessTest(unittest.TestCase):
         self.assertIn(1, doc.trailer.xrefs[0].in_use)
 
     def test_unterminated_streams_cost_a_bounded_scan(self):
-        body = b"1 0 obj\n<</Length 5>>\nstream\n" * 20000
-        started = time.perf_counter()
-        with self.assertRaises(ParseException):
-            open_pdf(b"%PDF-1.4\n" + body + b"startxref\n9\n%%EOF")
-        self.assertLess(time.perf_counter() - started, 10)
+        # without the budget every one of these would search 64 KiB (no `endobj` follows):
+        # the search is bounded in bytes, which is checked through the budget, not the clock
+        body = b"1 0 obj\n<</Length 5>>\nstream\n" * 5000
+        data = self.HEAD + body + self.TAIL
+        parser = RegistryPDFParser(io.BytesIO(data), Registry(None))
+        searched = []
+        original = parser.buffer.find
+
+        def counting_find(token, max_bytes=None):
+            searched.append(max_bytes or 0)
+            return original(token, max_bytes=max_bytes)
+
+        parser.buffer.find = counting_find
+        parser._recover_trailer(ParseException("test"))
+        self.assertLess(sum(searched), 9 * len(data) + (3 << 20))
 
     def test_many_short_broken_streams_do_not_exhaust_the_budget(self):
         body = b"".join(

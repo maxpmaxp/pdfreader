@@ -189,11 +189,9 @@ sample PDF in memory and prints the exception class and message:
   ...     'nothing to recover': good.replace(b'startxref', b'startxrex')
   ...         .replace(b'trailer', b'trailex').replace(b'/Type /Catalog', b'/Type /Catalo_'),
   ... }
-  >>> import logging
-  >>> logging.disable(logging.CRITICAL)  # hide the recovery warnings here
   >>> for name, data in cases.items():
   ...     try:
-  ...         PDFDocument(io.BytesIO(data))
+  ...         _ = PDFDocument(io.BytesIO(data))
   ...     except PDFException as error:
   ...         print(name, '->', type(error).__name__, '-', error)
   ...     else:
