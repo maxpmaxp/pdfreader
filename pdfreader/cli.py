@@ -10,6 +10,7 @@ import json
 import logging
 import math
 import os
+import stat
 import sys
 from decimal import Decimal
 from io import BytesIO
@@ -619,11 +620,26 @@ def _open_input(path):
         raise CLIError(_os_error_message("opening input", error))
 
 
+def _stdin_stat():
+    """Return the ``os.stat_result`` of standard input, or ``None`` when it has
+    no descriptor (closed, replaced by a file-like object) or cannot be
+    examined."""
+    try:
+        return os.fstat(sys.stdin.fileno())
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
 def _ensure_distinct_output(input_path, output_path):
-    if input_path == "-" or output_path == "-":
+    if output_path == "-":
         return
     try:
-        input_stat = os.stat(input_path)
+        if input_path == "-":
+            input_stat = _stdin_stat()
+            if input_stat is None or not stat.S_ISREG(input_stat.st_mode):
+                return
+        else:
+            input_stat = os.stat(input_path)
         output_stat = os.stat(output_path)
     except OSError as error:
         if error.errno == errno.ENOENT:
@@ -668,9 +684,14 @@ def _write_output(path, content):
         except UnicodeError:
             raise CLIError("writing standard output failed: text encoding error")
         return
+    # Encode before opening: opening for writing truncates an existing file.
     try:
-        with open(path, "w", encoding="utf-8", newline="\n") as output:
-            output.write(content)
+        data = content.encode("utf-8")
+    except UnicodeError:
+        raise CLIError("writing output failed: text encoding error")
+    try:
+        with open(path, "wb") as output:
+            output.write(data)
     except (IOError, OSError) as error:
         if error.errno == errno.ENOENT:
             raise CLIError("output directory does not exist")

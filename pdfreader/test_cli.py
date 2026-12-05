@@ -1,3 +1,4 @@
+import io
 import json
 import logging
 import os
@@ -20,8 +21,14 @@ SAMPLES_DIR = os.path.join(
 
 
 class _Stdin(object):
-    def __init__(self, data):
+    def __init__(self, data, fileno=None):
         self.buffer = BytesIO(data)
+        self._fileno = fileno
+
+    def fileno(self):
+        if self._fileno is None:
+            raise io.UnsupportedOperation("fileno")
+        return self._fileno
 
 
 def _sample(name):
@@ -149,6 +156,56 @@ class CLITests(unittest.TestCase):
         self.assertEqual(2, status)
         self.assertEqual("", output)
         self.assertIn("output path must differ", error)
+
+    @unittest.skipIf(os.name == "nt", "POSIX descriptors")
+    def test_output_path_cannot_replace_input_read_from_stdin(self):
+        sample = _sample("library-annual-report.pdf")
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "a.pdf")
+            link = os.path.join(directory, "link.pdf")
+            hard = os.path.join(directory, "hard.pdf")
+            with open(path, "wb") as target:
+                target.write(sample)
+            os.symlink(path, link)
+            os.link(path, hard)
+            for output in (path, link, hard):
+                with open(path, "rb") as source:
+                    stdin = _Stdin(sample, source.fileno())
+                    with patch.object(sys, "stdin", stdin), \
+                            patch.object(sys, "stderr", StringIO()) as stderr:
+                        status = cli.main(["--json", "-o", output, "-"])
+                self.assertEqual(cli.EXIT_USAGE, status)
+                self.assertIn("output path must differ", stderr.getvalue())
+                with open(path, "rb") as result:
+                    self.assertEqual(sample, result.read())
+
+            # A different file is fine, and so is a pipe-like stdin.
+            other = os.path.join(directory, "report.json")
+            with open(path, "rb") as source:
+                with patch.object(sys, "stdin", _Stdin(sample, source.fileno())):
+                    self.assertEqual(0, cli.main(["--json", "-o", other, "-"]))
+            status, _, error = self.run_cli(
+                ["--json", "-o", other, "-"], stdin=sample
+            )
+            self.assertEqual(0, status)
+
+    def test_unencodable_report_does_not_touch_existing_output_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "existing.txt")
+            with open(path, "wb") as target:
+                target.write(b"keep me")
+            with patch.object(cli, "human_report", return_value="bad \ud800\n"):
+                status, output, error = self.run_cli([
+                    "-o", path,
+                    os.path.join(SAMPLES_DIR, "library-annual-report.pdf"),
+                ])
+            with open(path, "rb") as result:
+                self.assertEqual(b"keep me", result.read())
+        self.assertEqual(cli.EXIT_USAGE, status)
+        self.assertEqual("", output)
+        self.assertEqual(
+            "pdfreader: writing output failed: text encoding error\n", error
+        )
 
     def test_page_ranges_are_merged_without_being_expanded(self):
         self.assertEqual(

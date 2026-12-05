@@ -188,7 +188,10 @@ if it cannot represent a character in the report (for example
 ``writing standard output failed: text encoding error``. Use ``-o`` for a
 guaranteed UTF-8 file.
 The file is written only after the report has been built, so a failed read
-does not leave a partial report. The output path must not be the input file:
+does not leave a partial report. A report that cannot be encoded as UTF-8
+(a lone surrogate in a string) is refused with status 2 before the file is opened,
+so an existing file is left untouched. The output path must not be the input
+file, including when the PDF is read from standard input from that file:
 
 .. code-block:: console
 

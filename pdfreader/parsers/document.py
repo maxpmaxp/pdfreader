@@ -534,9 +534,49 @@ class RegistryPDFParser(PDFParser):
         if self._pending_lengths and isinstance(obj.val, int) and not isinstance(obj.val, bool):
             self._complete_pending_lengths(obj)
         offsets = getattr(self, '_parsed_indirect_object_offsets', (None, None))
+        if self._bf_parsing and self._superseded_by_xref(obj, offsets[0]):
+            return
+        if not self._record_indirect_object_offsets:
+            offsets = (None, None)
         self.registry.register(
             obj, b_offset=offsets[0], e_offset=offsets[1]
         )
+
+    def _superseded_by_xref(self, obj, begin):
+        """Tell whether a brute-force scan found a copy that the xref table replaced.
+
+        A scan meets every revision of an object that an incremental update has
+        rewritten, oldest first, and the registry keeps the first copy it sees. When
+        the cross-reference entry of the object points elsewhere (or into an object
+        stream), the entry is authoritative: the copy at that place is loaded
+        instead, so the result does not depend on whether, and when, a scan ran.
+        A scanned copy is only used when the entry cannot be followed.
+
+        :return: ``True`` when the registry holds the xref-effective object and the
+                 scanned copy must be ignored.
+        """
+        num, gen = obj.num, obj.gen
+        xre = self.xref_index.get(num)
+        if xre is None or self.registry.is_registered(num, gen):
+            return False
+        if xre.is_in_use:
+            if xre.generation != gen or xre.offset == begin:
+                return False
+        elif not (xre.is_compressed and gen == 0):
+            return False
+        if (num, gen) in self.xref_lookup_stack:
+            # The xref-effective copy is being loaded right now (for example its
+            # stream /Length started this scan) and registers itself when done.
+            return True
+        saved_state = self.get_state()
+        saved_offsets = getattr(self, '_parsed_indirect_object_offsets', None)
+        try:
+            self.locate_object_by_xref(num, gen)
+        finally:
+            self.set_state(saved_state)
+            if saved_offsets is not None:
+                self._parsed_indirect_object_offsets = saved_offsets
+        return self.registry.is_registered(num, gen)
 
     def decrypt_indirect_object_if_necessary(self, obj):
         handler = self.security_handler
@@ -992,11 +1032,6 @@ class RegistryPDFParser(PDFParser):
                 d['Length'] = obj.val
 
     def indirect_object(self):
-        if not self._record_indirect_object_offsets:
-            obj = super(RegistryPDFParser, self).indirect_object()
-            obj = self.decrypt_indirect_object_if_necessary(obj)
-            self.on_parsed_indirect_object(obj)
-            return obj
         begin_offset = self.buffer.position
         obj = super(RegistryPDFParser, self).indirect_object()
         end_offset = self.buffer.position

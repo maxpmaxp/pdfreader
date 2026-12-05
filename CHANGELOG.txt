@@ -43,6 +43,17 @@ Fixes
 - ``ObjStm`` streams and ``FontDescriptor`` dictionaries are wrapped in
   ``ObjectStream`` and ``FontDescriptior`` (the class name keeps its spelling);
   the dispatch used misspelled type names
+- an incrementally updated object no longer reads as its old revision after a
+  reference to a nonexistent object (which starts the brute-force scan) has
+  been resolved: a scanned copy of an object whose cross-reference entry points
+  elsewhere is ignored in favour of the object the entry points to
+- the command-line ``-o`` refuses to overwrite the input PDF when it is read
+  from standard input (``pdfreader -o a.pdf - < a.pdf``), as it already did for
+  a path
+- the command-line ``-o`` encodes the report before opening the file: a
+  character that cannot be encoded as UTF-8 (a lone surrogate) no longer
+  truncates an existing file and is reported as ``writing output failed: text
+  encoding error`` with status 2 instead of "unable to read PDF input"
 
 pdfreader 0.3.0
 ---------------
