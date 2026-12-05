@@ -187,9 +187,10 @@ class XrefRecoveryTest(unittest.TestCase):
 
     def test_valid_file_does_not_warn(self):
         data = self.simple()
-        with self.assertRaises(AssertionError):
-            with self.assertLogs("pdfreader", level=logging.WARNING):
-                open_pdf(data)
+        with self.assertLogs("pdfreader", level=logging.WARNING) as captured:
+            logging.getLogger("pdfreader").warning("sentinel")
+            open_pdf(data)
+        self.assertEqual(["WARNING:pdfreader:sentinel"], captured.output)
 
     def test_startxref_off_by_one_byte(self):
         self.assert_recovered(self.simple(startxref_delta=1))
@@ -285,11 +286,18 @@ class RecoveryRobustnessTest(unittest.TestCase):
             b"%d 0 obj\n<</Length 5>>\nstream\nabcde\nendobj\n" % n
             for n in range(10, 6010)
         )
-        started = time.time()
+        started = time.perf_counter()
         in_use = self.entries(self.HEAD + body + self.TAIL)
-        self.assertLess(time.time() - started, 3)
+        self.assertLess(time.perf_counter() - started, 3)
         self.assertIn(1, in_use)
         self.assertIn(2, in_use)
+
+    def test_unterminated_streams_cost_a_bounded_scan(self):
+        body = b"1 0 obj\n<</Length 5>>\nstream\n" * 20000
+        started = time.perf_counter()
+        with self.assertRaises(ParseException):
+            open_pdf(b"%PDF-1.4\n" + body + b"startxref\n9\n%%EOF")
+        self.assertLess(time.perf_counter() - started, 10)
 
     def test_good_objects_after_a_damaged_one_are_kept(self):
         data = self.HEAD + b"5 0 obj\n<</A [\n6 0 obj\n<<>>\nendobj\n" + self.TAIL
@@ -300,6 +308,37 @@ class RecoveryRobustnessTest(unittest.TestCase):
             b"%d 0 obj\n<<>>\n" % n for n in range(6, 20)
         ) + self.TAIL
         self.assertIn(19, self.entries(data))
+
+    def test_xref_stream_rows_move_an_object_into_an_object_stream(self):
+        b = Builder()
+        b.obj(1, b"<< /Type /Catalog /Pages 2 0 R >>")
+        b.obj(2, b"<< /Type /Pages /Kids [] /Count 0 >>")
+        b.obj(3, b"(old)")
+        payload = b"3 0 (new)"
+        b.obj(
+            5,
+            b"<< /Type /ObjStm /N 1 /First 4 /Length %d >>\nstream\n" % len(payload)
+            + payload + b"\nendstream",
+        )
+        b.xref_stream(6, {3: (2, 5, 0), 5: (1, b.offsets[5], 0)}, b"/Size 7 /Root 1 0 R")
+        data = b.finish(999999)
+        with self.assertLogs("pdfreader", level=logging.WARNING):
+            doc = open_pdf(data)
+        self.assertEqual(bytes(doc.locate_object(3, 0)), b"new")
+
+    def test_xref_stream_with_indirect_length_is_read_or_recovered(self):
+        b = Builder()
+        b.obj(1, b"<< /Type /Catalog /Pages 2 0 R >>")
+        b.obj(2, b"<< /Type /Pages /Kids [] /Count 0 >>")
+        offset = len(b.data)
+        rows = b"\x01" + b.offsets[1].to_bytes(4, "big") + b"\x00\x00"
+        b.raw(
+            b"4 0 obj\n<< /Type /XRef /W [1 4 2] /Index [1 1] /Size 5 /Root 1 0 R /Length 5 0 R >>\n"
+            b"stream\n" + rows + b"\nendstream\nendobj\n"
+        )
+        b.obj(5, b"%d" % len(rows))
+        doc = open_pdf(b.finish(offset))
+        self.assertEqual(doc.root.Type, "Catalog")
 
     def test_trailer_keyword_met_by_the_brute_force_scan(self):
         data = b"%PDF-1.4\n" + b"trailer\n<</Root 1 0 R /A [1 2]>>\n" * 3 + b"startxref\n0\n%%EOF"

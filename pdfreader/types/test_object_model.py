@@ -107,6 +107,12 @@ class CopyAndPickleTest(unittest.TestCase):
         self.assertEqual(clone.Foo, "Bar")
         self.assertIs(clone.doc, document)
         self.assertEqual(copy.copy(stream).stream, b"abc")
+        stream.dictionary["Self"] = stream
+        try:
+            looped = copy.deepcopy(stream)
+        finally:
+            del stream.dictionary["Self"]
+        self.assertIs(looped.dictionary["Self"], looped)
 
     def test_plain_native_objects_copy_and_pickle(self):
         stream = Stream({"Length": 3, "A": 1}, b"abc")

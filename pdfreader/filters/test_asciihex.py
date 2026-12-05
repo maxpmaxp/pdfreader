@@ -17,13 +17,13 @@ class ASCIIHexDecodeTest(unittest.TestCase):
 
     def test_decoding_is_linear(self):
         data = b"41 " * 700000 + b">"
-        started = time.time()
+        started = time.perf_counter()
         self.assertEqual(decode(data), b"A" * 700000)
-        self.assertLess(time.time() - started, 3)
-        started = time.time()
+        self.assertLess(time.perf_counter() - started, 3)
+        started = time.perf_counter()
         with self.assertLogs("pdfreader.filters.asciihex", level="ERROR"):
             self.assertEqual(len(decode(b"41" * 500000 + b"ZZ>")), 500000)
-        self.assertLess(time.time() - started, 5)
+        self.assertLess(time.perf_counter() - started, 5)
 
 
 if __name__ == "__main__":

@@ -573,6 +573,9 @@ class RegistryPDFParser(PDFParser):
         self.brute_force_lookup_stack = []
         self.xref_lookup_stack = set()
         self.header = self.pdf_header()
+        # a cross-reference stream with an indirect /Length may start a brute-force scan
+        self.reset(self.header.offset)
+        self.brute_force_state = self.get_state()
         try:
             self.trailer = self.pdf_trailer(index_data)
         except CyclicXrefChainError:
@@ -584,6 +587,7 @@ class RegistryPDFParser(PDFParser):
         self.brute_force_state = self.get_state()
 
     _recovering = False  # the recovery scan is running
+    _recovery_budget = 0  # bytes the recovery may still search for `endstream`
     _RECOVERY_SCAN_LIMIT = 65536
 
     def _endstream_scan_limit(self):
@@ -591,8 +595,14 @@ class RegistryPDFParser(PDFParser):
         # `endobj`; searching to the end of the file for every broken object is quadratic.
         if not self._recovering:
             return None
-        distance = self.buffer.find(b"endobj", max_bytes=self._RECOVERY_SCAN_LIMIT)
-        return distance + 6 if distance >= 0 else self._RECOVERY_SCAN_LIMIT
+        # the total work is bounded too: a few times the size of the input
+        window = min(self._RECOVERY_SCAN_LIMIT, self._recovery_budget)
+        if window <= 0:
+            return 0
+        distance = self.buffer.find(b"endobj", max_bytes=window)
+        limit = distance + 6 if distance >= 0 else window
+        self._recovery_budget -= window
+        return limit
 
     def _skip_line(self, position):
         """ Moves to the first byte after the next line break following ``position`` """
@@ -612,12 +622,15 @@ class RegistryPDFParser(PDFParser):
         log.warning(
             "Cannot read the cross-reference data (%s): rebuilding it by scanning the file", error)
         entries = {}
+        compressed = {}  # number -> (position of its cross-reference stream, entry)
         params = {}
         catalog = None
         # no length lookups and no nested scans: /Length is only a hint here
         skip_lookup, self._skip_length_lookup = self._skip_length_lookup, True
         outer_bf_parsing, self._bf_parsing = self._bf_parsing, True
         self._recovering = True
+        size = self.buffer.fileobj.seek(0, 2)
+        self._recovery_budget = 4 * size + (1 << 20)
         try:
             self.reset(self.header.offset)
             while True:
@@ -644,6 +657,11 @@ class RegistryPDFParser(PDFParser):
                             for key in ('Size', 'Root', 'Encrypt', 'Info', 'ID'):
                                 if value.get(key) is not None:
                                     params[key] = value.get(key)
+                            try:
+                                for number, entry in XRef.from_stream(value).compressed.items():
+                                    compressed[number] = (position, entry)
+                            except (ParseException, FilterException):
+                                pass
                         elif kind == "Catalog" and isinstance(value, dict):
                             catalog = IndirectReference(obj.num, obj.gen)
                         continue
@@ -675,6 +693,12 @@ class RegistryPDFParser(PDFParser):
                 ) from error
             params["Root"] = catalog
         xref = XRef()
+        for number, (position, entry) in compressed.items():
+            # a cross-reference stream is authoritative for the objects it moved into object
+            # streams, unless a later copy of the object is in the file
+            if number not in entries or entries[number][1] < position:
+                entries.pop(number, None)
+                xref.add_entry(entry)
         for number, (generation, offset) in entries.items():
             xref.add_parsed_entry(number, offset, generation, 'n')
         log.warning("Recovered %d objects by scanning the file", len(entries))

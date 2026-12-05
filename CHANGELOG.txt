@@ -154,8 +154,6 @@ Fixes
 - literal strings: ``\q`` is ``q`` (a reverse solidus before any other
   character is ignored), octal codes above ``\377`` wrap modulo 256 and a raw
   CR or CR LF inside a string reads as LF
-- names are decoded as UTF-8 (``/Caf#C3#A9`` is ``Café``); bytes that are not
-  valid UTF-8 are still read as latin-1
 - ``ASCIIHexDecode`` decodes in linear time (2 MB took several seconds)
 
 pdfreader 0.3.0

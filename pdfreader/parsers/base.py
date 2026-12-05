@@ -316,10 +316,6 @@ class BasicTypesParser(object):
         >>> BasicTypesParser(s, 0).name()
         'Name with spaces'
 
-        >>> s = b'/Caf#C3#A9'
-        >>> BasicTypesParser(s, 0).name()
-        'Café'
-
         >>> s = b'/Name#with!^speci_#0_als#'
         >>> BasicTypesParser(s, 0).name()
         'Name#with!^speci_#0_als#'
@@ -356,7 +352,7 @@ class BasicTypesParser(object):
                     code += self.next()
                 if len(code) == 2:
                     # must be exactly 2 characters
-                    token += bytes([int(code.decode(DEFAULT_ENCODING), 16)])
+                    token += chr(int(code.decode(DEFAULT_ENCODING), 16)).encode(DEFAULT_ENCODING)
                 else:
                     # leave as is
                     token += b'#' + code
@@ -365,19 +361,7 @@ class BasicTypesParser(object):
         if not self.empty_names_allowed and not token:
             self.on_parser_error("Empty /Name found")
 
-        return Name(self._decode_name(token))
-
-    @staticmethod
-    def _decode_name(token):
-        """ Names are UTF-8 (ISO 32000-2, 7.3.5); bytes that are not valid UTF-8 read as latin-1
-
-            >>> BasicTypesParser._decode_name(b'caf\\xc3\\xa9'), BasicTypesParser._decode_name(b'caf\\xe9')
-            ('café', 'café')
-        """
-        try:
-            return token.decode('utf-8')
-        except UnicodeDecodeError:
-            return token.decode(DEFAULT_ENCODING)
+        return Name(token.decode(DEFAULT_ENCODING))
 
     def dictionary_or_stream_or_hexstring(self):
         if self.current != b"<":

@@ -107,8 +107,9 @@ class StreamBasedObject(Stream):
 
     def __deepcopy__(self, memo):
         clone = type(self)(self.doc, Stream(
-            copy.deepcopy(self.dictionary, memo), self.stream, self.declared_length))
-        memo[id(self)] = clone
+            {"Length": 0}, self.stream, self.declared_length))
+        memo[id(self)] = clone  # before the dictionary: it may refer to the stream itself
+        clone.dictionary = copy.deepcopy(self.dictionary, memo)
         return clone
 
     def __reduce__(self):
