@@ -65,7 +65,7 @@ Synopsis::
      - Write the versioned JSON report instead of the text report.
    * - ``--pages SPEC``
      - One-based pages to include, for example ``1,3-5``. Default: all pages
-       (an empty value also selects all pages). See `Select pages`_.
+       (an empty value is an error). See `Select pages`_.
    * - ``--diagnostics``
      - Collect unresolved-glyph diagnostics while rendering.
    * - ``--cache-stats``
@@ -137,7 +137,8 @@ Select pages
 ------------
 
 ``--pages`` takes a comma-separated list of one-based page numbers and
-inclusive ranges. Spaces around items are ignored. The report lists the pages in ascending order, without
+inclusive ranges. Page numbers are plain ASCII digits (no sign, underscore
+or other script's digits). Spaces and tabs around items are ignored. The report lists the pages in ascending order, without
 duplicates, whatever order you write them in. Ranges are checked against the
 page count before they are expanded, so an absurd one such as
 ``1-999999999`` is rejected at once with the usage error below.
@@ -164,8 +165,11 @@ number of selected pages. Rejected specifications exit with status 2:
   $ pdfreader --pages 1-999999999 annotated-garden-notice.pdf
   pdfreader: page 2 does not exist (document has 1 page)
 
-Open-ended ranges such as ``2-``, negative numbers, empty list items
-(``1,,2``) and non-numeric items are rejected with a similar message. The
+Open-ended ranges such as ``2-``, negative or signed numbers (``-2``,
+``+2``), numbers written with underscores (``1_0``) or non-ASCII digits, empty
+list items (``1,,2``), an empty specification (``--pages ""``) and
+non-numeric items are rejected with a similar message. A specification longer
+than 80 characters is shortened with ``...`` in that message. The
 pages are taken from the document's page tree, so ``--pages`` limits the work
 as well as the report.
 
@@ -402,7 +406,7 @@ parameters, for example ``[{"type": "indirect_reference", "number": 119,
 "generation": 0}, "Fit"]``. A remote destination keeps its integer page index.
 A named destination is a string. Indirect references become
 ``{"type": "indirect_reference", "number": N, "generation": G}``. Other binary
-values, such as byte strings in metadata, are replaced by an object with
+values are replaced by an object with
 ``type: "bytes"``, ``length`` and ``sha256``. Streams are replaced by
 ``{"type": "stream", "length": N}``. Nested values deeper than five levels
 are replaced by ``{"type": "<class name>"}``.
@@ -440,8 +444,9 @@ everywhere: integers are numbers, reals are strings.
 In Python, use ``float(x)`` or ``Decimal(str(x))`` for each element. The same
 rule applies to any other numeric PDF value in the report, such as image
 ``width`` or ``bits_per_component`` when a producer writes them as reals.
-Metadata dates are ISO 8601 strings when the PDF date was fully parseable;
-shortened dates stay as the original string (:doc:`metadata`).
+Metadata strings are decoded text and metadata dates are ISO 8601 strings
+when the PDF date could be parsed; any other date stays as the original string
+(:doc:`metadata`).
 
 Recipes for scripts and CI
 --------------------------
