@@ -3,6 +3,7 @@ log = logging.getLogger(__name__)
 
 from decimal import Decimal
 from io import BytesIO
+from itertools import chain
 
 from bitarray import bitarray
 from PIL import Image
@@ -53,20 +54,28 @@ class PILImageMixin(object):
 
     @property
     def decoded(self):
-        stream = bitarray()
-        stream.frombytes(self.filtered)
-        values = []
         # Used for masks and CCITT images (1 bit); /BitsPerComponent is optional for image masks
         bpc = self.BitsPerComponent or 1
-        for i in range(0, len(stream), bpc):
-            component = stream[i:i + bpc]
-            component.reverse()
-            component.fill()
-            component.reverse()
-            index = int.from_bytes(component.tobytes(), 'big')
-            # Decode attr is optional
-            values.append(self.Decode[index] if self.Decode else index)
-        return values
+        data = bytes(self.filtered)
+        if type(bpc) is int and bpc in (1, 2, 4, 8):
+            # all the samples of a byte at once
+            per_byte = 8 // bpc
+            table = [tuple((value >> (8 - bpc * (i + 1))) & ((1 << bpc) - 1) for i in range(per_byte))
+                     for value in range(256)]
+            values = list(chain.from_iterable(map(table.__getitem__, data)))
+        else:
+            stream = bitarray()
+            stream.frombytes(data)
+            values = []
+            for i in range(0, len(stream), bpc):
+                component = stream[i:i + bpc]
+                component.reverse()
+                component.fill()
+                component.reverse()
+                values.append(int.from_bytes(component.tobytes(), 'big'))
+        # Decode attr is optional
+        decode = self.Decode
+        return [decode[index] for index in values] if decode else values
 
     @staticmethod
     def get_pil_colorspace(pdf_cs):
@@ -215,11 +224,10 @@ class PILImageMixin(object):
         factor = 255 // mask if scale else 1
         table = [bytes(((value >> (8 - bits * (i + 1))) & mask) * factor for i in range(per_byte))
                  for value in range(256)]
-        rows = []
-        for start in range(0, expected_size, row_bytes):
-            row = b"".join(table[value] for value in raw[start:start + row_bytes])
-            rows.append(row[:samples_in_row])
-        return b"".join(rows)
+        samples = b"".join(map(table.__getitem__, raw))
+        padded_row = row_bytes * per_byte
+        # the padding bits at the end of every row are dropped
+        return b"".join(samples[start:start + samples_in_row] for start in range(0, len(samples), padded_row))
 
     def _image_size(self):
         """ Width and Height as integers (2.0 is accepted), ImageConversionError if they are not """

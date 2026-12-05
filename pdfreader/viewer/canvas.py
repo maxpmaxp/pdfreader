@@ -11,9 +11,7 @@ class SimpleCanvas(object):
     #: of its own canvas.
     forms = None
 
-    #: Shall be a meaningful string representation of page content for further usage
-    #: (decoded strings + markdown for example)
-    text_content = None
+    _text_parts = None
 
     #: Shall be a list of decoded source string fragments, no PDF commands
     strings = None
@@ -32,6 +30,29 @@ class SimpleCanvas(object):
 
     def __init__(self):
         self.reset()
+
+    @property
+    def text_content(self):
+        """Shall be a meaningful string representation of page content for further usage
+        (decoded strings + markdown for example)
+        """
+        parts = self._text_parts
+        if parts is not None and len(parts) > 1:
+            # Pieces are joined on demand: appending to one growing string
+            # again and again takes quadratic time on long pages.
+            parts[:] = ["".join(parts)]
+        return parts[0] if parts else None
+
+    @text_content.setter
+    def text_content(self, value):
+        self._text_parts = None if value is None else [value]
+
+    def append_text(self, text):
+        """Add *text* to the end of :attr:`text_content`."""
+        if self._text_parts is None:
+            self._text_parts = [self.text_content + text]
+        else:
+            self._text_parts.append(text)
 
     def reset(self):
         self.images = {}
