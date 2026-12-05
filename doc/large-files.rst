@@ -45,6 +45,20 @@ the page tree. A later lookup reuses already discovered paths. Iterating
 ``document.pages()`` extends the same index rather than starting another page
 tree traversal.
 
+The traversal is lenient about damaged trees. A ``/Kids`` entry that is not a
+page or a page-tree node (a missing object, a number, a dictionary of another
+type) is skipped with a logged warning, so later pages stay reachable. A
+dictionary without ``/Type`` is a page-tree node when it has ``/Kids`` and a
+page otherwise. A node that is listed more than once is a shared node, not a
+cycle: its pages are counted once, at its first position, and later mentions
+are skipped with a warning (visiting it again could multiply the work without
+bound). Only a node that is its own ancestor raises
+:class:`~pdfreader.exceptions.ParserException` (``Cyclic page tree``), and a
+node whose own ``/Kids`` is missing or not an array also raises it. The page
+number must be an integer; ``True`` or a float raises ``TypeError``. After
+``close()``, ``page()``, ``pages()`` and ``metadata`` raise
+:class:`~pdfreader.exceptions.NavigationException`.
+
 Opt into memory-mapped input
 ----------------------------
 
