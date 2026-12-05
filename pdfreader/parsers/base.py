@@ -1,7 +1,37 @@
+import re
+
 from ..buffer import Buffer
 from ..constants import WHITESPACES, EOL, DELIMITERS, CR, LF, STRING_ESCAPED, DEFAULT_ENCODING
 from ..types import *
 from ..exceptions import BufferReadError, ParserException
+
+# Byte classes for the tokenizer fast paths. They are built from the character
+# constants so that the bulk scans below always agree with ``is_whitespace``,
+# ``is_delimiter`` and ``is_regular``.
+_SPACE_CHARS = b''.join(re.escape(c) for c in WHITESPACES)
+_DELIMITER_CHARS = b''.join(re.escape(c) for c in DELIMITERS)
+_SPACES = re.compile(b'[' + _SPACE_CHARS + b']+')
+_REGULARS = re.compile(b'[^' + _SPACE_CHARS + _DELIMITER_CHARS + b']+')
+_REGULARS_NO_HASH = re.compile(b'[^' + _SPACE_CHARS + _DELIMITER_CHARS + b'#]+')
+_DIGITS = re.compile(b'[0-9]+')
+_HEX_DIGITS = re.compile(b'[0-9A-Fa-f]+')
+_COMMENT_BODY = re.compile(b'[^\r\n]+')
+_STRING_PLAIN = re.compile(b'[^()\\\\\r]+')
+# Shortcuts for ``numeric_or_indirect_reference``, which is tried for every
+# number of an indirect object. ``_REFERENCE`` matches a complete ``n g R``;
+# ``_NOT_A_REFERENCE`` matches a start the reference parser is sure to reject
+# (a number followed by a delimiter, by a decimal point, or by something other
+# than another number, ``R``, a sign or a comment). Anything else takes the
+# general path.
+_REFERENCE = re.compile(
+    b'([0-9]{1,18})[' + _SPACE_CHARS + b']+([0-9]{1,18})[' + _SPACE_CHARS + b']*R')
+_NOT_A_REFERENCE = re.compile(
+    b'[0-9]+(?:[.' + b''.join(re.escape(c) for c in DELIMITERS if c != b'%') + b']'
+    b'|[' + _SPACE_CHARS + b']+[^0-9+%' + _SPACE_CHARS + b'-]'
+    b'|[' + _SPACE_CHARS + b']+[0-9]+[' + _SPACE_CHARS + b']*[^0-9R%' + _SPACE_CHARS + b'])')
+_WHITESPACE_SET = frozenset(WHITESPACES)
+_DELIMITER_SET = frozenset(DELIMITERS)
+_EOL_SET = frozenset(EOL)
 
 # Tells a parser's _stream() to read the declared /Length from the dictionary itself.
 _UNSET = object()
@@ -79,20 +109,19 @@ class BasicTypesParser(object):
         self.maybe_spaces()
 
     def maybe_spaces(self):
-        while self.is_whitespace:
-            self.next()
+        self.buffer.skip(_SPACES)
 
     def maybe_spaces_or_comments(self):
-        self.maybe_spaces()
+        buffer = self.buffer
+        buffer.skip(_SPACES)
+        if buffer.current != b'%':
+            return ''
         comments = []
-        res = ''
-        while self.current == b'%':
+        while buffer.current == b'%':
             comments.append(self.comment())
-            self.maybe_spaces()
-        if comments:
-            # return multiline comment
-            res = Comment("\n".join(comments))
-        return res
+            buffer.skip(_SPACES)
+        # return multiline comment
+        return Comment("\n".join(comments))
 
     def eol(self):
         """ EOL is either CR or LF or the both """
@@ -111,27 +140,30 @@ class BasicTypesParser(object):
 
     @property
     def is_eol(self):
-        return self.current is not None and self.current in EOL
+        return self.buffer.current in _EOL_SET
 
     @property
     def is_whitespace(self):
-        return self.current is not None and self.current in WHITESPACES
+        return self.buffer.current in _WHITESPACE_SET
 
     @property
     def is_delimiter(self):
-        return self.current is not None and self.current in DELIMITERS
+        return self.buffer.current in _DELIMITER_SET
 
     @property
     def is_regular(self):
-        return self.current is not None and not (self.is_whitespace or self.is_delimiter)
+        current = self.buffer.current
+        return current is not None and current not in _WHITESPACE_SET and current not in _DELIMITER_SET
 
     @property
     def is_digit(self):
-        return self.current is not None and self.current in b'0123456789'
+        current = self.buffer.current
+        return current is not None and current in b'0123456789'
 
     @property
     def is_hex_digit(self):
-        return self.current is not None and self.current in b'0123456789ABCDEFabcdef'
+        current = self.buffer.current
+        return current is not None and current in b'0123456789ABCDEFabcdef'
 
     def null(self):
         """
@@ -210,9 +242,8 @@ class BasicTypesParser(object):
         """
         if self.current != b"%":
             self.on_parser_error("% expected")
-        line = b""
-        while not (self.is_eol or self.is_eof):
-            line += self.next()
+        # the body is everything up to (not including) CR, LF or the end of input
+        line = self.next() + self.buffer.take(_COMMENT_BODY)
         if self.is_eol:
             self.eol()
         return Comment(line.decode(DEFAULT_ENCODING))
@@ -259,24 +290,22 @@ class BasicTypesParser(object):
         """
         is_negative = False
         is_integer = True
-        if self.current == b"+":
+        current = self.buffer.current
+        if current == b"+":
             self.next()
-        elif self.current == b"-":
+        elif current == b"-":
             is_negative = True
             self.next()
-        ipart, fpart = b'', b''
+        fpart = b''
 
         # read integer part
-        while self.is_digit:
-            ipart += self.current
-            self.next()
+        ipart = self.buffer.take(_DIGITS)
 
         # read point if exists
-        if self.current == b'.':
+        if self.buffer.current == b'.':
             is_integer = False
             self.next()
-            while self.is_digit:
-                fpart += self.next()
+            fpart = self.buffer.take(_DIGITS)
 
         if not ipart and not fpart:
             self.on_parser_error("Invalid numeric token")
@@ -342,22 +371,22 @@ class BasicTypesParser(object):
             self.on_parser_error("Name token expected")
         token = b''
         self.next()
-        while self.is_regular:
-            if self.current == b'#':
-                self.next()
-                code = b''
-                for i in range(2):
-                    if not self.is_hex_digit:
-                        break
-                    code += self.next()
-                if len(code) == 2:
-                    # must be exactly 2 characters
-                    token += chr(int(code.decode(DEFAULT_ENCODING), 16)).encode(DEFAULT_ENCODING)
-                else:
-                    # leave as is
-                    token += b'#' + code
+        while True:
+            token += self.buffer.take(_REGULARS_NO_HASH)
+            if self.current != b'#':
+                break
+            self.next()
+            code = b''
+            for i in range(2):
+                if not self.is_hex_digit:
+                    break
+                code += self.next()
+            if len(code) == 2:
+                # must be exactly 2 characters
+                token += chr(int(code.decode(DEFAULT_ENCODING), 16)).encode(DEFAULT_ENCODING)
             else:
-                token += self.next()
+                # leave as is
+                token += b'#' + code
         if not self.empty_names_allowed and not token:
             self.on_parser_error("Empty /Name found")
 
@@ -591,8 +620,11 @@ class BasicTypesParser(object):
         self.next()
         token = b''
         self.maybe_spaces_or_comments()
-        while self.is_hex_digit:
-            token += self.next()
+        while True:
+            digits = self.buffer.take(_HEX_DIGITS)
+            if not digits:
+                break
+            token += digits
             self.maybe_spaces_or_comments()
 
         ch = self.next()
@@ -677,6 +709,7 @@ class BasicTypesParser(object):
         val = b''
         self.next()
         while True:
+            val += self.buffer.take(_STRING_PLAIN)
             ch = self.next()
             if ch is None:
                 self.on_parser_error("Unterminated string")
@@ -716,32 +749,31 @@ class BasicTypesParser(object):
                 if self.current == LF:
                     self.next()
                 val += LF
-            else:
-                val += ch
         return String(val)
 
     def _get_parser(self):
         method = None
-        if self.current == b'<':
+        current = self.buffer.current
+        if current == b'<':
             method = self.dictionary_or_stream_or_hexstring
-        elif self.current == b'[':
+        elif current == b'[':
             method = self.array
-        elif self.current == b'(':
+        elif current == b'(':
             method = self.string
-        elif self.current == b'n':
+        elif current == b'n':
             method = self.null
-        elif self.current == b'f':
+        elif current == b'f':
             method = self.false
-        elif self.current == b't':
+        elif current == b't':
             method = self.true
-        elif self.current in b'+-.':
+        elif current in b'+-.':
             method = self.numeric
-        elif self.current in b'1234567890':
+        elif current in b'1234567890':
             if self.indirect_references_allowed:
                 method = self.numeric_or_indirect_reference
             else:
                 method = self.numeric
-        elif self.current == b"/":
+        elif current == b"/":
             method = self.name
         return method
 
@@ -752,7 +784,7 @@ class BasicTypesParser(object):
     def object(self):
         val = None
         self.maybe_spaces_or_comments()
-        if self.current is None:
+        if self.buffer.current is None:
             self.on_parser_error("Unexpected end of input")
         method = self._get_parser()
         if not method:
@@ -788,6 +820,16 @@ class BasicTypesParser(object):
         return IndirectReference(num, gen)
 
     def numeric_or_indirect_reference(self):
+        buffer = self.buffer
+        data = buffer.data
+        index = buffer.index
+        if 0 <= index < len(data):
+            found = _REFERENCE.match(data, index)
+            if found is not None:
+                buffer.index = found.end()
+                return IndirectReference(int(found.group(1)), int(found.group(2)))
+            if _NOT_A_REFERENCE.match(data, index) is not None:
+                return self.numeric()
         state = self.get_state()
         try:
             val = self.indirect_reference()
@@ -815,9 +857,7 @@ class BasicTypesParser(object):
         if not self.is_regular or self.is_digit:
             self.on_parser_error("Regular non-digit character expected")
 
-        token = b''
-        while self.is_regular:
-            token += self.next()
+        token = self.buffer.take(_REGULARS)
         return Token(token.decode(DEFAULT_ENCODING))
 
     def expected_name(self, value):
