@@ -90,6 +90,35 @@ Fixes
   UTF-8 with a byte order mark is decoded as UTF-8; the ``i`` operator sets the
   graphics state field ``I`` (it set ``FL``); the font name
   ``Helvetica-Oblique`` is recognized as a standard font
+- ``Stream.filtered`` resolves an indirect ``/Filter``, ``/DecodeParms`` and
+  the names, dictionaries and values inside them (``/Filter 5 0 R``,
+  ``/Filter [5 0 R]``, ``/DecodeParms [5 0 R]``, ``/Predictor 5 0 R``), as
+  ``to_Pillow()`` already did, instead of raising ``InvalidFilterError`` or
+  ``FilterException`` on valid files
+- the TIFF predictor (``/Predictor 2``) is implemented for ``FlateDecode`` and
+  ``LZWDecode`` with 1, 2, 4, 8 and 16 bits per component and any number of
+  colours; it returned empty data and zeroed images before. Another depth raises
+  ``UnsupportedFilterError``
+- truncated or damaged ``FlateDecode`` streams (also without the checksum),
+  ``ASCII85Decode`` streams (missing ``~>``, bytes after it, an invalid
+  character) and predicted data with an incomplete last row return the data
+  decoded before the damage and log a warning, instead of empty data;
+  ``MAX_DECODED_SIZE`` still applies
+- ``to_Pillow()`` reads RGB and CMYK images of 1, 2, 4 and 16 bits per
+  component (they were read as 8 bits, giving wrong colours); another depth
+  raises ``ImageConversionError``
+- ``to_Pillow()`` raises ``ImageConversionError`` instead of ``ValueError`` or
+  ``TypeError`` for CCITT, ``ImageMask`` or ``JBIG2Decode`` data shorter than the
+  image (short data is padded, except for ``JBIG2Decode``), for an ``Indexed``
+  image with short 8 bit data (padded), an array base such as ``[/CalRGB ...]``
+  (now supported) or an unusable lookup table, and for a missing or fractional
+  ``/Width`` or ``/Height``; integral reals (``/Width 2.0``, ``/Decode [1.0
+  0.0]``) are accepted and a real-valued size no longer bypasses the declared
+  size check
+- ``InlineImage.ImageMask`` and ``.Interpolate`` return ``False`` for
+  ``/ImageMask false`` as they do for ``/IM false`` (they returned ``None``)
+- documentation: a Flate or LZW stream with a predictor bounds memory with
+  ``MAX_DECODED_SIZE`` but can still cost CPU time up to that size
 
 pdfreader 0.3.0
 ---------------

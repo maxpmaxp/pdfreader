@@ -80,15 +80,19 @@ of this version. Filters named in a ``/Filter`` array are applied in order.
      - Notes
    * - ``FlateDecode`` (``Fl``)
      - Yes
-     - PNG predictors (``Predictor`` 10 to 15) are removed. The TIFF
-       predictor (``Predictor`` 2) is not implemented: such a stream is
-       logged and yields empty data. A damaged stream also yields empty data,
-       not the bytes decoded before the damage
-       (:ref:`malformed-logging`).
+     - PNG predictors (``Predictor`` 10 to 15) and the TIFF predictor
+       (``Predictor`` 2, for 1, 2, 4, 8 and 16 bits per component) are
+       removed; the TIFF predictor with another depth raises
+       :class:`~pdfreader.exceptions.UnsupportedFilterError`. A truncated or
+       damaged stream, or one without its checksum, logs a warning and yields
+       the bytes decoded before the damage, cut to whole predictor rows
+       (:ref:`malformed-logging`). ``/Filter`` and ``/DecodeParms``, and the
+       names and values inside them, may be indirect references.
    * - ``ASCII85Decode`` (``A85``)
      - Yes
-     - A stream without the ``~>`` end marker or with invalid characters is
-       logged and yields empty data.
+     - A stream without the ``~>`` end marker, with bytes after it, or with
+       an invalid character logs a warning and yields the data decoded before
+       the problem (the whole stream when only the marker is missing).
    * - ``ASCIIHexDecode`` (``AHx``)
      - Yes
      - An invalid character is logged; the bytes decoded before it are
@@ -100,8 +104,8 @@ of this version. Filters named in a ``/Filter`` array are applied in order.
    * - ``LZWDecode`` (``LZW``)
      - Yes
      - Both ``EarlyChange`` values are supported (default ``1``; any value
-       other than ``0`` or ``1`` is logged and ignored). PNG predictors are
-       removed; the TIFF predictor is not implemented (empty data). A stream
+       other than ``0`` or ``1`` is logged and ignored). PNG and TIFF
+       predictors are removed (as for ``FlateDecode``). A stream
        that is damaged part-way logs a warning and yields the data decoded
        before the damage (cut to whole predictor rows).
    * - ``DCTDecode`` (``DCT``)
@@ -154,7 +158,11 @@ produce more than ``pdfreader.filters.limits.MAX_DECODED_SIZE`` bytes. The
 default is 512 MiB, well above any ordinary content stream or image (an 8 bit
 RGB image of 100 million pixels needs 300 MB). The same limit bounds the pixel
 buffer that :meth:`~pdfreader.types.objects.Image.to_Pillow` builds
-(:doc:`images`). Change it for the process, or set it to ``None`` to remove it:
+(:doc:`images`). The limit bounds memory, not time: a ``FlateDecode`` or
+``LZWDecode`` stream with a predictor is still processed byte by byte in
+Python (the PNG and TIFF predictor loops), so a stream that expands to the
+limit can cost seconds of CPU before it is rejected or returned. Lower the
+limit when you read untrusted files. Change it for the process, or set it to ``None`` to remove it:
 
 .. code-block:: python
 

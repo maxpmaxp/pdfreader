@@ -93,6 +93,10 @@ class StreamBasedObject(Stream):
             self._cache[item] = obj
         return obj
 
+    def _filter_entries(self):
+        # /Filter, /DecodeParms and the names and values inside them may be indirect references
+        return self.Filter, self.DecodeParms
+
 
 class ArrayBasedObject(Array):
     """Array-based object that resolves nested PDF objects on access.

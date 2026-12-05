@@ -76,8 +76,12 @@ Last filter ``CCITTFaxDecode``, or        Mode ``1`` (1 bit per pixel) built
                                           array ``[1 0]`` is applied here too.
                                           ``BitsPerComponent`` defaults to
                                           1 (masks may omit it).
-``DeviceRGB``, ``RGB``, ``CalRGB``        Mode ``RGB``.
-``DeviceCMYK``, ``CMYK``, ``CalCMYK``     Mode ``CMYK``.
+``DeviceRGB``, ``RGB``, ``CalRGB``        Mode ``RGB``. Samples of 1, 2, 4
+                                          and 8 bits are read and stretched
+                                          to 0-255; 16-bit samples keep their
+                                          high byte.
+``DeviceCMYK``, ``CMYK``, ``CalCMYK``     Mode ``CMYK``, with the same sample
+                                          depths.
 ``DeviceGray``, ``G``, ``CalGray``        Mode ``L``. Samples of 1, 2, 4 and 8
 (also the misspelt ``DeviceGrey`` and     bits are read and stretched to
 ``CalGrey``)                              0-255; 16-bit samples keep their
@@ -89,7 +93,8 @@ Last filter ``CCITTFaxDecode``, or        Mode ``1`` (1 bit per pixel) built
 ``Indexed`` (``I`` in inline images)      Mode ``P`` with the palette from the
                                           lookup table, for 1, 2, 4 and 8 bits
                                           per index. The base space may be
-                                          RGB or gray. A CMYK base converts
+                                          RGB or gray, also as an array such
+                                          as ``[/CalRGB ...]``. A CMYK base converts
                                           without an error, but the palette is
                                           then CMYK values in a ``P`` image
                                           and converts to wrong RGB colours.
@@ -113,16 +118,23 @@ Other limits to know about:
   ``JBIG2Decode`` image is not decoded and is checked against the Pillow pixel
   limit instead.
 
-* RGB and CMYK images are read as 8 bits per component. Gray and
-  ``Indexed`` images honour 1, 2, 4 and (gray only) 16 bits. An RGB or CMYK
-  image with another depth, for example 16 bits, converts without an error to
-  a distorted picture.
+* Gray, RGB and CMYK images honour 1, 2, 4, 8 and 16 bits per component;
+  ``Indexed`` images 1, 2, 4 and 8. Rows of packed samples are padded to a whole
+  byte. Another ``BitsPerComponent`` raises
+  :class:`~pdfreader.exceptions.ImageConversionError`.
+* A missing or non-integer ``Width`` or ``Height`` raises
+  :class:`~pdfreader.exceptions.ImageConversionError` (an integral real number
+  such as ``2.0`` is accepted), as does an ``Indexed`` colour space without a
+  usable lookup table or with a base space that Pillow cannot use for a palette.
+  JPEG data is the exception: its size comes from the JPEG file.
 * A colour space given as an array is read as ``[name, base, hival, lookup]``
   for ``Indexed`` and by component count for ``ICCBased``; other array colour
   spaces are treated by their family name, as in the last row of the table.
 * If the decoded data is shorter or longer than the size implied by the
   width, height and mode, the converter pads with zeros or truncates instead
-  of raising. A damaged image can therefore convert to a visibly broken
+  of raising (short ``JBIG2Decode`` data is the exception: it is not decoded, so
+  it cannot be padded and raises
+  :class:`~pdfreader.exceptions.ImageConversionError`). A damaged image can therefore convert to a visibly broken
   picture without an error; for example a Flate stream that cannot be
   inflated becomes an all-zero picture (the filter logs
   :ref:`a warning <malformed-logging>`).

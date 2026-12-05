@@ -8,6 +8,7 @@
 import struct, logging
 from itertools import takewhile
 
+from ..exceptions import FilterException
 from . import limits
 from .predictors import _remove_predictors
 
@@ -31,19 +32,6 @@ def _early_change(params):
     return 1
 
 
-def _trim_to_predictor_rows(data, params):
-    """Drop the trailing incomplete row of damaged, PNG-predicted data."""
-    predictor = params.get("Predictor")
-    columns = params.get("Columns") or 1
-    colors = params.get("Colors", 1)
-    bits = params.get("BitsPerComponent", 8)
-    if (isinstance(predictor, int) and 10 <= predictor <= 15 and
-            all(isinstance(v, int) and v > 0 for v in (columns, colors, bits))):
-        row_size = (columns * colors * bits + 7) // 8 + 1
-        return data[:len(data) - len(data) % row_size]
-    return data
-
-
 def decode(data, params):
     """
     >>> data = b'9\\x98M\\xa7\\x03a\\x94@t2\\x9e\\x0e\\x90\\x00'
@@ -52,17 +40,13 @@ def decode(data, params):
 
     """
     early_change = _early_change(params)
-    damaged = False
     try:
         data = decompress(data, early_change)
     except LZWDataError as error:
         log.warning("Damaged LZW stream, returning the %d bytes decoded before the error: %s",
                     len(error.partial), error)
         data = error.partial
-        damaged = True
     try:
-        if damaged:
-            data = _trim_to_predictor_rows(data, params)
         data = _remove_predictors(
             data,
             params.get("Predictor"),
@@ -70,6 +54,8 @@ def decode(data, params):
             params.get("Colors", 1),
             params.get("BitsPerComponent", 8),
         )
+    except FilterException:
+        raise
     except ValueError:
         log.exception("Skipping broken stream")
         data = b''

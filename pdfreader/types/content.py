@@ -59,13 +59,19 @@ class InlineImage(PILImageMixin, StreamContent):
     def Intent(self):
         return self.dictionary.get('Intent')
 
+    def _entry(self, name, abbreviation):
+        """ The value under the full key or, when it is absent, under the inline image abbreviation """
+        if name in self.dictionary:
+            return self.dictionary[name]
+        return self.dictionary.get(abbreviation)
+
     @property
     def Interpolate(self):
-        return self.dictionary.get('Interpolate') or self.dictionary.get('I')
+        return self._entry('Interpolate', 'I')
 
     @property
     def ImageMask(self):
-        return self.dictionary.get('ImageMask') or self.dictionary.get('IM')
+        return self._entry('ImageMask', 'IM')
 
     @property
     def filtered(self):
