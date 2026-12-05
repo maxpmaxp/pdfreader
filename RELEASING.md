@@ -48,8 +48,15 @@ Run it locally before opening the release pull request:
 
 ## Release checklist
 
-0. In the release pull request, update the four version locations above and add
-   the `CHANGELOG.txt` entry once; regular pull requests never touch them.
+0. In the release pull request, update the four version locations above and
+   compile the changelog fragments once; regular pull requests never touch them
+   (they add a fragment in `changes/` instead, see `changes/README.rst`).
+   Run `python scripts/changelog_fragments.py compile --version X.Y.Z` to preview
+   the diff, then `... compile --version X.Y.Z --write`. It appends the
+   fragments to the subsections of the top `CHANGELOG.txt` section for that
+   version (creating subsections or the section when missing), sets its heading
+   to `pdfreader X.Y.Z` and deletes the fragment files. Review the result, then
+   run `python scripts/check_release_version.py X.Y.Z`.
 1. Merge the release pull request after all required checks and reviews pass.
 2. Open <https://github.com/maxpmaxp/pdfreader/releases> and select
    **Draft a new release**.

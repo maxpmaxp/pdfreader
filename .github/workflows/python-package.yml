@@ -47,12 +47,31 @@ jobs:
       run: |
         python benchmarks/run.py --list
         python -m unittest benchmarks.test_benchmarks
+    - name: Test the check scripts
+      run: |
+        sh -n scripts/check_all.sh
+        python -m unittest scripts.test_changelog_fragments scripts.test_check_all
     - name: Run unit tests with coverage
       run: |
         python -m coverage run -m pdfreader.tests
         python -m coverage report
     - name: Run documentation tests
       run: python -m sphinx -E -b doctest doc doc/_build/doctest
+
+  changelog:
+    # Pull requests must add a changelog fragment (see changes/README.rst).
+    # Skipped (which counts as passing) on pushes to master.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE_REF: ${{ github.base_ref }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Check for a changelog fragment
+      run: python3 scripts/changelog_fragments.py check --base "origin/$BASE_REF"
 
   package:
     runs-on: ubuntu-latest
