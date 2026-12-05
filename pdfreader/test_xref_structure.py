@@ -299,6 +299,22 @@ class RecoveryRobustnessTest(unittest.TestCase):
             open_pdf(b"%PDF-1.4\n" + body + b"startxref\n9\n%%EOF")
         self.assertLess(time.perf_counter() - started, 10)
 
+    def test_many_short_broken_streams_do_not_exhaust_the_budget(self):
+        body = b"".join(
+            b"%d 0 obj\n<</Length 999999>>\nstream\nabcde\nendstream\nendobj\n" % n
+            for n in range(10, 3010)
+        )
+        xref = (
+            b"4000 0 obj\n<</Type/XRef/Size 4001/Root 1 0 R/W[1 2 1]/Length 99999>>\n"
+            b"stream\n\x01\x00\x09\x00\nendstream\nendobj\n"
+        )
+        # only the cross-reference stream dictionary names the root
+        catalog = b"1 0 obj\n<</Pages 2 0 R>>\nendobj\n"
+        head = b"%PDF-1.4\n2 0 obj\n<</Type/Pages/Kids[]/Count 0>>\nendobj\n"
+        with self.assertLogs("pdfreader", level=logging.WARNING):
+            doc = open_pdf(head + body + xref + catalog + b"startxref\n0\n%%EOF")
+        self.assertEqual(doc.root.Pages.Type, "Pages")
+
     def test_good_objects_after_a_damaged_one_are_kept(self):
         data = self.HEAD + b"5 0 obj\n<</A [\n6 0 obj\n<<>>\nendobj\n" + self.TAIL
         self.assertIn(6, self.entries(data))

@@ -601,7 +601,7 @@ class RegistryPDFParser(PDFParser):
             return 0
         distance = self.buffer.find(b"endobj", max_bytes=window)
         limit = distance + 6 if distance >= 0 else window
-        self._recovery_budget -= window
+        self._recovery_budget -= max(limit, 1)
         return limit
 
     def _skip_line(self, position):
