@@ -9,7 +9,7 @@ from io import StringIO
 from unittest.mock import patch
 
 from . import PDFDocument, cli
-from .viewer.test_glyph_diagnostics import _pdf, _stream
+from .viewer.test_glyph_diagnostics import _pdf
 
 
 def pdf_with(count=b"1", pages=1, info=None, trailer_extra=b""):
@@ -109,10 +109,18 @@ class CLIPageCountTest(unittest.TestCase):
         self.assertLess(peak, 20 * 1024 * 1024)
 
     def test_damaged_page_tree_counts_the_pages_before_the_damage(self):
-        data = pdf_with(count=b"3", pages=2).replace(b"/Kids [10 0 R 11 0 R]", b"/Kids [10 0 R 99 0 R 11 0 R]")
+        # a node whose own /Kids is unusable still ends the traversal
+        data = pdf_with(count=b"3", pages=2, info={12: b"<< /Type /Pages /Kids 7 >>"}).replace(
+            b"/Kids [10 0 R 11 0 R]", b"/Kids [10 0 R 12 0 R 11 0 R]")
         status, output, error = self.run_cli(data)
         self.assertEqual(0, status, error)
         self.assertEqual(1, json.loads(output)["document"]["page_count"])
+
+    def test_bad_kids_entry_is_skipped(self):
+        data = pdf_with(count=b"3", pages=2).replace(b"/Kids [10 0 R 11 0 R]", b"/Kids [10 0 R 99 0 R 11 0 R]")
+        status, output, error = self.run_cli(data)
+        self.assertEqual(0, status, error)
+        self.assertEqual(2, json.loads(output)["document"]["page_count"])
 
     def test_malformed_info_does_not_fail_the_report(self):
         data = pdf_with(info={5: b"[1 2]"}, trailer_extra=b"/Info 5 0 R")

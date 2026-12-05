@@ -1,8 +1,14 @@
 """Progressive page-tree traversal shared by document consumers."""
 
-from .exceptions import ParserException
+import logging
+import operator
+
+from .exceptions import NavigationException, ParserException
 from .types.native import IndirectReference
-from .types.objects import Page, PageTreeNode
+from .types.objects import Page
+
+
+log = logging.getLogger(__name__)
 
 
 def _malformed(message):
@@ -32,7 +38,10 @@ class PageTreeIndex(object):
         self._page_sources = []
         self._stack = []
         self._frontier = None
+        # Interior nodes already entered (each is entered once) and, within
+        # them, the ones on the current path (a repeat there is a cycle).
         self._seen_nodes = set()
+        self._open_nodes = set()
         self._complete = False
         self._nodes_visited = 0
         self._children_visited = 0
@@ -113,6 +122,7 @@ class PageTreeIndex(object):
         self._stack = [frame]
         self._frontier = None
         self._seen_nodes = {self._root_identity}
+        self._open_nodes = {self._root_identity}
         self._complete = False
         self._nodes_visited = 1
         self._children_visited = 0
@@ -137,6 +147,9 @@ class PageTreeIndex(object):
             node = self._build_root(source) if position == 0 \
                 else self._build_source(source)
             self._stack.append(self._node_frame(source, node, child_index))
+        self._open_nodes = set(
+            self._source_identity(frame[0]) for frame in self._stack
+        )
         self._root = self._stack[0][1] if self._stack else None
         self._frontier = None
 
@@ -161,6 +174,7 @@ class PageTreeIndex(object):
         self._stack = []
         self._frontier = None
         self._seen_nodes = set()
+        self._open_nodes = set()
         self._complete = True
         self._nodes_visited = 0
         self._children_visited = 0
@@ -173,12 +187,42 @@ class PageTreeIndex(object):
         if self._root_source is not None:
             self._reset()
 
+    def _classify(self, child):
+        """Return ``"page"``, ``"node"`` or ``None`` for a /Kids entry.
+
+        ``/Type`` is the primary signal. A dictionary without one is a node
+        when it has /Kids and a page otherwise; any other entry (a missing
+        object, a non-dictionary, a dictionary of another type) is not part
+        of the page tree.
+        """
+        if isinstance(child, Page):
+            return "page"
+        if not isinstance(child, dict):
+            return None
+        if getattr(child, "Kids", None) is not None:
+            return "node"
+        if dict.get(child, "Type") is None:
+            return "page"
+        return None
+
+    def _as_page(self, child):
+        if isinstance(child, Page) or not isinstance(child, dict):
+            return child
+        # a page without /Type (see _classify)
+        if getattr(child, "Kids", None) is not None:
+            return child
+        return Page(self.document, list(dict.items(child)))
+
+    def _pop_node(self):
+        frame = self._stack.pop()
+        self._open_nodes.discard(self._source_identity(frame[0]))
+
     def _discover_next(self):
         self._restore_frontier()
         while self._stack:
             source, node, kids, child_index = self._stack[-1]
             if child_index >= len(kids):
-                self._stack.pop()
+                self._pop_node()
                 continue
 
             child_source = list.__getitem__(kids, child_index)
@@ -186,32 +230,48 @@ class PageTreeIndex(object):
                 if self._bounded_pages \
                 and isinstance(child_source, IndirectReference) \
                 else kids[child_index]
-            if not isinstance(child, Page) \
-                    and getattr(child, "Kids", None) is None:
-                # Validate before touching any traversal state so a failed
-                # lookup can be retried and never silently skips the kid.
-                raise ParserException(
-                    "Malformed page tree: a Kids entry is not a page or a "
-                    "page-tree node",
-                    recovery_action="repair the page tree before navigating the PDF",
+            kind = self._classify(child)
+            if kind is None:
+                # One bad entry must not hide every later page.
+                log.warning(
+                    "Skipping a /Kids entry that is not a page or a "
+                    "page-tree node: %r",
+                    child_source if isinstance(child_source, IndirectReference)
+                    else type(child).__name__,
                 )
+                self._stack[-1][3] += 1
+                self._children_visited += 1
+                continue
+            if kind == "page":
+                child = self._as_page(child)
             child_source = self._compact_source(child_source, child)
-            if not isinstance(child, Page) \
-                    and self._source_identity(child_source) \
-                    in self._seen_nodes:
+            identity = self._source_identity(child_source)
+            if kind == "node" and identity in self._open_nodes:
                 raise _malformed("Cyclic page tree")
-            frame = None if isinstance(child, Page) \
+            if kind == "node" and identity in self._seen_nodes:
+                # Reachable twice (a DAG, not a cycle). Its pages count once:
+                # visiting it again could multiply the work exponentially.
+                log.warning(
+                    "Skipping a page-tree node that is listed more than once"
+                )
+                self._stack[-1][3] += 1
+                self._children_visited += 1
+                continue
+            # Validate before touching any traversal state so a failed
+            # lookup can be retried and never silently skips the kid.
+            frame = None if kind == "page" \
                 else self._node_frame(child_source, child)
             self._stack[-1][3] += 1
             self._children_visited += 1
-            if isinstance(child, Page):
+            if kind == "page":
                 self._page_sources.append(child_source)
                 self._pages.append(
                     child_source if self._bounded_pages else child
                 )
                 return child
 
-            self._seen_nodes.add(self._source_identity(child_source))
+            self._seen_nodes.add(identity)
+            self._open_nodes.add(identity)
             self._nodes_visited += 1
             self._stack.append(frame)
 
@@ -220,6 +280,14 @@ class PageTreeIndex(object):
 
     def page(self, number):
         """Return the one-based page *number*, discovering only as needed."""
+        if isinstance(number, bool):
+            raise TypeError("page number must be an integer, not bool")
+        number = operator.index(number)
+        if getattr(self.document, "closed", False):
+            raise NavigationException(
+                "The document is closed; open it again to read pages",
+                recovery_action="keep the document open while using it",
+            )
         if number < 1:
             raise IndexError(number)
         self._ensure_current_root()
@@ -228,7 +296,7 @@ class PageTreeIndex(object):
         index = number - 1
         if index < len(self._pages):
             self._cache_hits += 1
-            page = self._build_source(self._pages[index])
+            page = self._as_page(self._build_source(self._pages[index]))
             if not self._bounded_pages:
                 self._pages[index] = page
             return page
@@ -241,7 +309,7 @@ class PageTreeIndex(object):
                 self._discover_next()
             except IndexError:
                 raise IndexError(number)
-        page = self._build_source(self._pages[index])
+        page = self._as_page(self._build_source(self._pages[index]))
         if not self._bounded_pages:
             self._pages[index] = page
         return page

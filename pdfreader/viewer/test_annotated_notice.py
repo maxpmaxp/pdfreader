@@ -1,5 +1,4 @@
 import os
-import re
 import unittest
 
 from pdfreader import PDFDocument, SimplePDFViewer

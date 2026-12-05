@@ -13,7 +13,6 @@ from .graphicsstate import GraphicsStateStack
 from .simple import SimplePDFViewer
 from .test_glyph_diagnostics import _pdf, _stream
 from ..parsers.cmap import CMapParserException
-from ..types.content import Operator
 
 HELVETICA = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
 WINANSI = (

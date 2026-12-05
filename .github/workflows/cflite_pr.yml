@@ -2,6 +2,11 @@ name: ClusterFuzzLite PR fuzzing
 
 on:
   pull_request:
+    # Fuzz only when a change can affect parsing: the library, the fuzz
+    # targets, the build inputs and this workflow. Tests, type stubs and
+    # documentation under pdfreader/ are excluded (a negated pattern removes
+    # files matched by the patterns before it, so keep those last). This job
+    # is not a required status check, so a skipped run never blocks merging.
     paths:
       - ".clusterfuzzlite/**"
       - ".github/workflows/cflite_pr.yml"
@@ -10,6 +15,13 @@ on:
       - "setup.py"
       - "pyproject.toml"
       - "requirements.txt"
+      - "!pdfreader/test_*.py"
+      - "!pdfreader/**/test_*.py"
+      - "!pdfreader/tests.py"
+      - "!pdfreader/**/*.pyi"
+      - "!pdfreader/py.typed"
+      - "!pdfreader/**/*.md"
+      - "!pdfreader/**/*.rst"
 
 permissions:
   contents: read

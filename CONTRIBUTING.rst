@@ -81,10 +81,17 @@ Public type stubs (``*.pyi``) and API examples::
 
 Run it whenever you change the public API, and update the stubs together with the code.
 
-flake8 (the first command is blocking in CI, the second is advisory)::
+flake8. The first command is blocking in CI; the rules it enforces are listed in
+``.flake8`` (they are the ones the code base is currently clean for, so fix any
+hit rather than ignoring it). The second command is advisory: it writes the full
+report to a file and prints only a count per rule code and the files with the
+most findings, which is also what the CI log shows::
 
-    flake8 pdfreader benchmarks scripts fuzz setup.py doc/conf.py --count --select=E9,F63,F7,F82 --show-source --statistics
-    flake8 pdfreader benchmarks setup.py doc/conf.py --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+    flake8 pdfreader benchmarks scripts fuzz setup.py doc/conf.py --count --show-source --statistics
+    sh scripts/flake8_advisory.sh flake8-advisory.txt
+
+To make another rule blocking, first make the code clean for it, then add it to
+``select`` in ``.flake8``.
 
 Benchmark harness tests, and a check that the generated example PDFs are
 byte-identical to the checked-in ones (needs ``python -m pip install -r requirements.txt``)::

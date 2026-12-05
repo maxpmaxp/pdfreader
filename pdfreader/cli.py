@@ -10,6 +10,7 @@ import json
 import logging
 import math
 import os
+import re
 import stat
 import sys
 from decimal import Decimal
@@ -122,57 +123,77 @@ def _parser():
     return parser
 
 
+_PAGE_NUMBER = re.compile(r"[0-9]+\Z")
+_SPEC_ECHO_LIMIT = 80
+
+
+def _echo_spec(spec):
+    """Return ``spec`` as a repr, truncated so an error line stays short."""
+    if len(spec) > _SPEC_ECHO_LIMIT:
+        spec = spec[:_SPEC_ECHO_LIMIT] + "..."
+    return repr(spec)
+
+
 def _parse_page_ranges(spec):
     """Return sorted, merged ``(first, last)`` one-based ranges, or ``None``.
 
-    The ranges are never expanded here, so a specification such as
-    ``1-999999999`` costs the same as ``1-2``.
+    ``None`` (option not given) selects all pages; an empty specification is
+    an error. Only ASCII digits are page numbers. The ranges are never
+    expanded here, so a specification such as ``1-999999999`` costs the same as
+    ``1-2``.
     """
-    if not spec:
+    if spec is None:
         return None
+    echoed = _echo_spec(spec)
+    if not spec.strip(" \t"):
+        raise CLIError(
+            "invalid page selection {}; use one-based numbers such as "
+            "1,3-5".format(echoed)
+        )
+
+    def number(text):
+        text = text.strip(" \t")
+        if not _PAGE_NUMBER.match(text):
+            raise CLIError(
+                "invalid page selection {}; use one-based numbers".format(
+                    echoed
+                )
+            )
+        digits = text.lstrip("0")
+        if len(digits) > 30:
+            # beyond any page count; avoids the interpreter's digit limit
+            return 10 ** 30
+        return int(digits or "0")
 
     ranges = []
     for item in spec.split(","):
-        item = item.strip()
+        item = item.strip(" \t")
         if not item:
             raise CLIError(
-                "invalid page selection; use one-based numbers such as 1,3-5"
+                "invalid page selection {}; use one-based numbers such as "
+                "1,3-5".format(echoed)
             )
         if "-" in item:
             parts = item.split("-")
-            if len(parts) != 2 or not all(part.strip() for part in parts):
+            if len(parts) != 2 or not all(part.strip(" \t") for part in parts):
                 raise CLIError(
-                    "invalid page selection {!r}; use one-based ranges such as 3-5".format(
-                        spec
+                    "invalid page selection {}; use one-based ranges such as 3-5".format(
+                        echoed
                     )
                 )
-            try:
-                first, last = [int(part.strip()) for part in parts]
-            except ValueError:
-                raise CLIError(
-                    "invalid page selection {!r}; use one-based numbers".format(
-                        spec
-                    )
-                )
+            first, last = [number(part) for part in parts]
             if first < 1 or last < 1 or first > last:
                 raise CLIError(
-                    "invalid page selection {!r}; ranges must be ascending and positive".format(
-                        spec
+                    "invalid page selection {}; ranges must be ascending and positive".format(
+                        echoed
                     )
                 )
         else:
-            try:
-                first = last = int(item)
-            except ValueError:
-                raise CLIError(
-                    "invalid page selection {!r}; use one-based numbers".format(
-                        spec
-                    )
-                )
+            first = last = number(item)
             if first < 1:
                 raise CLIError(
-                    "invalid page selection {!r}; page numbers start at 1".format(
-                        spec
+                    "invalid page selection {}; page numbers start at 1".format(
+                        echoed
                     )
                 )
         ranges.append((first, last))
