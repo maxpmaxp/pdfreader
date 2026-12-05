@@ -154,6 +154,17 @@ class TIFFPredictorTest(unittest.TestCase):
 
 
 class IncompleteRowTest(unittest.TestCase):
+    def test_no_complete_row_allocates_nothing(self):
+        import tracemalloc
+        tracemalloc.start()
+        try:
+            res = _remove_predictors(b'\x00', predictor=12, columns=2 ** 40)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(res, b'')
+        self.assertLess(peak, 1024 * 1024)
+
     def test_png_incomplete_last_row_is_dropped(self):
         encoded = zlib.compress(b'\x00\x01\x02\x00\x03')
 

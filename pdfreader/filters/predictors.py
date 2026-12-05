@@ -118,6 +118,8 @@ def _remove_predictors(data, predictor=None, columns=None, colors=1,
 
 
 def _remove_png_predictor(data, predictor, columns, colors, bits_per_component, row_length):
+    if not data:
+        return b''
     row_size = row_length + 1
     bytes_per_pixel = max(1, (colors * bits_per_component + 7) // 8)
     previous = bytearray(row_length)
