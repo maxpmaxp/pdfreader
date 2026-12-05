@@ -239,7 +239,7 @@ class TextOperatorsMixin(object):
     def after_handler(self, obj):
         """ Put object on canvas """
         if self.extraction_intent.needs_text:
-            self.canvas.text_content += object_to_string(obj)
+            self.canvas.append_text(object_to_string(obj))
 
     def _decode_operator_string(self, value, operator):
         try:
