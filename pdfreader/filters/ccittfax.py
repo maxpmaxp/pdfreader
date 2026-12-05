@@ -2,7 +2,8 @@
 
 # CCITT Fax decoder
 #
-# Bugs: uncompressed mode untested.
+# Uncompressed mode is decoded for Group 4 data (T.6, Table 4) but is rare
+# and tested with synthetic data only.
 #
 #  cf.
 #   ITU-T Recommendation T.4
@@ -341,6 +342,12 @@ class CCITTG4Parser(BitParser):
     BitParser.add(BLACK, 2496, '000000011110')
     BitParser.add(BLACK, 2560, '000000011111')
 
+    # Uncompressed mode (ITU-T T.6, Table 4). It is entered with the extension
+    # code 0000001111 (the 'u' mode above). In it the coding line is spelt out
+    # pixel by pixel, a 1 being a black and a 0 a white pixel (the polarity of
+    # the tag bit T below: T = 1 black, T = 0 white). Image patterns, a run of
+    # zero to four white pixels followed by one black pixel, are sent as they
+    # are; five white pixels in a row (00000) are sent as 000001.
     UNCOMPRESSED = [None, None]
     BitParser.add(UNCOMPRESSED, '1', '1')
     BitParser.add(UNCOMPRESSED, '01', '01')
@@ -348,14 +355,15 @@ class CCITTG4Parser(BitParser):
     BitParser.add(UNCOMPRESSED, '0001', '0001')
     BitParser.add(UNCOMPRESSED, '00001', '00001')
     BitParser.add(UNCOMPRESSED, '00000', '000001')
-    BitParser.add(UNCOMPRESSED, 'T00', '00000011')
-    BitParser.add(UNCOMPRESSED, 'T10', '00000010')
-    BitParser.add(UNCOMPRESSED, 'T000', '000000011')
-    BitParser.add(UNCOMPRESSED, 'T100', '000000010')
-    BitParser.add(UNCOMPRESSED, 'T0000', '0000000011')
-    BitParser.add(UNCOMPRESSED, 'T1000', '0000000010')
-    BitParser.add(UNCOMPRESSED, 'T00000', '00000000011')
-    BitParser.add(UNCOMPRESSED, 'T10000', '00000000010')
+    # Exit from uncompressed mode: 0000001T carries no pixels and every extra
+    # leading zero adds one white pixel, up to four (00000000001T). T is the
+    # colour of the run that continues the coding line in the 2-D mode. The
+    # entries are named 'T', the tag bit and the white pixels of the code word.
+    for _extra in range(5):
+        for _tag in '01':
+            BitParser.add(UNCOMPRESSED, 'T' + _tag + '0' * _extra,
+                          '0' * (6 + _extra) + '1' + _tag)
+    del _extra, _tag
 
     class EOFB(Exception):
         pass
@@ -447,9 +455,13 @@ class CCITTG4Parser(BitParser):
         if not bits:
             raise self.InvalidData
         if bits.startswith('T'):
+            # exit code: the pixels it carries, then the colour of the next run
+            # (tag 1 is black, which is 0 in the coding line)
             self._accept = self._parse_mode
-            self._color = int(bits[1])
             self._do_uncompressed(bits[2:])
+            if 0 <= self._curpos:
+                # at the start of a row the next run is white whatever the tag says
+                self._color = 1 - int(bits[1])
             return self.MODE
         else:
             self._do_uncompressed(bits)
@@ -538,9 +550,11 @@ class CCITTG4Parser(BitParser):
         self._curpos = end2
 
     def _do_uncompressed(self, bits):
-        #print '* uncompressed(%r): curpos=%r' % (bits, self._curpos)
+        # the coding line holds 1 for white and 0 for black, the patterns the opposite
         for c in bits:
-            self._curline[self._curpos] = int(c)
+            if self._curpos < 0:
+                self._curpos = 0
+            self._curline[self._curpos] = 1 - int(c)
             self._curpos += 1
             self._flush_line()
 
