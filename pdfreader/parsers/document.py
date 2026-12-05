@@ -6,7 +6,7 @@ from ..exceptions import EncryptionException, FilterException, ParseException, P
 from ..types import *
 from ..types.xref import TYPE_FREE, TYPE_IN_USE
 
-from .base import BasicTypesParser, _UNSET
+from .base import BasicTypesParser
 
 log = logging.getLogger(__name__)
 

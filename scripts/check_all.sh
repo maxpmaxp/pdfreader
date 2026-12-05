@@ -69,7 +69,7 @@ skip_step() {
 
 step_flake8() {
     "$PYTHON" -m flake8 pdfreader benchmarks scripts fuzz setup.py doc/conf.py \
-        --count --select=E9,F63,F7,F82 --show-source --statistics
+        --count --show-source --statistics
 }
 
 step_benchmarks() {
@@ -84,7 +84,7 @@ step_unit_tests() {
 }
 
 step_script_tests() {
-    sh -n scripts/check_all.sh &&
+    for script in scripts/*.sh; do sh -n "$script" || return 1; done &&
     "$PYTHON" -m unittest scripts.test_changelog_fragments scripts.test_check_all
 }
 

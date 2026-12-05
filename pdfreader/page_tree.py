@@ -2,7 +2,7 @@
 
 from .exceptions import ParserException
 from .types.native import IndirectReference
-from .types.objects import Page, PageTreeNode
+from .types.objects import Page
 
 
 def _malformed(message):

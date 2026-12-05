@@ -58,6 +58,8 @@ Run it locally before opening the release pull request:
    to `pdfreader X.Y.Z` and deletes the fragment files. Review the result, then
    run `python scripts/check_release_version.py X.Y.Z`.
 1. Merge the release pull request after all required checks and reviews pass.
+   Optionally dry-run the release verification first (see "Verifying the
+   distributions" below).
 2. Open <https://github.com/maxpmaxp/pdfreader/releases> and select
    **Draft a new release**.
 3. Choose **Create new tag**, enter the exact package version such as `0.2.0`,
@@ -70,6 +72,28 @@ Run it locally before opening the release pull request:
 6. Confirm that the `Publish release to PyPI` workflow succeeds and verify the
    new version at <https://pypi.org/project/pdfreader/>.
 7. Confirm that Read the Docs builds `latest` and the new release tag.
+
+## Verifying the distributions
+
+`scripts/verify_dist.sh` builds the sdist and wheel, runs `twine check
+--strict`, installs the wheel and the sdist into fresh virtual environments and
+smoke-tests each from an empty directory outside the checkout (the installed
+`pdfreader.__version__` and package metadata equal the expected version, text
+is extracted from a tiny PDF the test generates, `python -m pdfreader --help`
+runs). It uploads nothing and needs network access to PyPI for the build tools
+and dependencies.
+
+Dry run before tagging, from the release commit on `master`:
+
+    sh scripts/verify_dist.sh --version X.Y.Z
+
+Without `--version` the development version in `pdfreader/__init__.py` is
+expected. `--python PYTHON` selects the interpreter and `--dist DIR` keeps the
+built files. The **Release check** workflow (Actions tab, **Run workflow**,
+optional `version` input) runs the same script on Python 3.9 and 3.14.
+
+The publishing workflow runs this script in a `verify` job first; its `deploy`
+job needs `verify` and uploads exactly the files that were verified.
 
 ## Release checklist for dev versions
 
