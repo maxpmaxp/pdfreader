@@ -63,9 +63,14 @@ class InlineImageParser(BasicTypesParser):
         return 33 <= value <= 126
 
     def _following_content_is_plausible(self):
+        first = True
         while self.current in WHITESPACES:
-            if self.current == b'\x00':
+            # A NUL byte is white space, but a NUL after other white space
+            # that follows EI is far more likely binary data than syntax. A
+            # NUL right behind EI is the separator itself (``EI\x00Q``).
+            if self.current == b'\x00' and not first:
                 return False
+            first = False
             self.next()
         if self.current == b'%':
             self.maybe_spaces_or_comments()

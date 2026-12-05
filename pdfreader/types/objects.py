@@ -1,8 +1,10 @@
 import copy
+import logging
 
 from ..pillow import PILImageMixin
 from .native import IndirectObject, IndirectReference, Stream, Dictionary, Array
 
+log = logging.getLogger(__name__)
 
 _INTERNALS = frozenset(('doc', '_cache', 'dictionary', 'stream', 'declared_length'))
 _NOT_PICKLABLE = (
@@ -343,6 +345,16 @@ class DictBasedObject(Dictionary):
 
     # override defaults to build Dictionary values before returning
 
+    def __iter__(self):
+        # Defining __iter__ makes dict(obj), {**obj} and dict.update(obj) use
+        # keys() and obj[key], i.e. resolved values, instead of copying the
+        # raw stored values (indirect references) of the underlying dict.
+        return dict.__iter__(self)
+
+    def copy(self):
+        """ :return: dict, shallow copy with resolved values (as ``items()``) """
+        return dict(self.items())
+
     def keys(self):
         return [k for k in super(DictBasedObject, self).keys()]
 
@@ -388,15 +400,20 @@ def obj_factory(doc, obj):
         return obj
 
     klass = None
-    if isinstance(obj, Stream):
-        if obj.Type == 'XObject':
-            klass = XOBJECTS.get(obj.Subtype, XObject)
-        else:
-            klass = STREAM_BASED_OBJECTS.get(obj.Type, StreamBasedObject)
-    elif isinstance(obj, Dictionary):
-        klass = DICT_OBJECTS.get(obj.get('Type'), DictBasedObject)
-    elif isinstance(obj, list):
-        klass = ArrayBasedObject
+    try:
+        if isinstance(obj, Stream):
+            if obj.Type == 'XObject':
+                klass = XOBJECTS.get(obj.Subtype, XObject)
+            else:
+                klass = STREAM_BASED_OBJECTS.get(obj.Type, StreamBasedObject)
+        elif isinstance(obj, Dictionary):
+            klass = DICT_OBJECTS.get(obj.get('Type'), DictBasedObject)
+        elif isinstance(obj, list):
+            klass = ArrayBasedObject
+    except TypeError:
+        # /Type or /Subtype is a dictionary or an array (unhashable): not a name
+        klass = XObject if isinstance(obj, Stream) and obj.Type == 'XObject' else \
+            StreamBasedObject if isinstance(obj, Stream) else DictBasedObject
 
     return klass(doc, obj) if klass else obj
         
@@ -425,16 +442,56 @@ class PageTreeNode(DictBasedObject):
         """
         Yields tree node pages one by one.
 
+        A node reachable twice is visited once, so a ``/Kids`` cycle ends
+        instead of looping. Entries that are not dictionaries, and nodes
+        whose ``/Kids`` is not an array, are skipped with a logged warning.
+        A dictionary with no ``/Type`` is a node when it has ``/Kids`` and a
+        page otherwise.
+
         :return:  :class:`~pdfreader.types.objects.Page` generator.
         """
         if node is None:
             node = self
-        for child in node.Kids:
-            if isinstance(child, Page):
+        seen = {id(node)}
+        stack = [self._kids_of(node, seen)]
+        while stack:
+            try:
+                child = next(stack[-1])
+            except StopIteration:
+                stack.pop()
+                continue
+            if isinstance(child, Page) or (
+                    not isinstance(child, PageTreeNode)
+                    and child.get('Kids') is None):
                 yield child
             else:
-                for page in self.pages(child):
-                    yield page
+                stack.append(self._kids_of(child, seen))
+        return
+
+    @staticmethod
+    def _kids_of(node, seen=None):
+        """ Generator of the distinct dictionary entries of ``node``'s /Kids """
+        kids = node.Kids
+        if not isinstance(kids, list):
+            if kids is not None:
+                log.warning("Skipping a page tree node whose /Kids is not an array")
+            return
+        if seen is None:
+            seen = set()
+        for index in range(len(kids)):
+            raw = list.__getitem__(kids, index)
+            child = kids[index]
+            if not isinstance(child, DictBasedObject):
+                log.warning("Skipping a page tree entry that is not a dictionary")
+                continue
+            if not isinstance(raw, IndirectReference):
+                # an entry resolved earlier remembers the reference it came from
+                raw = child.__dict__.get('_array_source_reference')
+            key = (raw.num, raw.gen) if isinstance(raw, IndirectReference) else id(child)
+            if key in seen:
+                continue
+            seen.add(key)
+            yield child
 
 
 class Page(DictBasedObject):

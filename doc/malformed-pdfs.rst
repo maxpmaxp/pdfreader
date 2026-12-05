@@ -230,6 +230,27 @@ Catch input errors with one boundary:
 
 .. _malformed-logging:
 
+Lenient readings
+----------------
+
+Some damage is read the way other readers read it. Each case logs nothing
+unless noted:
+
+* A stream whose ``endstream`` keyword is missing keeps the number of bytes
+  declared in ``/Length`` when that is usable, otherwise the bytes up to
+  ``endobj`` or the end of the file. A warning is logged. Blanks between the
+  ``stream`` keyword and the end of the line are not part of the data.
+* In a content stream, a number with no digit (``-.``, ``.``, ``+-``) is read
+  as ``0`` (a warning is logged), a doubled sign (``--5``) as one sign, and an
+  exponent (``1e3``, ``2.5E-1``) as the number it means, although PDF syntax
+  has none. Elsewhere in a file such a token raises
+  :class:`~pdfreader.exceptions.ParserException`.
+* If an xref section lists one object number twice, a row that locates the
+  object wins over a free row.
+* A ``/Parent`` that is not a dictionary ends the chain of inherited page
+  resources, and an entry of ``/Kids`` that is not a dictionary is skipped
+  (a warning is logged) by :meth:`~pdfreader.types.objects.PageTreeNode.pages`.
+
 Library logging and silent damage
 ---------------------------------
 

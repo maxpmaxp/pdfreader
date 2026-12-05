@@ -47,13 +47,27 @@ class StreamBoundaryScanTest(unittest.TestCase):
         self.assertEqual(1, parser.boundary_scan_stats['endstream_fallbacks'])
         self.assertLessEqual(len(parser.buffer.data), parser.buffer.block_size)
 
-    def test_missing_endstream_restores_the_error_position(self):
+    def test_missing_endstream_uses_the_declared_length(self):
         parser = BasicTypesParser(b'stream\nabcdefghijklmnopqrst')
 
-        with self.assertRaisesRegex(ParserException, 'endstream expected'):
-            parser._stream({'Length': 1})
+        with self.assertLogs('pdfreader.parsers.base', 'WARNING'):
+            stream = parser._stream({'Length': 1})
 
-        self.assertEqual(b'k', parser.current)
+        self.assertEqual(b'a', stream.stream)
+        self.assertEqual(b'b', parser.current)
+        self.assertEqual(1, parser.boundary_scan_stats['endstream_fallbacks'])
+
+    def test_unrecoverable_missing_endstream_restores_the_error_position(self):
+        class Limited(BasicTypesParser):
+            def _endstream_scan_limit(self):
+                return 10
+
+        parser = Limited(b'stream\nabcdefghijklmnopqrst')
+
+        with self.assertRaisesRegex(ParserException, 'endstream expected'):
+            parser._stream({})
+
+        self.assertEqual(b'a', parser.current)
         self.assertEqual(1, parser.boundary_scan_stats['endstream_fallbacks'])
 
 
