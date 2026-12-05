@@ -213,7 +213,41 @@ class CLITests(unittest.TestCase):
         )
         self.assertEqual([(1, 999999999)], cli._parse_page_ranges("1-999999999"))
         self.assertEqual([1, 3, 4], cli.parse_page_selection("4,1,3-4"))
-        self.assertIsNone(cli._parse_page_ranges(""))
+        self.assertIsNone(cli._parse_page_ranges(None))
+
+    def test_page_selection_accepts_only_ascii_digits(self):
+        for spec in (
+            "1_0", "+2", "-2", "\u0661", "\uff11", "1\u00a0", "\u00a01",
+            "1\u2009", "0x1", "1e1", "1.0", "", " ", ",", "1,", "\n",
+            "\u0661-\u0663", "1-\uff13",
+        ):
+            with self.subTest(spec=spec):
+                with self.assertRaises(cli.CLIError):
+                    cli._parse_page_ranges(spec)
+        self.assertEqual([(10, 10)], cli._parse_page_ranges(" 10 "))
+        self.assertEqual([(2, 5)], cli._parse_page_ranges("\t2 - 5"))
+        self.assertEqual([(1, 1)], cli._parse_page_ranges("0001"))
+        # beyond the interpreter's integer string limit
+        self.assertEqual(1, len(cli._parse_page_ranges("1-" + "9" * 5000)))
+
+    def test_invalid_page_selection_is_reported_with_exit_status_2(self):
+        path = os.path.join(SAMPLES_DIR, "library-annual-report.pdf")
+        for spec in ("", "1_0", "+2", "\u0661"):
+            with self.subTest(spec=spec):
+                status, output, error = self.run_cli(["--pages", spec, path])
+                self.assertEqual(cli.EXIT_USAGE, status)
+                self.assertEqual("", output)
+                self.assertIn("invalid page selection", error)
+
+    def test_echoed_page_selection_is_truncated(self):
+        path = os.path.join(SAMPLES_DIR, "library-annual-report.pdf")
+        status, output, error = self.run_cli(["--pages", "x" * 5000, path])
+        self.assertEqual(cli.EXIT_USAGE, status)
+        self.assertLess(len(error), 300)
+        self.assertIn("'" + "x" * 80 + "...'", error)
+        short = "x" * 80
+        status, output, error = self.run_cli(["--pages", short, path])
+        self.assertIn("'" + short + "'", error)
 
     def test_absurd_page_range_is_rejected_by_the_usage_error(self):
         path = os.path.join(SAMPLES_DIR, "library-annual-report.pdf")

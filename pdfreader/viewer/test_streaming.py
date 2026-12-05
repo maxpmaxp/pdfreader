@@ -368,7 +368,9 @@ class StreamingViewerTests(unittest.TestCase):
     def test_forms_mode_skips_unrelated_page_resources(self):
         viewer = SimplePDFViewer(BytesIO(forms_only_pdf()))
 
-        page = next(viewer.stream_pages(ExtractionCategories.FORMS))
+        pages = viewer.stream_pages(ExtractionCategories.FORMS)
+        self.addCleanup(pages.close)
+        page = next(pages)
 
         self.assertEqual(1, len(page[ExtractionCategories.FORMS]))
         self.assertNotIn(ExtractionCategories.TEXT, page)
@@ -773,6 +775,53 @@ class StreamingViewerTests(unittest.TestCase):
             next(pages)
         self.assertTrue(pages.closed)
         self.assertEqual(0, len(viewer._canvas_cache))
+
+    def assert_viewer_is_back_in_ordinary_mode(self, viewer):
+        # a new stream works and an ordinary render is complete again
+        with viewer.stream_pages() as pages:
+            next(pages)
+        viewer.navigate(1)
+        viewer.render()
+        self.assertTrue(viewer.canvas.strings)
+        self.assertIsNone(viewer._extraction_intent)
+
+    def test_abandoned_iterator_does_not_wedge_the_viewer(self):
+        import gc
+        import itertools
+
+        viewer = self.open_viewer()
+        for _ in viewer.stream_pages(ExtractionCategories.IMAGES):
+            break
+        gc.collect()
+        self.assert_viewer_is_back_in_ordinary_mode(viewer)
+
+        pages = viewer.stream_pages()
+        next(pages)
+        del pages
+        gc.collect()
+        self.assert_viewer_is_back_in_ordinary_mode(viewer)
+
+        def first_record(v):
+            for record in v.stream_pages():
+                return record
+
+        self.assertEqual(1, first_record(viewer).page_number)
+        self.assert_viewer_is_back_in_ordinary_mode(viewer)
+
+        list(itertools.islice(viewer.stream_pages(), 1))
+        self.assert_viewer_is_back_in_ordinary_mode(viewer)
+
+    def test_live_iterator_still_blocks_a_second_one(self):
+        import gc
+
+        viewer = self.open_viewer()
+        pages = viewer.stream_pages()
+        next(pages)
+        gc.collect()
+        with self.assertRaises(RuntimeError):
+            viewer.stream_pages()
+        pages.close()
+        viewer.stream_pages().close()
 
     def test_invalid_categories_and_start_page_fail_early(self):
         viewer = self.open_viewer()

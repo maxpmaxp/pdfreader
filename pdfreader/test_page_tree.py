@@ -296,12 +296,12 @@ class MalformedKidTest(unittest.TestCase):
         FakeDocument.__init__(document, root)
         return PageTreeIndex(document)
 
-    def test_malformed_kid_raises_parser_exception_and_can_be_retried(self):
+    def test_malformed_kid_is_skipped_with_a_warning(self):
         index = self.make_index()
 
         self.assertEqual(1, index.page(1).Number)
-        for _ in range(2):
-            with self.assertRaisesRegex(ParserException, "Malformed page tree"):
+        with self.assertLogs("pdfreader.page_tree", "WARNING"):
+            with self.assertRaises(IndexError):
                 index.page(2)
 
 
@@ -419,6 +419,122 @@ class DamagedCatalogTest(unittest.TestCase):
         for _ in range(2):
             with self.assertRaisesRegex(ParserException, "/Pages"):
                 index.page(1)
+
+
+class PageTreeShapeTest(unittest.TestCase):
+
+    def page_numbers(self, data):
+        with PDFDocument(BytesIO(data)) as document:
+            return [
+                dict.get(page, "MediaBox")[2] for page in document.pages()
+            ]
+
+    def test_shared_interior_node_is_not_a_cycle(self):
+        data = build_pdf(
+            CATALOG,
+            "<< /Type /Pages /Kids [5 0 R 5 0 R 3 0 R] /Count 2 >>",
+            extra=[(5, "<< /Type /Pages /Parent 2 0 R /Kids [3 0 R] "
+                       "/Count 1 >>")],
+        )
+        with self.assertLogs("pdfreader.page_tree", "WARNING"):
+            # the repeated node counts once, then the page after it
+            self.assertEqual([10, 10], self.page_numbers(data))
+
+    def test_ancestor_cycles_are_still_reported(self):
+        for name, kids in (
+            ("self", "[5 0 R]"),
+            ("parent", "[2 0 R]"),
+        ):
+            with self.subTest(name):
+                data = build_pdf(
+                    CATALOG,
+                    "<< /Type /Pages /Kids [5 0 R] /Count 1 >>",
+                    extra=[(5, "<< /Type /Pages /Kids {} >>".format(kids))],
+                )
+                with PDFDocument(BytesIO(data)) as document:
+                    with self.assertRaisesRegex(ParserException, "Cyclic"):
+                        list(document.pages())
+
+    def test_repeated_nodes_do_not_multiply_the_work(self):
+        depth = 40
+        extra = [
+            (10 + n, "<< /Type /Pages /Kids [{0} 0 R {0} 0 R] >>".format(
+                11 + n))
+            for n in range(depth)
+        ]
+        extra.append((10 + depth, "<< /Type /Pages /Kids [3 0 R] >>"))
+        data = build_pdf(
+            CATALOG, "<< /Type /Pages /Kids [10 0 R] /Count 1 >>", extra=extra
+        )
+        with self.assertLogs("pdfreader.page_tree", "WARNING"):
+            self.assertEqual([10], self.page_numbers(data))
+
+    def test_missing_type_is_inferred_for_pages_and_nodes(self):
+        page = "<< /Parent 5 0 R /MediaBox [0 0 20 20] >>"
+        for label, extra in (
+            ("untyped page", [(5, "<< /Type /Pages /Kids [6 0 R] >>"),
+                              (6, page)]),
+            ("untyped node and page", [(5, "<< /Kids [6 0 R] >>"),
+                                       (6, page)]),
+        ):
+            with self.subTest(label):
+                data = build_pdf(
+                    CATALOG, "<< /Type /Pages /Kids [3 0 R 5 0 R] >>",
+                    extra=extra,
+                )
+                with PDFDocument(BytesIO(data)) as document:
+                    pages = list(document.pages())
+                    self.assertEqual(2, len(pages))
+                    self.assertIsInstance(pages[1], Page)
+                    self.assertIs(pages[1], document.page(2))
+                    self.assertEqual(20, pages[1].MediaBox[2])
+
+    def test_bad_kids_entries_are_skipped_and_later_pages_stay_reachable(self):
+        bad = {
+            "missing object": "99 0 R",
+            "integer": "7",
+            "null": "null",
+            "name": "/Foo",
+            "other dictionary": "5 0 R",
+        }
+        for name, entry in bad.items():
+            with self.subTest(name):
+                data = build_pdf(
+                    CATALOG,
+                    "<< /Type /Pages /Kids [{} 3 0 R] /Count 1 >>".format(
+                        entry),
+                    extra=[(5, "<< /Type /Font /Subtype /Type1 >>")],
+                )
+                with self.assertLogs("pdfreader.page_tree", "WARNING"):
+                    self.assertEqual([10], self.page_numbers(data))
+
+    def test_page_number_must_be_an_integer(self):
+        with PDFDocument(BytesIO(build_pdf(CATALOG))) as document:
+            for value in (True, False, 1.0, "1", None):
+                with self.subTest(value=value):
+                    with self.assertRaises(TypeError):
+                        document.page(value)
+            self.assertEqual("Page", document.page(1).Type)
+
+    def test_closed_document_raises_a_pdf_exception(self):
+        from .exceptions import NavigationException
+
+        data = build_pdf(CATALOG)
+        for use_before in (False, True):
+            with self.subTest(use_before=use_before):
+                document = PDFDocument(BytesIO(data))
+                if use_before:
+                    list(document.pages())
+                    document.metadata
+                document.close()
+                with self.assertRaises(NavigationException):
+                    document.page(1)
+                with self.assertRaises(NavigationException):
+                    document.pages()
+                with self.assertRaises(NavigationException):
+                    document.metadata
+                self.assertIsInstance(
+                    NavigationException("x"), PDFException)
 
 
 if __name__ == "__main__":

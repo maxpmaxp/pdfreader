@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import os
+import stat
 import struct
 import tempfile
 from collections import namedtuple
@@ -240,6 +241,7 @@ class PersistentIndex(object):
                 target.write(encoded)
                 target.flush()
                 os.fsync(target.fileno())
+            self._copy_existing_mode(temporary_path)
             if _fingerprint(fileobj, self.verify) != current_fingerprint:
                 raise PersistentIndexError("PDF changed while the index was being built")
             if (
@@ -251,6 +253,10 @@ class PersistentIndex(object):
             os.replace(temporary_path, self.path)
             temporary_path = None
             _fsync_directory(directory)
+        except OSError as error:
+            raise PersistentIndexError(
+                "cannot write the index: {}".format(_describe(error))
+            ) from error
         finally:
             if temporary_path is not None:
                 try:
@@ -258,25 +264,53 @@ class PersistentIndex(object):
                 except OSError:
                     pass
 
+    def _copy_existing_mode(self, temporary_path):
+        """Keep the permission bits of the sidecar being replaced."""
+        try:
+            mode = stat.S_IMODE(os.stat(self.path).st_mode)
+        except OSError:
+            return
+        try:
+            os.chmod(temporary_path, mode)
+        except OSError:
+            log.debug("Could not keep the index file mode", exc_info=True)
+
     def _reject_pdf_destination(self):
+        """Refuse to replace or remove anything but a pdfreader sidecar.
+
+        A missing or empty file is fine. An existing file must start with the
+        sidecar magic bytes; a PDF (also one whose header is not at the very
+        start) or any other file raises :class:`PersistentIndexError`.
+        """
         try:
             with open(self.path, "rb") as source:
                 destination_header = source.read(1024)
         except FileNotFoundError:
             return
+        except OSError as error:
+            raise PersistentIndexError(
+                "cannot inspect the index path: {}".format(_describe(error))
+            ) from error
+        if not destination_header:
+            return
+        has_pdf_marker = (
+            b"%PDF-" in destination_header
+            or b"%IPS-Adobe-" in destination_header
+        )
         if destination_header.startswith(_MAGIC):
             try:
                 with open(self.path, "rb") as source:
                     encoded = source.read(self.max_index_bytes + 1)
             except OSError:
                 encoded = b""
-            if self._valid_sidecar_envelope(encoded):
+            if self._valid_sidecar_envelope(encoded) or not has_pdf_marker:
                 return
-        if (
-            b"%PDF-" in destination_header
-            or b"%IPS-Adobe-" in destination_header
-        ):
+        if has_pdf_marker:
             raise PersistentIndexError("index path must not replace a PDF source")
+        raise PersistentIndexError(
+            "index path holds a file that is not a pdfreader index; "
+            "refusing to replace or remove it"
+        )
 
     def remove(self):
         """Remove this sidecar as an explicit lifecycle operation."""
@@ -285,6 +319,10 @@ class PersistentIndex(object):
             os.remove(self.path)
         except FileNotFoundError:
             pass
+        except OSError as error:
+            raise PersistentIndexError(
+                "cannot remove the index: {}".format(_describe(error))
+            ) from error
 
     def _encode_document(self, document, fingerprint):
         parser = document.parser
@@ -863,7 +901,20 @@ def _fingerprint(fileobj, verify="full"):
     return metadata
 
 
+def _describe(error):
+    return error.strerror or errno.errorcode.get(error.errno, "I/O error")
+
+
+def _is_windows():
+    return os.name == "nt"
+
+
 def _fsync_directory(directory):
+    if _is_windows():
+        # A directory cannot be opened with os.open (EACCES) and replacing a
+        # file is already durable enough there.
+        return
+
     def unsupported(error):
         return error.errno in {
             errno.EINVAL,
