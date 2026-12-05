@@ -311,9 +311,9 @@ class StreamLengthHintTest(unittest.TestCase):
         self.assertTrue(log.warning.called)
 
     def test_stream_without_endstream_or_length_ends_at_endobj_or_input(self):
-        with mock.patch('pdfreader.parsers.base.log') as log:
+        with mock.patch('pdfreader.parsers.base.log'):
             at_endobj = BasicTypesParser(b"stream\nabc\nendobj\n")._stream({})
-        with mock.patch('pdfreader.parsers.base.log') as log:
+        with mock.patch('pdfreader.parsers.base.log'):
             at_end = BasicTypesParser(b"stream\r\nabc\r\n")._stream({})
 
         self.assertEqual(b"abc", at_endobj.stream)

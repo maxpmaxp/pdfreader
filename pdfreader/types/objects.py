@@ -4,7 +4,7 @@ import logging
 from ..pillow import PILImageMixin
 from .native import IndirectObject, IndirectReference, Stream, Dictionary, Array
 
-log = logging.getLogger(__name__)
+_log = logging.getLogger(__name__)
 
 _INTERNALS = frozenset(('doc', '_cache', 'dictionary', 'stream', 'declared_length'))
 _NOT_PICKLABLE = (
@@ -474,7 +474,7 @@ class PageTreeNode(DictBasedObject):
         kids = node.Kids
         if not isinstance(kids, list):
             if kids is not None:
-                log.warning("Skipping a page tree node whose /Kids is not an array")
+                _log.warning("Skipping a page tree node whose /Kids is not an array")
             return
         if seen is None:
             seen = set()
@@ -482,7 +482,7 @@ class PageTreeNode(DictBasedObject):
             raw = list.__getitem__(kids, index)
             child = kids[index]
             if not isinstance(child, DictBasedObject):
-                log.warning("Skipping a page tree entry that is not a dictionary")
+                _log.warning("Skipping a page tree entry that is not a dictionary")
                 continue
             if not isinstance(raw, IndirectReference):
                 # an entry resolved earlier remembers the reference it came from
