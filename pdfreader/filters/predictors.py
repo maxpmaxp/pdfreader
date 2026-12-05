@@ -1,9 +1,12 @@
 import logging
 log = logging.getLogger(__name__)
 
-from ..exceptions import UnsupportedFilterError
+from ..exceptions import FilterLimitError, UnsupportedFilterError
 
 TIFF_BITS_PER_COMPONENT = (1, 2, 4, 8, 16)
+#: Largest number of samples in one row of 1, 2 or 4 bit data: such a row is unpacked
+#: to one Python object per sample, so its size is bounded independently of the data size.
+MAX_SUBBYTE_SAMPLES_IN_ROW = 1 << 22
 
 
 def _paeth(left, above, upper_left):
@@ -54,6 +57,13 @@ def _remove_tiff_predictor(data, row_length, columns, colors, bits_per_component
         mask = (1 << bits) - 1
         per_byte = 8 // bits
         samples_in_row = columns * colors
+        if samples_in_row > MAX_SUBBYTE_SAMPLES_IN_ROW and len(result):
+            raise FilterLimitError(
+                "A TIFF predictor row of {} samples of {} bits is too long to be unpacked.".format(
+                    samples_in_row, bits),
+                filter="TIFF predictor",
+                recovery_action="skip the stream",
+            )
         for start in range(0, len(result), row_length):
             samples = [(result[start + n // per_byte] >> (8 - bits * (n % per_byte + 1))) & mask
                        for n in range(samples_in_row)]

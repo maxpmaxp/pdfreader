@@ -7,7 +7,7 @@ from . import apply_filter
 from .flate import decode
 from .lzw import decode as lzw_decode
 from .predictors import _remove_predictors
-from ..exceptions import FilterException, UnsupportedFilterError
+from ..exceptions import FilterException, FilterLimitError, UnsupportedFilterError
 
 
 class PNGPredictorTest(unittest.TestCase):
@@ -146,6 +146,11 @@ class TIFFPredictorTest(unittest.TestCase):
 
     def test_incomplete_last_row_is_dropped(self):
         self.assertEqual(self.remove(bytes([1, 1, 5]), columns=2), bytes([1, 2]))
+
+    def test_huge_sub_byte_row_is_rejected_instead_of_unpacked(self):
+        columns = 1 << 23
+        with self.assertRaises(FilterLimitError):
+            self.remove(bytes(columns // 8), columns=columns, bits=1)
 
 
 class IncompleteRowTest(unittest.TestCase):
