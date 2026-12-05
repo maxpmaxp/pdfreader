@@ -326,7 +326,8 @@ class TestDeclaredSizeGuard(unittest.TestCase):
 
     def test_odd_bits_per_component_is_rejected(self):
         self.assert_rejected(
-            b"/Width 8000 /Height 8000 /ColorSpace /DeviceGray /BitsPerComponent 3")
+            b"/Width 8000 /Height 8000 /ColorSpace /DeviceGray /BitsPerComponent 3",
+            message="Unsupported BitsPerComponent 3")
 
     def test_huge_indexed_is_rejected(self):
         for bits in (4, 8):

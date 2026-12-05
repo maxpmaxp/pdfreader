@@ -1,6 +1,7 @@
 import logging
 log = logging.getLogger(__name__)
 
+from decimal import Decimal
 from io import BytesIO
 
 from bitarray import bitarray
@@ -28,6 +29,24 @@ GRAY_INVERT_TABLE = tuple(range(255, -1, -1))
 # whichever is larger. A declared size that needs more padding is rejected
 # before anything proportional to it is allocated.
 MAX_PADDING = 1 << 20
+# Bits per component of the samples that can be unpacked to bytes
+SAMPLE_BITS = (1, 2, 4, 8, 16)
+INVERT_BYTES = bytes(range(255, -1, -1))
+
+
+def _as_int(value):
+    """ An integer for an integer or an integral real number (2.0), else None """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, (Decimal, float)):
+        try:
+            number = int(value)
+        except (ValueError, OverflowError):
+            return None
+        return number if number == value else None
+    return None
 
 
 class PILImageMixin(object):
@@ -51,7 +70,7 @@ class PILImageMixin(object):
 
     @staticmethod
     def get_pil_colorspace(pdf_cs):
-        if isinstance(pdf_cs, Array) and pdf_cs[0] == "ICCBased":
+        if isinstance(pdf_cs, Array) and pdf_cs and pdf_cs[0] == "ICCBased":
             # We don't support ICCBased color spaces that's why we use number of color components
             # to determine the alternate one
             icc_profile = pdf_cs[1]
@@ -65,6 +84,9 @@ class PILImageMixin(object):
                 raise ImageConversionError(
                     "Unexpected number of color components {}".format(icc_profile.N)
                 )
+        elif isinstance(pdf_cs, Array) and pdf_cs and isinstance(pdf_cs[0], str):
+            # [/CalRGB << ... >>], [/CalGray ...]: the name tells the mode
+            pdf_cs = pdf_cs[0]
 
         if pdf_cs in ('DeviceRGB', 'RGB', 'CalRGB'):
             mode = "RGB"
@@ -129,8 +151,6 @@ class PILImageMixin(object):
             large. For passthrough filters the data length is meaningless; only the Pillow pixel
             limit protects memory there. """
         width, height = size
-        if not (isinstance(width, int) and isinstance(height, int)):
-            return
         if width < 0 or height < 0:
             raise ImageConversionError(
                 "Invalid image size {}x{}; recovery_action: skip the image".format(width, height)
@@ -158,7 +178,7 @@ class PILImageMixin(object):
             Unlike the Pillow pixel limit this does not look at how much data backs the image. """
         width, height = size
         limit = limits.MAX_DECODED_SIZE
-        if limit is None or not (isinstance(width, int) and isinstance(height, int)):
+        if limit is None:
             return
         if self._is_passthrough():
             # the stream holds encoded data, the Pillow pixel limit applies (_check_declared_size)
@@ -171,20 +191,23 @@ class PILImageMixin(object):
                     width, height, width * height * bytes_per_pixel, limit)
             )
 
-    def _samples_8bit(self, size, bits, scale):
-        """ Decoded samples of a single component as one byte per sample.
+    def _samples_8bit(self, size, bits, scale, components=1):
+        """ Decoded samples as one byte per sample, the components of a pixel next to each other.
 
             Samples of 1, 2 and 4 bits are packed in a row, every row is padded to a whole byte.
             With scale they are stretched to the 0..255 range, otherwise they are kept as is (indexes).
             Of 16 bit samples the most significant byte is used.
             Broken data is truncated or padded with zeros like it is for 8 bit images. """
         width, height = size
-        row_bytes = (width * bits + 7) // 8
+        samples_in_row = width * components
+        row_bytes = (samples_in_row * bits + 7) // 8
         expected_size = row_bytes * height
         self._check_declared_size(size, expected_size, len(self.filtered))
-        self._check_pixel_buffer(size)
+        self._check_pixel_buffer(size, components)
         raw = bytes(self.filtered)[:expected_size]
         raw += bytes(expected_size - len(raw))
+        if bits == 8:
+            return raw
         if bits == 16:
             return raw[::2]
         per_byte = 8 // bits
@@ -195,8 +218,48 @@ class PILImageMixin(object):
         rows = []
         for start in range(0, expected_size, row_bytes):
             row = b"".join(table[value] for value in raw[start:start + row_bytes])
-            rows.append(row[:width])
+            rows.append(row[:samples_in_row])
         return b"".join(rows)
+
+    def _image_size(self):
+        """ Width and Height as integers (2.0 is accepted), ImageConversionError if they are not """
+        size = []
+        for name, value in (("Width", self.Width), ("Height", self.Height)):
+            number = _as_int(value)
+            if number is None:
+                raise ImageConversionError(
+                    "The image {} is missing or is not an integer: {!r}; "
+                    "recovery_action: skip the image".format(name, value)
+                )
+            size.append(number)
+        return tuple(size)
+
+    def _bits_per_component(self):
+        bits = _as_int(self.BitsPerComponent or 8)
+        if bits not in SAMPLE_BITS:
+            raise ImageConversionError(
+                "Unsupported BitsPerComponent {!r}; recovery_action: use image.filtered and decode "
+                "the image data yourself".format(self.BitsPerComponent)
+            )
+        return bits
+
+    def _bilevel_data(self, size):
+        """ Data of a CCITT or mask image: one bit per pixel, rows padded to a whole byte.
+            Short data is padded with zeros like it is for the other images, but the data of a
+            passthrough filter (JBIG2Decode) says nothing about the bitmap and cannot be padded. """
+        expected_size = (size[0] + 7) // 8 * size[1]
+        data = bytes(self.filtered)
+        self._check_declared_size(size, expected_size, len(data))
+        self._check_pixel_buffer(size)
+        if len(data) < expected_size and self._is_passthrough():
+            raise ImageConversionError(
+                "The image data of {} bytes is shorter than the {} bytes of the {}x{} bitmap and "
+                "is not decoded; recovery_action: skip the image".format(
+                    len(data), expected_size, size[0], size[1])
+            )
+        data = data[:expected_size]
+        data += bytes(expected_size - len(data))
+        return data.translate(INVERT_BYTES) if self._has_inverted_decode() else data
 
     def _has_inverted_decode(self):
         decode = self.Decode
@@ -219,52 +282,62 @@ class PILImageMixin(object):
             ) from error
 
     def _to_pillow(self):
-        size = self.Width, self.Height
         filters = self.Filter
         if not isinstance(filters, Array):
             filters = [filters] if filters else []
         filter = filters[-1] if filters else None
-        bpc = self.BitsPerComponent or 8
         colorspace = self._expanded_colorspace()
 
         if filter in DCT_JPX_FILTERS:
-            img = Image.open(BytesIO(self._jpeg_data(filters)))
-        elif filter in CCITT_FILTERS or self.ImageMask:
-            if isinstance(size[0], int) and isinstance(size[1], int):
-                self._check_declared_size(size, (size[0] + 7) // 8 * size[1], len(self.filtered))
-            # self.decoded holds one list item per bit
-            self._check_pixel_buffer((len(self.filtered) * 8, 1))
-            img = Image.frombytes("1", size, bitarray(self.decoded).tobytes())
-        elif isinstance(colorspace, Array) and colorspace[0] == 'Indexed':
+            return Image.open(BytesIO(self._jpeg_data(filters)))
+
+        size = self._image_size()
+        if filter in CCITT_FILTERS or self.ImageMask:
+            img = Image.frombytes("1", size, self._bilevel_data(size))
+        elif isinstance(colorspace, Array) and colorspace and colorspace[0] == 'Indexed':
             # FlateDecode and others
+            if len(colorspace) < 4:
+                raise ImageConversionError(
+                    "The Indexed colour space needs a base, hival and a lookup table; "
+                    "recovery_action: skip the image"
+                )
             base_cs, lookup = colorspace[1], colorspace[3]
 
             if isinstance(lookup, Stream):
                 lookup = lookup.filtered
             elif isinstance(lookup, HexString):
                 lookup = lookup.to_bytes()
+            if not isinstance(lookup, (bytes, bytearray)):
+                raise ImageConversionError(
+                    "The Indexed colour space has an unusable lookup table; recovery_action: skip the image")
 
-            if bpc in (1, 2, 4):
-                img = Image.frombytes("P", size, self._samples_8bit(size, bpc, False))
-            else:
-                self._check_declared_size(size, size[0] * size[1], len(self.filtered))
-                self._check_pixel_buffer(size)
-                img = Image.new("P", size)
-                img.frombytes(self.filtered)
+            img = Image.frombytes("P", size, self._samples_8bit(size, self._indexed_bits(), False))
             palette_mode = self.get_pil_colorspace(base_cs)
             if palette_mode == "L":
                 # PIL has no gray palettes
-                lookup = bytes(b for value in bytes(lookup) for b in (value, value, value))
+                lookup = bytes(b for value in lookup for b in (value, value, value))
                 palette_mode = "RGB"
-            img.putpalette(lookup, palette_mode)
+            try:
+                img.putpalette(lookup, palette_mode)
+            except (TypeError, ValueError, KeyError) as error:
+                raise ImageConversionError(
+                    "The base colour space {!r} of the Indexed colour space is not supported; "
+                    "recovery_action: skip the image".format(base_cs)
+                ) from error
         else:
             if isinstance(colorspace, Array):
-                log.debug("Unexpected colorspace: {}".format(colorspace[0]))
+                log.debug("Unexpected colorspace: {}".format(colorspace[0] if colorspace else None))
                 # ICCBased is resolved by the number of components, the others by their name
-                colorspace = colorspace if colorspace[0] == "ICCBased" else colorspace[0]
+                if not colorspace or colorspace[0] != "ICCBased":
+                    colorspace = colorspace[0] if colorspace else None
             cs = self.get_pil_colorspace(colorspace)
-            if cs == "L" and bpc in (1, 2, 4, 16):
-                img = Image.frombytes(cs, size, self._samples_8bit(size, bpc, True))
+            if cs in ("L", "RGB", "CMYK"):
+                bpc = self._bits_per_component()
+            else:
+                bpc = 8
+            if bpc != 8:
+                img = Image.frombytes(cs, size, self._samples_8bit(
+                    size, bpc, True, {'RGB': 3, 'CMYK': 4}.get(cs, 1)))
             else:
                 raw = self._recover_broken_image_if_necessary(cs, size, bytes(self.filtered))
                 img = Image.frombytes(cs, size, raw)
@@ -272,6 +345,13 @@ class PILImageMixin(object):
                 img = img.point(GRAY_INVERT_TABLE)
 
         return img
+
+    def _indexed_bits(self):
+        bits = self._bits_per_component()
+        if bits == 16:
+            raise ImageConversionError(
+                "Unsupported BitsPerComponent 16 of an Indexed image; recovery_action: skip the image")
+        return bits
 
     def _recover_broken_image_if_necessary(self, cs, size, raw):
         n_pixels = size[0] * size[1]
