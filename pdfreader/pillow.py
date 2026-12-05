@@ -30,8 +30,8 @@ GRAY_INVERT_TABLE = tuple(range(255, -1, -1))
 # before anything proportional to it is allocated.
 MAX_PADDING = 1 << 20
 # Bits per component of the samples that can be unpacked to bytes
-SAMPLE_BITS = (1, 2, 4, 8, 16)
-INVERT_BYTES = bytes(range(255, -1, -1))
+_SAMPLE_BITS = (1, 2, 4, 8, 16)
+_INVERT_BYTES = bytes(range(255, -1, -1))
 
 
 def _as_int(value):
@@ -236,7 +236,7 @@ class PILImageMixin(object):
 
     def _bits_per_component(self):
         bits = _as_int(self.BitsPerComponent or 8)
-        if bits not in SAMPLE_BITS:
+        if bits not in _SAMPLE_BITS:
             raise ImageConversionError(
                 "Unsupported BitsPerComponent {!r}; recovery_action: use image.filtered and decode "
                 "the image data yourself".format(self.BitsPerComponent)
@@ -259,7 +259,7 @@ class PILImageMixin(object):
             )
         data = data[:expected_size]
         data += bytes(expected_size - len(data))
-        return data.translate(INVERT_BYTES) if self._has_inverted_decode() else data
+        return data.translate(_INVERT_BYTES) if self._has_inverted_decode() else data
 
     def _has_inverted_decode(self):
         decode = self.Decode
