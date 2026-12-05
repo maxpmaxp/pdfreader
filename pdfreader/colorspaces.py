@@ -574,9 +574,13 @@ class IndexedSpace(ColorSpace):
     def palette(self, size=None, mapping=None):
         """ RGB palette bytes: the hival + 1 entries, or ``size`` entries of ``mapping``
             (a function from the index to a table index, clamped to hival) """
-        if mapping is None:
-            return b"".join(bytes(self.entry(i)) for i in range(self.hival + 1))
+        if mapping is None and isinstance(self.base, DeviceSpace) and self.base.kind == 'RGB':
+            # the table is the palette
+            table = self.lookup[:3 * (self.hival + 1)]
+            return table + bytes(3 * (self.hival + 1) - len(table))
         entries = [bytes(self.entry(i)) for i in range(self.hival + 1)]
+        if mapping is None:
+            return b"".join(entries)
         return b"".join(entries[_clip(mapping(i), 0, self.hival)] for i in range(size))
 
 
