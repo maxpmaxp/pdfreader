@@ -1,0 +1,55 @@
+name: Release check
+
+# Dry run of what the PyPI publishing workflow verifies before it uploads:
+# build, twine check --strict, clean-virtualenv install and smoke test of the
+# wheel and the sdist (scripts/verify_dist.sh). It never publishes and uses no
+# secrets. Run it from the Actions tab before tagging a release; it also runs
+# when the script or the workflows involved change.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (tag) to expect, X.Y.Z; empty accepts the development version"
+        required: false
+        default: ""
+  pull_request:
+    paths:
+      - "scripts/verify_dist.sh"
+      - ".github/workflows/release-check.yml"
+      - ".github/workflows/python-publish.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PIP_INDEX_URL: https://pypi.org/simple
+      PIP_EXTRA_INDEX_URL: ""
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.14"]
+
+    steps:
+    - uses: actions/checkout@v7
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: ${{ matrix.python-version }}
+    - name: Build and verify distributions
+      env:
+        INPUT_VERSION: ${{ github.event.inputs.version }}
+      run: |
+        if [ -n "$INPUT_VERSION" ]; then
+          sh scripts/verify_dist.sh --version "$INPUT_VERSION"
+        else
+          sh scripts/verify_dist.sh
+        fi
