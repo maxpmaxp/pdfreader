@@ -546,7 +546,8 @@ class BasicTypesParser(object):
 
         The parser state is rewound to the first byte of the data, and the
         data is the first of the following that is available: the declared
-        ``/Length`` bytes; everything up to the ``endobj`` keyword; everything
+        ``/Length`` bytes when they end before ``endobj``; everything up to
+        the ``endobj`` keyword; everything
         up to the end of the input (only when the search for ``endstream`` was
         not limited). The position is left behind the data, so that
         ``endobj`` follows when the file has it. A warning is logged.
@@ -556,15 +557,17 @@ class BasicTypesParser(object):
         b'abc'
         >>> BasicTypesParser(b'stream\\nabc\\nendobj', 0)._stream(dict()).stream
         b'abc'
+        >>> BasicTypesParser(b'stream\\nabc\\nendobj 5 0 obj', 0)._stream(dict(Length=20)).stream
+        b'abc'
         >>> BasicTypesParser(b'stream\\nabc\\n', 0)._stream(dict()).stream
         b'abc'
         """
         limit = self._endstream_scan_limit()
         self.set_state(state)
-        if length is not None:
+        distance = self.buffer.find(b'endobj', max_bytes=limit)
+        if length is not None and (distance < 0 or length <= distance):
             log.warning("endstream is missing: the data is the declared /Length")
             return self.read(length)
-        distance = self.buffer.find(b'endobj', max_bytes=limit)
         if distance >= 0:
             log.warning("endstream is missing: the data ends at endobj")
         elif limit is None:

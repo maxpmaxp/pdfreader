@@ -392,10 +392,13 @@ class CodespaceRanges(object):
             raise ValueError(
                 '{} codes are too many to list (maximum {}): '
                 'use len() and "in"'.format(count, MAX_LISTED_CODES))
-        res = set()
-        for r in self.ranges:
-            int_range = sorted(list(range(r.int_begin, r.int_end + 1)))
-            res.update([HexString(hex(n)[2:].upper().zfill(r.size)) for n in int_range])
+        res = []
+        for size, intervals in sorted(self._merged_intervals().items()):
+            for begin, end in intervals:
+                res.extend(
+                    HexString(hex(n)[2:].upper().zfill(size))
+                    for n in range(begin, end + 1)
+                )
         return sorted(res)
 
     def __len__(self):
@@ -418,21 +421,29 @@ class CodespaceRanges(object):
         >>> len(cr)
         4294967312
         """
+        return sum(
+            end - begin + 1
+            for intervals in self._merged_intervals().values()
+            for begin, end in intervals
+        )
+
+    def _merged_intervals(self):
+        """ ``{code length: [(first, last), ...]}`` with overlapping and adjacent ranges joined """
         by_size = {}
         for r in self.ranges:
             by_size.setdefault(r.size, []).append((r.int_begin, r.int_end))
-        total = 0
-        for intervals in by_size.values():
+        merged = {}
+        for size, intervals in by_size.items():
             intervals.sort()
-            start, end = intervals[0]
+            joined = [intervals[0]]
             for begin, last in intervals[1:]:
+                start, end = joined[-1]
                 if begin > end + 1:
-                    total += end - start + 1
-                    start, end = begin, last
+                    joined.append((begin, last))
                 elif last > end:
-                    end = last
-            total += end - start + 1
-        return total
+                    joined[-1] = (start, last)
+            merged[size] = joined
+        return merged
 
     def __repr__(self):
         rr = repr(self.ranges)

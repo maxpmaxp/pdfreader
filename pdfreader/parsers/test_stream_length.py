@@ -319,6 +319,13 @@ class StreamLengthHintTest(unittest.TestCase):
         self.assertEqual(b"abc", at_endobj.stream)
         self.assertEqual(b"abc", at_end.stream)
 
+    def test_declared_length_beyond_endobj_does_not_swallow_the_next_objects(self):
+        source = b"stream\nabc\nendobj\n5 0 obj<<>>endobj\n"
+        with mock.patch('pdfreader.parsers.base.log'):
+            stream = BasicTypesParser(source, 0)._stream({'Length': 30})
+
+        self.assertEqual(b"abc", stream.stream)
+
     def test_unrecoverable_stream_raises_a_pdf_exception(self):
         class NoSize(io.BytesIO):
             def seek(self, offset, whence=0):

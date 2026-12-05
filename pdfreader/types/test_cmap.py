@@ -53,6 +53,13 @@ class CodespaceRangesSizeTestCase(unittest.TestCase):
             ranges.add(Range(begin, end))
         self.assertEqual(len(ranges), len(ranges.as_list))
 
+    def test_repeated_ranges_are_listed_once_without_repeating_the_work(self):
+        ranges = CodespaceRanges()
+        for _ in range(2000):
+            ranges.add(Range("0000", "FFFF"))
+        self.assertEqual(len(ranges), 65536)
+        self.assertEqual(len(ranges.as_list), 65536)
+
     def test_empty_ranges_have_no_codes(self):
         self.assertEqual(len(CodespaceRanges()), 0)
         self.assertEqual(CodespaceRanges().as_list, [])
