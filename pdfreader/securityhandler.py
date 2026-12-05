@@ -14,7 +14,7 @@ from .exceptions import (
     InvalidPasswordError,
     UnsupportedEncryptionError,
 )
-from .types.native import HexString, Stream, String
+from .types.native import HexString, IndirectReference, Stream, String
 
 
 def _strip_pkcs7(data):
@@ -27,6 +27,26 @@ def _strip_pkcs7(data):
         if 1 <= n <= 16 and data[-n:] == data[-1:] * n:
             return data[:-n]
     return data
+
+
+def _hex_to_bytes(value):
+    """ Hex strings (:class:`str`) become bytes; anything else is returned unchanged. """
+    if isinstance(value, str):
+        return bytes(bytearray.fromhex(value))
+    return value
+
+
+def _file_identifier(docid):
+    """ First element of the trailer ``/ID`` array as bytes, ``b''`` when missing or empty.
+
+        The array holds hex strings or literal strings (ISO 32000-1, 14.4).
+    """
+    first = docid[0] if docid else None
+    if isinstance(first, str):
+        return bytes(bytearray.fromhex(first))
+    if isinstance(first, (bytes, bytearray)):
+        return bytes(first)
+    return b''
 
 
 def normalize_password(password):
@@ -91,7 +111,7 @@ class StandardSecurityHandler(object):
     supported_revisions = (2, 3)
 
     def __init__(self, docid, encrypt, password=''):
-        self.docid = bytes(bytearray.fromhex(docid[0]))
+        self.docid = _file_identifier(docid)
         self.encrypt = encrypt
         self.password = normalize_password(password)
         self.init()
@@ -160,7 +180,9 @@ class StandardSecurityHandler(object):
         password = (password + self.PASSWORD_PADDING)[:32]  # a
         hash = md5(password)  # b
         hash.update(self.o)  # c
-        hash.update(struct.pack('<l', self.p))  # d
+        # P is a signed 32-bit value, but writers also store it unsigned (4294967292)
+        unsigned_p = self.p + 2 ** 32 if -2 ** 31 <= self.p < 0 else self.p
+        hash.update(struct.pack('<L', unsigned_p))  # d
         hash.update(self.docid)  # e
         if self.r >= 4:
             if not self.encrypt_metadata:
@@ -275,11 +297,18 @@ class StandardSecurityHandlerV4(StandardSecurityHandler):
         super(StandardSecurityHandlerV4, self).init_params()
         self.length = 128
         self.cf = self.encrypt.get('CF')
-        self.stmf = self.encrypt['StmF']
-        self.strf = self.encrypt['StrF']
+        if self.cf is None:
+            self.cf = {}
+        # a missing /StmF or /StrF means Identity (ISO 32000-1, Table 20)
+        self.stmf = self.encrypt.get('StmF', 'Identity')
+        self.strf = self.encrypt.get('StrF', 'Identity')
         self.encrypt_metadata = bool(self.encrypt.get('EncryptMetadata', True))
         self.cfm = {} # decryption methods
         for k, v in self.cf.items():
+            if v['CFM'] == 'None':
+                # the filter does not encrypt (ISO 32000-1, Table 25)
+                self.cfm[k] = self.decrypt_identity
+                continue
             f = self.get_cfm(v['CFM'])
             if f is None:
                 raise UnsupportedEncryptionError(
@@ -322,7 +351,7 @@ class StandardSecurityHandlerV4(StandardSecurityHandler):
             if isinstance(obj.val, Stream):
                 if obj.val.Type != 'Metadata' or self.encrypt_metadata:
                     # metadata remains unchanged if EncryptMetadata is false
-                    decryptor = self.cfm[self.stmf]
+                    decryptor = self.cfm[self.stream_filter_name(obj.val)]
                     obj.val.stream = decryptor(obj.num, obj.gen, obj.val.stream)
                     obj.val.dictionary["Length"] = len(obj.val.stream)
             elif isinstance(obj.val, String):
@@ -347,6 +376,33 @@ class StandardSecurityHandlerV4(StandardSecurityHandler):
                 recovery_action="inspect the referenced object's PDF type",
             ) from error
         return obj
+
+    def stream_filter_name(self, stream):
+        """ Name of the crypt filter that protects the stream data.
+
+            A stream with an explicit ``/Crypt`` filter uses the filter named in its
+            ``/DecodeParms`` (``Identity`` when no name is given, ISO 32000-1, 7.4.10);
+            any other stream uses the document default ``/StmF``.
+        """
+        dictionary = stream.dictionary
+        filters = dictionary.get('Filter')
+        if isinstance(filters, str):
+            filters = [filters]
+        if isinstance(filters, list):
+            for index, name in enumerate(filters):
+                if name != 'Crypt':
+                    continue
+                params = dictionary.get('DecodeParms')
+                if isinstance(params, list):
+                    params = params[index] if index < len(params) else None
+                if isinstance(params, dict):
+                    return params.get('Name') or 'Identity'
+                if isinstance(params, IndirectReference):
+                    # not resolvable while the stream is read: keep decrypting
+                    # with the document default rather than assume Identity
+                    return self.stmf
+                return 'Identity'
+        return self.stmf
 
     def decrypt_identity(self, objid, genno, data):
         return data
@@ -378,8 +434,11 @@ class StandardSecurityHandlerV5(StandardSecurityHandlerV4):
     def init_params(self):
         super(StandardSecurityHandlerV5, self).init_params()
         self.length = 256
-        self.oe = self.encrypt['OE']
-        self.ue = self.encrypt['UE']
+        # /OE and /UE may be hex strings; /O and /U may carry more than the 48 defined bytes
+        self.oe = _hex_to_bytes(self.encrypt['OE'])
+        self.ue = _hex_to_bytes(self.encrypt['UE'])
+        self.o = self.o[:48]
+        self.u = self.u[:48]
         self.o_hash = self.o[:32]
         self.o_validation_salt = self.o[32:40]
         self.o_key_salt = self.o[40:]

@@ -4,7 +4,7 @@ log = logging.getLogger(__name__)
 from ..types.native import Dictionary, Array, IndirectReference, Name
 from ..types.objects import DictBasedObject
 from ..types.objects import Page
-from ..exceptions import ResourceException
+from ..exceptions import ParserException, ResourceException
 
 
 class _LazyResourceMap(object):
@@ -141,8 +141,7 @@ class Resources(object):
             resources_stack.append(node.Resources)
 
         # get parent pages tree nodes (Pages objects)
-        while node.Parent:
-            node = node.Parent
+        for node in _ancestors(node):
             if node.Resources:
                 resources_stack.append(node.Resources)
 
@@ -225,8 +224,7 @@ class Resources(object):
         if page_resources:
             resources_stack.append(page_resources)
 
-        while node.Parent:
-            node = node.Parent
+        for node in _ancestors(node):
             parent_resources = node.Resources
             if parent_resources:
                 resources_stack.append(parent_resources)
@@ -312,6 +310,25 @@ class Resources(object):
         kwargs["_font_references"] = font_references
         kwargs["_invalid_resources"] = invalid_resources
         return cls(**kwargs)
+
+
+def _ancestors(node):
+    """Yield the /Parent chain of a page-tree node, nearest first.
+
+    A cyclic chain raises :class:`ParserException` instead of looping forever.
+    """
+    seen = set()
+    while node.Parent:
+        reference = _raw_reference(node, 'Parent')
+        key = (reference.num, reference.gen) if reference is not None else id(node)
+        if key in seen:
+            raise ParserException(
+                "Cyclic page tree: a /Parent chain loops back on itself",
+                recovery_action="repair the page tree /Parent entries or use another PDF",
+            )
+        seen.add(key)
+        node = node.Parent
+        yield node
 
 
 def _raw_reference(dictionary, key):

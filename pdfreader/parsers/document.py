@@ -195,7 +195,11 @@ class PDFParser(BasicTypesParser):
             self.maybe_spaces_or_comments()
             t = last_trailer = self.trailer()
             prev_xref_offset = t.params.get("Prev")
+            visited_offsets = {xref_offset}
             while prev_xref_offset:
+                if prev_xref_offset in visited_offsets:
+                    self.on_parser_error("Cyclic xref chain: /Prev points back to a visited section")
+                visited_offsets.add(prev_xref_offset)
                 self.reset(prev_xref_offset)
                 all_xrefs.append(self.direct_xref())
                 # parse previous trailer
@@ -210,7 +214,11 @@ class PDFParser(BasicTypesParser):
             all_xrefs = []
             stream_log = []
             tdict = {}
+            visited_offsets = set()
             while last_offset is not None:
+                if last_offset in visited_offsets:
+                    self.on_parser_error("Cyclic xref chain: /Prev points back to a visited section")
+                visited_offsets.add(last_offset)
                 self.reset(last_offset)
                 obj = self.indirect_object()
                 if not isinstance(obj.val, Stream) or obj.val.get("Type") != "XRef":

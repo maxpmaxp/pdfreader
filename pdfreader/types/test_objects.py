@@ -3,6 +3,7 @@ import unittest
 import weakref
 
 from ..document import PDFDocument
+from .objects import FontDescriptior, ObjectStream, obj_factory
 from . import (
     ArrayBasedObject,
     DictBasedObject,
@@ -363,6 +364,18 @@ class DictBasedObjectTests(unittest.TestCase):
 
         self.assertEqual({}, values)
         self.assertEqual({}, values._cache)
+
+
+class TypeDispatchTests(unittest.TestCase):
+    """The /Type values that select a specialised wrapper class."""
+
+    def test_object_stream_type_selects_object_stream(self):
+        stream = Stream({'Length': 4, 'Type': 'ObjStm'}, b'data')
+        self.assertIsInstance(obj_factory(None, stream), ObjectStream)
+
+    def test_font_descriptor_type_selects_font_descriptor(self):
+        descriptor = obj_factory(None, {'Type': 'FontDescriptor', 'FontName': 'Example'})
+        self.assertIsInstance(descriptor, FontDescriptior)
 
 
 if __name__ == "__main__":

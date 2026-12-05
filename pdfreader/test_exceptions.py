@@ -61,8 +61,9 @@ class ExceptionHierarchyTests(unittest.TestCase):
         self.assertNotIn("stream bytes", str(error))
 
     def test_filter_error_chains_decoder_failure_without_stream_data(self):
-        with self.assertRaises(UnsupportedFilterError) as raised:
-            apply_filter("Crypt", b"secret stream bytes")
+        with patch("pdfreader.filters.crypt.decode", side_effect=NotImplementedError("Crypt")):
+            with self.assertRaises(UnsupportedFilterError) as raised:
+                apply_filter("Crypt", b"secret stream bytes")
 
         self.assertIsInstance(raised.exception.__cause__, NotImplementedError)
         self.assertNotIn("secret stream bytes", str(raised.exception))
