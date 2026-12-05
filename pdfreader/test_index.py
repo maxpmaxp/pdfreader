@@ -1,3 +1,4 @@
+import errno
 import io
 import hashlib
 import shutil
@@ -487,6 +488,141 @@ class PersistentIndexTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             index.remove()
         self.assertTrue(os.path.exists(pdf_path))
+
+
+class SidecarDestinationTest(unittest.TestCase):
+
+    def setUp(self):
+        self.tempdir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tempdir, True)
+        self.path = os.path.join(self.tempdir, "document.pdfreader-index")
+        self.data = fixture_bytes("generated-xref-heavy.pdf")
+
+    def _document(self, path=None):
+        index = PersistentIndex(path or self.path)
+        return index, PDFDocument(io.BytesIO(self.data), index=index)
+
+    def _write(self, content):
+        with open(self.path, "wb") as target:
+            target.write(content)
+
+    def test_save_and_remove_refuse_other_files(self):
+        from pdfreader import PersistentIndexError
+
+        late_pdf = b"x" * 2000 + b"%PDF-1.4\n" + self.data
+        for label, content in (
+            ("text", b"important notes\n"),
+            ("late pdf header", late_pdf),
+            ("json", b'{"a": 1}'),
+        ):
+            with self.subTest(label):
+                self._write(content)
+                index, document = self._document()
+                with self.assertRaises(PersistentIndexError):
+                    document.save_index()
+                with self.assertRaises(PersistentIndexError):
+                    index.remove()
+                with open(self.path, "rb") as source:
+                    self.assertEqual(content, source.read())
+                self.assertEqual(
+                    [os.path.basename(self.path)], os.listdir(self.tempdir)
+                )
+
+    def test_save_and_remove_accept_sidecars_and_empty_files(self):
+        index, document = self._document()
+        document.save_index()
+        document.save_index()
+        with open(self.path, "rb") as source:
+            self.assertTrue(source.read().startswith(_MAGIC))
+        index.remove()
+        self.assertFalse(os.path.exists(self.path))
+        index.remove()
+
+        self._write(b"")
+        document.save_index()
+        self.assertGreater(os.path.getsize(self.path), 0)
+        self._write(b"")
+        index.remove()
+        self.assertFalse(os.path.exists(self.path))
+
+        # a damaged sidecar is still a sidecar
+        self._write(_MAGIC + b"garbage")
+        document.save_index()
+        index.remove()
+        self.assertFalse(os.path.exists(self.path))
+
+    @unittest.skipUnless(os.name == "posix", "POSIX permission bits")
+    def test_replacing_a_sidecar_keeps_its_mode(self):
+        import stat
+
+        _, document = self._document()
+        document.save_index()
+        self.assertEqual(0o600, stat.S_IMODE(os.stat(self.path).st_mode))
+        os.chmod(self.path, 0o640)
+        document.save_index()
+        self.assertEqual(0o640, stat.S_IMODE(os.stat(self.path).st_mode))
+
+    def test_unwritable_locations_raise_persistent_index_error(self):
+        from pdfreader import PersistentIndexError
+
+        missing = os.path.join(self.tempdir, "missing", "document.index")
+        index, document = self._document(missing)
+        with self.assertRaises(PersistentIndexError) as caught:
+            document.save_index()
+        self.assertIsInstance(caught.exception.__cause__, OSError)
+        index.remove()
+
+        directory = os.path.join(self.tempdir, "a-directory")
+        os.mkdir(directory)
+        index, document = self._document(directory)
+        with self.assertRaises(PersistentIndexError):
+            document.save_index()
+        with self.assertRaises(PersistentIndexError):
+            index.remove()
+        self.assertTrue(os.path.isdir(directory))
+
+    @unittest.skipUnless(
+        os.name == "posix" and hasattr(os, "geteuid") and os.geteuid() != 0,
+        "needs enforced POSIX permissions",
+    )
+    def test_read_only_directory_raises_persistent_index_error(self):
+        from pdfreader import PersistentIndexError
+
+        directory = os.path.join(self.tempdir, "read-only")
+        os.mkdir(directory)
+        _, document = self._document(os.path.join(directory, "x.index"))
+        os.chmod(directory, 0o500)
+        self.addCleanup(os.chmod, directory, 0o700)
+        with self.assertRaises(PersistentIndexError):
+            document.save_index()
+
+    def test_directory_fsync_is_skipped_on_windows(self):
+        from pdfreader import index as index_module
+
+        denied = PermissionError(errno.EACCES, "Permission denied")
+        with mock.patch.object(os, "name", "nt"), \
+                mock.patch.object(os, "open", side_effect=denied) as opened:
+            index_module._fsync_directory(self.tempdir)
+        opened.assert_not_called()
+
+    def test_save_succeeds_when_directories_cannot_be_opened(self):
+        # Windows refuses os.open() on a directory with EACCES.
+        from pdfreader import index as index_module
+
+        real_open = os.open
+
+        def refuse_directories(path, flags, *args, **kwargs):
+            if os.path.isdir(path):
+                raise PermissionError(errno.EACCES, "Permission denied")
+            return real_open(path, flags, *args, **kwargs)
+
+        _, document = self._document()
+        with mock.patch.object(
+            index_module, "_is_windows", return_value=True
+        ), mock.patch.object(os, "open", side_effect=refuse_directories):
+            document.save_index()
+        with open(self.path, "rb") as source:
+            self.assertTrue(source.read().startswith(_MAGIC))
 
 
 class VerifyModeTest(unittest.TestCase):
