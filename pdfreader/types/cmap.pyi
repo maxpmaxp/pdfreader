@@ -2,6 +2,8 @@ from typing import Any, Dict, Iterator, List, Optional, Union
 
 from .native import HexString
 
+MAX_LISTED_CODES: int
+
 
 class Range:
     int_begin: int

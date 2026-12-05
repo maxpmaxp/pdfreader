@@ -109,6 +109,27 @@ class XRefLookupTest(unittest.TestCase):
         self.assertTrue(index[7].is_free)
         self.assertTrue(index[7]._shadows_older_revision)
 
+    def test_live_entry_wins_over_a_free_entry_of_the_same_revision(self):
+        xref = XRef()
+        xref.add_entry(XRefEntry(0, 7, 1, TYPE_FREE))
+        xref.add_entry(XRefEntry(10, 7, 0, TYPE_IN_USE))
+        older = XRef()
+        older.add_entry(XRefEntry(20, 8, 0, TYPE_IN_USE))
+
+        index = XRef.build_lookup([xref, older])
+
+        self.assertTrue(index[7].is_in_use)
+        self.assertEqual(index[7].offset, 10)
+        # the duplicate row in one revision does not shadow an older revision
+        self.assertFalse(getattr(index[7], "_shadows_older_revision", False))
+
+    def test_compressed_entry_wins_over_a_free_entry_of_the_same_revision(self):
+        xref = XRef()
+        xref.add_entry(XRefEntry(0, 7, 1, TYPE_FREE))
+        xref.add_entry(CompressedObjEntry(7, 0, 9))
+
+        self.assertTrue(XRef.build_lookup([xref])[7].is_compressed)
+
     def test_compressed_entry_keeps_target_and_object_stream_numbers(self):
         entry = CompressedObjEntry(number=17, index=2, object_stream_number=4)
 

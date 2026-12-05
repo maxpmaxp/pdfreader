@@ -158,7 +158,7 @@ class Resources(object):
             res = resources_stack.pop()
             try:
                 entries = res.items()
-            except AttributeError as error:
+            except (AttributeError, TypeError) as error:
                 raise ResourceException(
                     "Page resources must be a dictionary.",
                     resource="dictionary",
@@ -178,6 +178,14 @@ class Resources(object):
                         elif entry == 'XObject':
                             _track_reference(xobject_references, dict_or_array, k)
                 elif isinstance(dict_or_array, Array):
+                    if entry != 'ProcSet':
+                        if entry not in cls._fields:
+                            continue
+                        raise ResourceException(
+                            "PDF resource {!r} must be a dictionary.".format(entry),
+                            resource=str(entry),
+                            recovery_action="repair the page resource dictionary or use another PDF",
+                        )
                     if entry not in kwargs:
                         kwargs[entry] = set()
                     try:
@@ -186,7 +194,7 @@ class Resources(object):
                                 kwargs[entry].add(pname)
                             else:
                                 kwargs[entry].update(pname)
-                    except (AttributeError, TypeError, ValueError) as error:
+                    except (AttributeError, IndexError, KeyError, TypeError, ValueError) as error:
                         raise ResourceException(
                             "PDF resource {!r} has invalid array values.".format(entry),
                             resource=str(entry),
@@ -276,7 +284,7 @@ class Resources(object):
                                 raw_fields[entry].add(pname)
                             else:
                                 raw_fields[entry].update(pname)
-                    except (AttributeError, TypeError, ValueError) as cause:
+                    except (AttributeError, IndexError, KeyError, TypeError, ValueError) as cause:
                         error = ResourceException(
                             "PDF resource {!r} has invalid array values.".format(entry),
                             resource=str(entry),
@@ -332,7 +340,11 @@ def _ancestors(node):
                 recovery_action="repair the page tree /Parent entries or use another PDF",
             )
         seen.add(key)
-        node = node.Parent
+        parent = node.Parent
+        if not isinstance(parent, DictBasedObject):
+            log.warning("Ignoring a /Parent that is not a dictionary: the page tree ends here")
+            return
+        node = parent
         yield node
 
 
@@ -361,7 +373,7 @@ def _raw_items(dictionary):
         ]
     try:
         return list(dictionary.items())
-    except AttributeError as error:
+    except (AttributeError, TypeError) as error:
         raise ResourceException(
             "Page resources must be a dictionary.",
             resource="dictionary",

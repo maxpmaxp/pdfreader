@@ -230,6 +230,27 @@ Catch input errors with one boundary:
 
 .. _malformed-logging:
 
+Lenient readings
+----------------
+
+Some damage is read the way other readers read it. Each case logs nothing
+unless noted:
+
+* A stream whose ``endstream`` keyword is missing keeps the number of bytes
+  declared in ``/Length`` when that is usable, otherwise the bytes up to
+  ``endobj`` or the end of the file. A warning is logged. Blanks between the
+  ``stream`` keyword and the end of the line are not part of the data.
+* In a content stream, a number with no digit (``-.``, ``.``, ``+-``) is read
+  as ``0`` (a warning is logged), a doubled sign (``--5``) as one sign, and an
+  exponent (``1e3``, ``2.5E-1``) as the number it means, although PDF syntax
+  has none. Elsewhere in a file such a token raises
+  :class:`~pdfreader.exceptions.ParserException`.
+* If an xref section lists one object number twice, a row that locates the
+  object wins over a free row.
+* A ``/Parent`` that is not a dictionary ends the chain of inherited page
+  resources, and an entry of ``/Kids`` that is not a dictionary is skipped
+  (a warning is logged) by :meth:`~pdfreader.types.objects.PageTreeNode.pages`.
+
 Library logging and silent damage
 ---------------------------------
 
@@ -311,10 +332,9 @@ This also applies when ``/Length`` is an indirect reference that resolves to
 such a value. In every other case, including a missing ``/Length``, a reference
 to an object that does not exist, a reference chain or cycle, and a length that
 is too large, the parser scans for ``endstream`` instead and returns the data
-found before it. A stream with no ``endstream`` at all cannot be parsed: it is
-reported as a parser error internally and the object is then treated as
-missing (``None``, as in the previous section), so opening the document still
-succeeds and the failure shows up when you read that object.
+found before it. A stream with no ``endstream`` at all is recovered with a
+logged warning (see "Lenient readings" below): the declared ``/Length`` when it
+ends before ``endobj``, else the bytes up to ``endobj`` or the end of the file.
 
 Two attributes tell what happened, whichever way the length was found (direct
 value, quick read of a plain integer object, full object lookup, or scanning):

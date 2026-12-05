@@ -148,15 +148,24 @@ class XRef(object):
 
     @classmethod
     def build_lookup(cls, xrefs):
-        """Build a newest-revision-wins object-number lookup."""
+        """Build a newest-revision-wins object-number lookup.
+
+        When one revision lists a number more than once (a damaged table),
+        an entry that locates the object (in use, or compressed) wins over a
+        free entry: the free row cannot be checked, the object can.
+        """
         lookup = {}
         for xref in xrefs:
-            for entries in (xref.free, xref.in_use, xref.compressed, xref.unknown):
+            revision = {}
+            for entries in (xref.in_use, xref.compressed, xref.free, xref.unknown):
                 for number, entry in entries.items():
-                    if number not in lookup:
-                        lookup[number] = entry
-                    else:
-                        lookup[number]._shadows_older_revision = True
+                    if number not in revision:
+                        revision[number] = entry
+            for number, entry in revision.items():
+                if number not in lookup:
+                    lookup[number] = entry
+                else:
+                    lookup[number]._shadows_older_revision = True
         return lookup
 
     def __repr__(self):

@@ -18,6 +18,12 @@ class ContentParser(BasicTypesParser):
 
     indirect_references_allowed = False
 
+    #: Numbers such as ``1e5`` and ``2.5E-3`` are not PDF syntax, but a few
+    #: producers write them; they are read as the number they mean (exponent
+    #: of up to three digits) instead of a number followed by an unknown
+    #: operator ``e5``.
+    exponents_allowed = True
+
     def objects(self):
         """ Returns list of content objects as they follow in the document """
         operands = []
@@ -38,6 +44,31 @@ class ContentParser(BasicTypesParser):
             self.maybe_spaces_or_comments()
         if operands:
             log.debug("Skipping trailing operands at the end of stream: {}".format(operands))
+
+    def _number_without_digits(self, is_negative):
+        """ A number token with no digit (``-.``, ``.``, ``+``) is read as 0
+            and a doubled sign (``--5``) as one sign, as common readers do:
+            a damaged number must not hide the rest of the page.
+
+            >>> ContentParser(b'-. ').numeric()
+            0
+            >>> ContentParser(b'+- ').numeric()
+            0
+            >>> ContentParser(b'--5 ').numeric()
+            -5
+            >>> ContentParser(b'1e3 ').numeric()
+            1000
+            >>> ContentParser(b'2.5E-1 ').numeric()
+            Decimal('0.25')
+        """
+        buffer = self.buffer
+        while buffer.current is not None and buffer.current in b'+-':
+            self.next()
+        if buffer.current is not None and buffer.current in b'.0123456789':
+            val = self.numeric()
+            return -val if is_negative else val
+        log.warning("Invalid number in content stream, read as 0")
+        return 0
 
     @staticmethod
     def is_operator(obj):

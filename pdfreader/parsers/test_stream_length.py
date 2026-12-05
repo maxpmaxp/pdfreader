@@ -301,11 +301,42 @@ class StreamLengthHintTest(unittest.TestCase):
 
         self.assertEqual(CONTENT, stream.stream)
 
-    def test_unrecoverable_stream_raises_a_pdf_exception(self):
+    def test_stream_without_endstream_keeps_the_declared_length(self):
         parser = BasicTypesParser(b"stream\nabc without end")
 
+        with mock.patch('pdfreader.parsers.base.log') as log:
+            stream = parser._stream({'Length': 3})
+
+        self.assertEqual(b"abc", stream.stream)
+        self.assertTrue(log.warning.called)
+
+    def test_stream_without_endstream_or_length_ends_at_endobj_or_input(self):
+        with mock.patch('pdfreader.parsers.base.log'):
+            at_endobj = BasicTypesParser(b"stream\nabc\nendobj\n")._stream({})
+        with mock.patch('pdfreader.parsers.base.log'):
+            at_end = BasicTypesParser(b"stream\r\nabc\r\n")._stream({})
+
+        self.assertEqual(b"abc", at_endobj.stream)
+        self.assertEqual(b"abc", at_end.stream)
+
+    def test_declared_length_beyond_endobj_does_not_swallow_the_next_objects(self):
+        source = b"stream\nabc\nendobj\n5 0 obj<<>>endobj\n"
+        with mock.patch('pdfreader.parsers.base.log'):
+            stream = BasicTypesParser(source, 0)._stream({'Length': 30})
+
+        self.assertEqual(b"abc", stream.stream)
+
+    def test_unrecoverable_stream_raises_a_pdf_exception(self):
+        class NoSize(io.BytesIO):
+            def seek(self, offset, whence=0):
+                if whence == 2 and offset == 0:
+                    raise OSError("size unknown")
+                return super(NoSize, self).seek(offset, whence)
+
+        parser = BasicTypesParser(Buffer(NoSize(b"stream\nabc without end"), 0, 8))
+
         with self.assertRaises(PDFException) as ctx:
-            parser._stream({'Length': 3})
+            parser._stream({})
         self.assertTrue(ctx.exception.recovery_action)
 
     def test_unknown_input_size_still_validates_with_a_guarded_read(self):

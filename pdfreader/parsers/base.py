@@ -1,9 +1,12 @@
+import logging
 import re
 
 from ..buffer import Buffer
 from ..constants import WHITESPACES, EOL, DELIMITERS, CR, LF, STRING_ESCAPED, DEFAULT_ENCODING
 from ..types import *
 from ..exceptions import BufferReadError, ParserException
+
+log = logging.getLogger(__name__)
 
 # Byte classes for the tokenizer fast paths. They are built from the character
 # constants so that the bulk scans below always agree with ``is_whitespace``,
@@ -14,7 +17,9 @@ _SPACES = re.compile(b'[' + _SPACE_CHARS + b']+')
 _REGULARS = re.compile(b'[^' + _SPACE_CHARS + _DELIMITER_CHARS + b']+')
 _REGULARS_NO_HASH = re.compile(b'[^' + _SPACE_CHARS + _DELIMITER_CHARS + b'#]+')
 _DIGITS = re.compile(b'[0-9]+')
+_EXPONENT_MARKS = (b'e', b'E')
 _HEX_DIGITS = re.compile(b'[0-9A-Fa-f]+')
+_BLANKS = re.compile(b'[ \t]+')
 _COMMENT_BODY = re.compile(b'[^\r\n]+')
 _STRING_PLAIN = re.compile(b'[^()\\\\\r]+')
 # Shortcuts for ``numeric_or_indirect_reference``, which is tried for every
@@ -48,6 +53,7 @@ class BasicTypesParser(object):
     exception_class = ParserException
     indirect_references_allowed = True
     empty_names_allowed = True
+    exponents_allowed = False
     _depth = 0
 
     def __init__(self, fileobj_or_buffer, offset=0):
@@ -308,7 +314,7 @@ class BasicTypesParser(object):
             fpart = self.buffer.take(_DIGITS)
 
         if not ipart and not fpart:
-            self.on_parser_error("Invalid numeric token")
+            return self._number_without_digits(is_negative)
 
         if not ipart:
             ipart = b'0'
@@ -327,7 +333,34 @@ class BasicTypesParser(object):
         if is_negative:
             val = -val
 
+        if self.exponents_allowed and self.buffer.current in _EXPONENT_MARKS:
+            val = self._exponent(val)
+
         return val
+
+    def _number_without_digits(self, is_negative):
+        """ A sign and/or a decimal point with no digit: ``-.``, ``+-``, ``.``.
+            An error here; content streams read it as 0 (see ``ContentParser``). """
+        self.on_parser_error("Invalid numeric token")
+
+    def _exponent(self, val):
+        """ The number ``val`` is followed by ``e`` or ``E``: read an exponent
+            (``1e5``, ``2.5E-3``) when one follows, otherwise leave it alone. """
+        saved = self.get_state()
+        self.next()
+        sign = self.buffer.current
+        if sign == b'+' or sign == b'-':
+            self.next()
+        digits = self.buffer.take(_DIGITS)
+        if not digits or len(digits) > 3:
+            self.set_state(saved)
+            return val
+        exponent = int(digits)
+        if sign == b'-':
+            exponent = -exponent
+        if exponent >= 0 and isinstance(val, int):
+            return val * 10 ** exponent
+        return Decimal(val).scaleb(exponent)
 
     def non_negative_int(self):
         n = self.numeric()
@@ -507,6 +540,48 @@ class BasicTypesParser(object):
         """ Most bytes to search for ``endstream`` when /Length is unusable (``None``: no limit) """
         return None
 
+    def _unterminated_stream(self, state, length):
+        """
+        Data of a stream that has no ``endstream`` keyword, or ``None``.
+
+        The parser state is rewound to the first byte of the data, and the
+        data is the first of the following that is available: the declared
+        ``/Length`` bytes when they end before ``endobj``; everything up to
+        the ``endobj`` keyword; everything
+        up to the end of the input (only when the search for ``endstream`` was
+        not limited). The position is left behind the data, so that
+        ``endobj`` follows when the file has it. A warning is logged.
+
+        >>> d = dict(Length=3)
+        >>> BasicTypesParser(b'stream\\nabcdef', 0)._stream(d).stream
+        b'abc'
+        >>> BasicTypesParser(b'stream\\nabc\\nendobj', 0)._stream(dict()).stream
+        b'abc'
+        >>> BasicTypesParser(b'stream\\nabc\\nendobj 5 0 obj', 0)._stream(dict(Length=20)).stream
+        b'abc'
+        >>> BasicTypesParser(b'stream\\nabc\\n', 0)._stream(dict()).stream
+        b'abc'
+        """
+        limit = self._endstream_scan_limit()
+        self.set_state(state)
+        distance = self.buffer.find(b'endobj', max_bytes=limit)
+        if length is not None and (distance < 0 or length <= distance):
+            log.warning("endstream is missing: the data is the declared /Length")
+            return self.read(length)
+        if distance >= 0:
+            log.warning("endstream is missing: the data ends at endobj")
+        elif limit is None:
+            distance = self.buffer.remaining_bytes()
+            if distance is None:
+                return None
+            log.warning("endstream is missing: the data ends with the input")
+        else:
+            return None
+        data = self.read(distance)
+        while data and data[-1:] in EOL:
+            data = data[:-1]
+        return data
+
     def _stream(self, d, declared_length=_UNSET):
         """
         Parses binary data which is part of Stream object itself
@@ -546,6 +621,15 @@ class BasicTypesParser(object):
             self.on_parser_error("stream expected")
         # `stream` keyword must be followed by CR+LF or by LF, but NOT by CR alone
         ch = self.next()
+        if ch == b' ' or ch == b'\t':
+            # Blanks between the keyword and the EOL are not data
+            # (a producer's trailing space); blanks followed by data are.
+            after_blank = self.get_state()
+            self.buffer.skip(_BLANKS)
+            if self.buffer.current == CR or self.buffer.current == LF:
+                ch = self.next()
+            else:
+                self.set_state(after_blank)
         if ch == CR:
             ch = self.next()
         if ch != LF:
@@ -579,10 +663,13 @@ class BasicTypesParser(object):
             self.set_state(state)
             data = self.buffer.read_until(b'endstream', max_bytes=self._endstream_scan_limit())
             if data is None:
-                self.set_state(err_state)
-                self.on_parser_error("endstream expected")
-            while data and data[-1:] in EOL:
-                data = data[:-1]
+                data = self._unterminated_stream(state, length)
+                if data is None:
+                    self.set_state(err_state)
+                    self.on_parser_error("endstream expected")
+            else:
+                while data and data[-1:] in EOL:
+                    data = data[:-1]
 
         if 'Length' not in d:
             # Stream requires /Length. A missing entry is filled with the real data length.

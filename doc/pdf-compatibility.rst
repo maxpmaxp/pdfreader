@@ -317,6 +317,21 @@ the ``/Contents`` of signature dictionaries are never encrypted (:doc:`metadata`
 
 .. _compat-gaps:
 
+Names with non-ASCII characters
+-------------------------------
+
+A name is a sequence of bytes. pdfreader decodes each byte as one Latin-1
+character, so ``/#C3#A9`` is the two-character string ``'Ã©'``. ISO 32000-2
+says names are UTF-8; pdfreader deliberately does not follow it, because
+decoding a name as UTF-8 only when it is valid UTF-8 makes two different names
+(``/#C3#A9`` and ``/#E9``) the same dictionary key, and one entry silently
+replaces the other. Latin-1 keeps every distinct name distinct and lets you
+recover the exact bytes. To read a name as UTF-8 yourself::
+
+  name.encode("latin-1").decode("utf-8", "replace")
+
+ASCII names, which are all the names PDF itself defines, are not affected.
+
 Known gaps
 ----------
 
