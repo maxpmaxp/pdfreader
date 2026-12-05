@@ -224,9 +224,16 @@ class CMapParser(BasicTypesParser):
             self.maybe_spaces_or_comments()
             cr_to = self.hexstring()
             self.maybe_spaces_or_comments()
-            res.add(Range(cr_from, cr_to))
+            res.add(self._new_range(Range, cr_from, cr_to))
         self.expected_token("endcodespacerange")
         return res
+
+    def _new_range(self, range_class, *args):
+        try:
+            return range_class(*args)
+        except ValueError as error:
+            # unequal bound lengths, begin greater than end, not a hex string
+            self.on_parser_error("Invalid range in a CMap: {}".format(error))
 
     def mapped_codespacerange(self, rangename):
         self.expected_token("begin{}range".format(rangename))
@@ -244,11 +251,19 @@ class CMapParser(BasicTypesParser):
             if not isinstance(cid_from, (HexString, Integer, Array)):
                 self.on_parser_error("Int, Hexstring or Array expected")
             if isinstance(cid_from, (Integer, HexString)):
-                res.add(MapRange(cr_from, cr_to, cid_from))
+                res.add(self._new_range(MapRange, cr_from, cr_to, cid_from))
             else:
-                # mapping represented as an array
-                for i, v in enumerate(Range(cr_from, cr_to)):
-                    res.add(BFChar(v, cid_from[i]))
+                # Mapping represented as an array: one destination for each
+                # code. An array shorter than the range maps the codes it
+                # covers and leaves the rest unmapped; extra entries are ignored.
+                codes = self._new_range(Range, cr_from, cr_to)
+                if len(cid_from) < len(codes):
+                    log.debug("Mapping array of {} entries is shorter than its range {}-{}".format(
+                        len(cid_from), cr_from, cr_to))
+                for v, dst in zip(codes, cid_from):
+                    if not isinstance(dst, str):
+                        self.on_parser_error("Hexstring or name expected in a mapping array")
+                    res.add(BFChar(v, dst))
             self.maybe_spaces_or_comments()
 
         self.expected_token("end{}range".format(rangename))

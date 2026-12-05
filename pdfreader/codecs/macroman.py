@@ -46,7 +46,7 @@ class MacRomanCodec(Codec):
                     92: 'backslash', 124: 'bar', 123: 'braceleft', 125: 'braceright', 91: 'bracketleft',
                     93: 'bracketright', 249: 'breve', 165: 'bullet', 99: 'c', 255: 'caron', 141: 'ccedilla',
                     252: 'cedilla', 162: 'cent', 246: 'circumflex', 58: 'colon', 44: 'comma', 169: 'copyright',
-                    219: 'currency1', 100: 'd', 160: 'dagger', 224: 'daggerdbl', 161: 'degree', 172: 'dieresis',
+                    219: 'currency', 100: 'd', 160: 'dagger', 224: 'daggerdbl', 161: 'degree', 172: 'dieresis',
                     214: 'divide', 36: 'dollar', 250: 'dotaccent', 245: 'dotlessi', 101: 'e', 142: 'eacute',
                     144: 'ecircumflex', 145: 'edieresis', 143: 'egrave', 56: 'eight', 201: 'ellipsis', 209: 'emdash',
                     208: 'endash', 61: 'equal', 33: 'exclam', 193: 'exclamdown', 102: 'f', 222: 'fi', 53: 'five',

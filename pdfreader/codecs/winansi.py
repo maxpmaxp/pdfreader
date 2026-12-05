@@ -48,7 +48,7 @@ class WinAnsiCodec(Codec):
                     94: 'asciicircum', 126: 'asciitilde', 42: 'asterisk', 64: 'at', 227: 'atilde', 98: 'b',
                     92: 'backslash', 124: 'bar', 123: 'braceleft', 125: 'braceright', 91: 'bracketleft',
                     93: 'bracketright', 166: 'brokenbar', 149: 'bullet', 99: 'c', 231: 'ccedilla', 184: 'cedilla',
-                    162: 'cent', 136: 'circumflex', 58: 'colon', 44: 'comma', 169: 'copyright', 164: 'currency1',
+                    162: 'cent', 136: 'circumflex', 58: 'colon', 44: 'comma', 169: 'copyright', 164: 'currency',
                     100: 'd', 134: 'dagger', 135: 'daggerdbl', 176: 'degree', 168: 'dieresis', 247: 'divide',
                     36: 'dollar', 101: 'e', 233: 'eacute', 234: 'ecircumflex', 235: 'edieresis', 232: 'egrave',
                     56: 'eight', 133: 'ellipsis', 151: 'emdash', 150: 'endash', 61: 'equal', 240: 'eth', 33: 'exclam',
@@ -69,4 +69,5 @@ class WinAnsiCodec(Codec):
                     152: 'tilde', 153: 'trademark', 50: 'two', 178: 'twosuperior', 117: 'u', 250: 'uacute',
                     251: 'ucircumflex', 252: 'udieresis', 249: 'ugrave', 95: 'underscore', 118: 'v', 119: 'w', 120: 'x',
                     121: 'y', 253: 'yacute', 255: 'ydieresis', 165: 'yen', 122: 'z', 158: 'zcaron', 48: 'zero',
-                    160: 'nbspace'}
+                    160: 'nbspace', 129: 'bullet', 141: 'bullet', 143: 'bullet',
+                    144: 'bullet', 157: 'bullet'}

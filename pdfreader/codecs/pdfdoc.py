@@ -50,7 +50,7 @@ class PdfDocCodec(Codec):
                     92: 'backslash', 124: 'bar', 123: 'braceleft', 125: 'braceright', 91: 'bracketleft',
                     93: 'bracketright', 24: 'breve', 166: 'brokenbar', 128: 'bullet', 99: 'c', 25: 'caron',
                     231: 'ccedilla', 184: 'cedilla', 162: 'cent', 26: 'circumflex', 58: 'colon', 44: 'comma',
-                    169: 'copyright', 164: 'currency1', 100: 'd', 129: 'dagger', 130: 'daggerdbl', 176: 'degree',
+                    169: 'copyright', 164: 'currency', 100: 'd', 129: 'dagger', 130: 'daggerdbl', 176: 'degree',
                     168: 'dieresis', 247: 'divide', 36: 'dollar', 27: 'dotaccent', 154: 'dotlessi', 101: 'e',
                     233: 'eacute', 234: 'ecircumflex', 235: 'edieresis', 232: 'egrave', 56: 'eight', 131: 'ellipsis',
                     132: 'emdash', 133: 'endash', 61: 'equal', 240: 'eth', 33: 'exclam', 161: 'exclamdown', 102: 'f',
