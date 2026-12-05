@@ -35,6 +35,10 @@ class CheckAllTests(unittest.TestCase):
 
     def run_script(self, *args, **env):
         environ = dict(os.environ, FAKE_FAIL=env.pop("fail", ""))
+        # CI containers run as root in a checkout owned by another user, which
+        # git refuses ("dubious ownership") unless the directory is trusted.
+        environ.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="safe.directory",
+                       GIT_CONFIG_VALUE_0="*")
         proc = subprocess.run(
             ["sh", SCRIPT, "--python", self.fake] + list(args),
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
