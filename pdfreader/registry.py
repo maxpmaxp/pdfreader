@@ -172,7 +172,10 @@ class Registry(object):
 
         payload = objstm.filtered
         parser = ObjStmParser(payload)
-        entries = parser.index(objstm["N"])
+        n_objects = objstm.get("N")
+        if not isinstance(n_objects, int) or isinstance(n_objects, bool):
+            parser.on_parser_error("Invalid /N of an object stream")
+        entries = parser.index(n_objects)
         source = _ObjectStreamSource(
             self,
             key,

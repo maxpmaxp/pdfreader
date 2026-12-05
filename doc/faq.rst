@@ -154,8 +154,9 @@ Vector paths are not extracted (`issue #108
 2.0 header are recognized, but PDF 2.0 specific encryption is not supported
 (`issue #142 <https://github.com/maxpmaxp/pdfreader/issues/142>`_). Parser
 safety limits for hostile input are tracked in `issue #189
-<https://github.com/maxpmaxp/pdfreader/issues/189>`_: do not parse untrusted
-files in-process without your own time and memory limits.
+<https://github.com/maxpmaxp/pdfreader/issues/189>`_. Nesting depth and the
+size a filter may decode are limited (:ref:`compat-filter-limit`), but do not
+parse untrusted files in-process without your own time and memory limits.
 
 Is pdfreader thread-safe?
 -------------------------

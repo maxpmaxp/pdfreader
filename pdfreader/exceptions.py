@@ -115,6 +115,10 @@ class UnsupportedFilterError(FilterException, NotImplementedError):
     """The PDF uses a stream filter with no available decoder."""
 
 
+class FilterLimitError(FilterException):
+    """A filter would produce more data than ``pdfreader.filters.limits.MAX_DECODED_SIZE`` allows."""
+
+
 class InvalidFilterError(FilterException, TypeError):
     """The PDF has an invalid stream filter definition."""
 

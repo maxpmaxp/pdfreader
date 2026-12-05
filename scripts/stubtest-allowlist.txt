@@ -7,7 +7,7 @@
 # modules are re-exported through stubbed modules.
 pdfreader\.(__main__|buffer|cli|constants|input|intent|page_tree|registry|securityhandler|utils)
 pdfreader\.codecs\.(agl|codec|decoder|differences|macroman|pdfdoc|standard|winansi|zapfdingbatsgl)
-pdfreader\.filters(\.(ascii85|asciihex|ccittfax|crypt|dct|flate|jbig2|jpx|lzw|predictors|runlength))?
+pdfreader\.filters(\.(ascii85|asciihex|ccittfax|crypt|dct|flate|jbig2|jpx|limits|lzw|predictors|runlength))?
 pdfreader\.parsers(\.(base|cmap|content|document|inlineimage|objstm))?
 
 # Unit-test modules shipped inside the package.

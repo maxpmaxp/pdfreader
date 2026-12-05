@@ -66,7 +66,7 @@ class ContentParser(BasicTypesParser):
         return val
 
     def _get_parser(self):
-        if self.current in b'nft':
+        if self.current is not None and self.current in b'nft':
             # work around tokens which starts the same as null, false, true
             method = self.null_false_true_token
         else:
@@ -85,4 +85,5 @@ class ContentParser(BasicTypesParser):
     def bi_ei(self):
         """ returns InlineImage """
         p = InlineImageParser(self.buffer)
+        p._depth = self._depth
         return p.inline_image()

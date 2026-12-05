@@ -17,6 +17,8 @@ class ObjStmParser(BasicTypesParser):
 
     def object_at(self, number, first_offset, offset):
         """Parse one compressed object without visiting adjacent objects."""
+        if not isinstance(first_offset, int) or isinstance(first_offset, bool) or first_offset < 0:
+            self.on_parser_error("Invalid /First of an object stream")
         self.reset(first_offset + offset)
         return IndirectObject(number, 0, self.object())
 

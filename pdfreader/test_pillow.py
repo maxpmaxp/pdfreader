@@ -10,6 +10,7 @@ from PIL import Image
 
 from pdfreader import PDFDocument, SimplePDFViewer
 from pdfreader.exceptions import ImageConversionError
+from pdfreader.filters import limits
 from pdfreader.types.objects import Image as PdfImage
 
 
@@ -453,6 +454,76 @@ class TestDeclaredSizeGuard(unittest.TestCase):
             b"/Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8",
             bytes([1, 2, 3, 4])).to_Pillow()
         self.assertEqual(list(pil.tobytes()), [1, 2])
+
+
+class TestPixelBufferGuard(unittest.TestCase):
+    """ Few bytes of data can describe a bitmap that is many times larger once its samples are
+        expanded to one byte each. The pixel buffer is bounded by limits.MAX_DECODED_SIZE. """
+
+    def test_one_bit_gray_from_a_small_stream_is_rejected(self):
+        # 30000 x 30000 samples are 112 MB of zeros packed, but 900 MB as 8 bit samples
+        data = zlib.compress(bytes(30000 // 8 * 30000))
+        image = xobject_image(
+            b"/Width 30000 /Height 30000 /ColorSpace /DeviceGray /BitsPerComponent 1"
+            b" /Filter /FlateDecode", data)
+        tracemalloc.start()
+        try:
+            with self.assertRaises(ImageConversionError) as context:
+                image.to_Pillow()
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertLess(peak, 400 * 1024 * 1024)
+        self.assertIn("MAX_DECODED_SIZE", str(context.exception))
+        self.assertIn("recovery_action", str(context.exception))
+
+    def test_every_expanding_path_is_checked(self):
+        cases = (
+            b"/ColorSpace /DeviceGray /BitsPerComponent 1",
+            b"/ColorSpace /DeviceGray /BitsPerComponent 2",
+            b"/ColorSpace /DeviceGray /BitsPerComponent 4",
+            b"/ColorSpace /DeviceGray /BitsPerComponent 16",
+            b"/ColorSpace [/Indexed /DeviceRGB 1 <FF000000FF00>] /BitsPerComponent 1",
+            b"/ColorSpace [/Indexed /DeviceRGB 1 <FF000000FF00>] /BitsPerComponent 4",
+            b"/ColorSpace [/Indexed /DeviceRGB 1 <FF000000FF00>] /BitsPerComponent 8",
+            b"/ColorSpace /DeviceRGB /BitsPerComponent 8",
+            b"/ColorSpace /DeviceCMYK /BitsPerComponent 8",
+        )
+        # 5000 bytes of data (padded with zeros) describe 40000 to 160000 bytes of pixels
+        data = zlib.compress(bytes(5000))
+        with mock.patch.object(limits, "MAX_DECODED_SIZE", 20000):
+            for entries in cases:
+                with self.subTest(entries=entries):
+                    image = xobject_image(
+                        b"/Width 200 /Height 200 /Filter /FlateDecode " + entries, data)
+                    with self.assertRaises(ImageConversionError) as context:
+                        image.to_Pillow()
+                    self.assertIn("MAX_DECODED_SIZE", str(context.exception))
+
+    def test_image_within_the_limit_is_converted(self):
+        with mock.patch.object(limits, "MAX_DECODED_SIZE", 40000):
+            pil = xobject_image(
+                b"/Width 200 /Height 200 /ColorSpace /DeviceGray /BitsPerComponent 1"
+                b" /Filter /FlateDecode", zlib.compress(bytes(25 * 200))).to_Pillow()
+        self.assertEqual((pil.mode, pil.size), ("L", (200, 200)))
+
+    def test_no_limit(self):
+        with mock.patch.object(limits, "MAX_DECODED_SIZE", None):
+            pil = xobject_image(
+                b"/Width 200 /Height 200 /ColorSpace /DeviceGray /BitsPerComponent 1"
+                b" /Filter /FlateDecode", zlib.compress(bytes(25 * 200))).to_Pillow()
+        self.assertEqual(pil.size, (200, 200))
+
+    def test_jbig2_and_masks_are_not_affected(self):
+        with mock.patch.object(limits, "MAX_DECODED_SIZE", 1000):
+            pil = xobject_image(
+                b"/Width 2480 /Height 3508 /ColorSpace /DeviceGray /BitsPerComponent 1"
+                b" /Filter /JBIG2Decode", bytes(30000)).to_Pillow()
+            self.assertEqual(pil.size, (2480, 3508))
+            pil = xobject_image(
+                b"/Width 64 /Height 48 /ImageMask true /BitsPerComponent 1 /Filter /FlateDecode",
+                zlib.compress(bytes(8 * 48))).to_Pillow()
+            self.assertEqual((pil.mode, pil.size), ("1", (64, 48)))
 
 
 if __name__ == "__main__":

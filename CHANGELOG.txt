@@ -4,6 +4,26 @@ pdfreader 0.3.1.dev0 (unreleased)
 Fixes
 ~~~~~
 
+- raise ``ParserException`` instead of ``RecursionError`` for arrays,
+  dictionaries and literal strings nested more than 100 levels deep (document
+  objects, content streams and inline images; the limit is
+  ``pdfreader.parsers.base.MAX_NESTING_DEPTH``), and also when the interpreter
+  recursion limit is lower than that
+- raise ``ParserException`` instead of ``TypeError``, ``ValueError`` or
+  ``OverflowError`` when the input ends inside an array, dictionary or xref
+  range, for an integer of more than 4300 digits, for a ``startxref`` or
+  ``/Prev`` that is not a usable offset (a real, string, name, array, negative
+  or huge number) and for an object stream whose ``/First`` or ``/N`` is not
+  an integer
+- ``FlateDecode``, ``LZWDecode`` and ``RunLengthDecode`` stop at
+  ``pdfreader.filters.limits.MAX_DECODED_SIZE`` (512 MiB by default, ``None``
+  removes the limit) and raise the new ``FilterLimitError``, a
+  ``FilterException``, instead of expanding a few hundred kilobytes of input to
+  gigabytes. ``RunLengthDecode`` no longer copies its output once per run
+- ``to_Pillow()`` raises ``ImageConversionError`` before allocating when the
+  pixel buffer would be larger than the same limit, for example a 30000 x 30000
+  one bit gray image whose small, compressed stream is fully backed by data but
+  expands eight times when converted to mode ``L``
 - text extraction: the streams of a ``/Contents`` array are joined with a
   newline, so an operator ending one stream no longer fuses with the operand
   starting the next one (text was dropped) and a trailing ``%`` comment no

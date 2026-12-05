@@ -103,6 +103,15 @@ also inside an array such as ``[/I /RGB 7 <...>]``, and the abbreviated filters
 
 Other limits to know about:
 
+* An image whose pixel buffer would exceed
+  ``pdfreader.filters.limits.MAX_DECODED_SIZE`` (512 MiB by default,
+  :ref:`compat-filter-limit`) is rejected with
+  :class:`~pdfreader.exceptions.ImageConversionError` before the buffer is
+  allocated. Gray and indexed samples of 1, 2 or 4 bits take a whole byte each
+  once converted, so a small stream can describe a very large bitmap. A
+  ``JBIG2Decode`` image is not decoded and is checked against the Pillow pixel
+  limit instead.
+
 * RGB and CMYK images are read as 8 bits per component. Gray and
   ``Indexed`` images honour 1, 2, 4 and (gray only) 16 bits. An RGB or CMYK
   image with another depth, for example 16 bits, converts without an error to

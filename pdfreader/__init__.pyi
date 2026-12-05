@@ -13,6 +13,7 @@ from .exceptions import (
     EncryptionException as EncryptionException,
     ExtractionException as ExtractionException,
     FilterException as FilterException,
+    FilterLimitError as FilterLimitError,
     ImageConversionError as ImageConversionError,
     IndexFormatError as IndexFormatError,
     InvalidEncryptionObjectError as InvalidEncryptionObjectError,
