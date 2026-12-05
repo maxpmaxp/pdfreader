@@ -291,27 +291,38 @@ class EncodingDecoder(BaseDecoder):
     # 256-entry table, so it must not run for every string shown.
     _differences_codec = None
 
+    _named_codec = None
+
     def decode_hexstring(self, s: HexString, on_unmapped=None):
         return self.decode_string(s.to_bytes(), on_unmapped=on_unmapped)
+
+    def _lookup_named_codec(self):
+        """Return the codec of the encoding name and whether its codes are reliable."""
+        try:
+            return codecs.lookup(self.encoding), True
+        except LookupError:
+            log.debug("Unsupported encoding {}. Using default {}".format(self.encoding, DEFAULT_ENCODING))
+            # A guessed name for a font whose default encoding the spec
+            # defines (e.g. non-embedded Helvetica) still decodes Latin
+            # text correctly, so its codes are not unknown glyphs.
+            reliable = (
+                self._font.get("Encoding") is None
+                and _has_spec_default_encoding(self._font)
+            )
+            return codecs.lookup(DEFAULT_ENCODING), reliable
 
     def decode_string(self, s, on_unmapped=None):
         from ..types.objects import DictBasedObject
 
         reliable_encoding = True
         if isinstance(self.encoding, str):
-            # encoding name
-            try:
-                codec = codecs.lookup(self.encoding)
-            except LookupError:
-                log.debug("Unsupported encoding {}. Using default {}".format(self.encoding, DEFAULT_ENCODING))
-                codec = codecs.lookup(DEFAULT_ENCODING)
-                # A guessed name for a font whose default encoding the spec
-                # defines (e.g. non-embedded Helvetica) still decodes Latin
-                # text correctly, so its codes are not unknown glyphs.
-                reliable_encoding = (
-                    self._font.get("Encoding") is None
-                    and _has_spec_default_encoding(self._font)
+            # encoding name, looked up once: a failed lookup is expensive
+            named = self._named_codec
+            if named is None or named[0] != self.encoding:
+                named = self._named_codec = (
+                    (self.encoding,) + self._lookup_named_codec()
                 )
+            codec, reliable_encoding = named[1:]
         elif isinstance(self.encoding, DictBasedObject):
             # Encoding object - See PDF spec PDF32000_2008.pdf p.255 sec 9.6.1
             # Base encoding with differences

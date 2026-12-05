@@ -12,6 +12,9 @@ from .zapfdingbatsgl import ZAPFDINGBATS_GL
 # their tables, for as long as the process runs.
 _cache = weakref.WeakKeyDictionary()
 
+# Code -> string results of Codec.decode(), per codec class, built on demand.
+_byte_cache = weakref.WeakKeyDictionary()
+
 _REPLACEMENT_CHARACTER = "\ufffd"
 
 
@@ -117,16 +120,23 @@ class Codec(object):
 
     @classmethod
     def decode(cls, binary: bytes) -> Tuple[str, int]:
-        res = ''
+        table = cls.decode_table
+        entry = _byte_cache.get(cls)
+        if entry is None or entry[0] is not table:
+            entry = _byte_cache[cls] = (table, {})
+        glyphs = entry[1]
+        res = []
         for x in binary:
-            if x in cls.decode_table:
-                glyph_name = cls.decode_table[x]
-                glyph = cls.glyph_name_to_string(glyph_name)
-            else:
-                # treat unlisted codes as unicode characters
-                glyph = chr(x)
-            res += glyph
-        return res, len(binary)
+            glyph = glyphs.get(x)
+            if glyph is None:
+                if x in table:
+                    glyph = cls.glyph_name_to_string(table[x])
+                else:
+                    # treat unlisted codes as unicode characters
+                    glyph = chr(x)
+                glyphs[x] = glyph
+            res.append(glyph)
+        return "".join(res), len(binary)
 
     @classmethod
     def search(cls, encoding_name):
