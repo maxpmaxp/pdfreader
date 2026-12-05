@@ -108,7 +108,8 @@ Other limits to know about:
   :ref:`compat-filter-limit`) is rejected with
   :class:`~pdfreader.exceptions.ImageConversionError` before the buffer is
   allocated. Gray and indexed samples of 1, 2 or 4 bits take a whole byte each
-  once converted, so a small stream can describe a very large bitmap. A
+  once converted, and image masks and CCITT images are decoded bit by bit, so a
+  small stream can describe a very large bitmap. A
   ``JBIG2Decode`` image is not decoded and is checked against the Pillow pixel
   limit instead.
 

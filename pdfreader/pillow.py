@@ -232,6 +232,8 @@ class PILImageMixin(object):
         elif filter in CCITT_FILTERS or self.ImageMask:
             if isinstance(size[0], int) and isinstance(size[1], int):
                 self._check_declared_size(size, (size[0] + 7) // 8 * size[1], len(self.filtered))
+            # self.decoded holds one list item per bit
+            self._check_pixel_buffer((len(self.filtered) * 8, 1))
             img = Image.frombytes("1", size, bitarray(self.decoded).tobytes())
         elif isinstance(colorspace, Array) and colorspace[0] == 'Indexed':
             # FlateDecode and others

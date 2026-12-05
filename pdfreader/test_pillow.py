@@ -507,6 +507,17 @@ class TestPixelBufferGuard(unittest.TestCase):
                 b" /Filter /FlateDecode", zlib.compress(bytes(25 * 200))).to_Pillow()
         self.assertEqual((pil.mode, pil.size), ("L", (200, 200)))
 
+    def test_image_mask_bits_are_checked(self):
+        # 400 bytes of data are 3200 bits, held as a list item each while decoding
+        data = zlib.compress(bytes(8 * 50))
+        image = xobject_image(
+            b"/Width 64 /Height 50 /ImageMask true /BitsPerComponent 1 /Filter /FlateDecode", data)
+        with mock.patch.object(limits, "MAX_DECODED_SIZE", 3000):
+            with self.assertRaises(ImageConversionError):
+                image.to_Pillow()
+        with mock.patch.object(limits, "MAX_DECODED_SIZE", 3200):
+            self.assertEqual(image.to_Pillow().size, (64, 50))
+
     def test_no_limit(self):
         with mock.patch.object(limits, "MAX_DECODED_SIZE", None):
             pil = xobject_image(
@@ -515,7 +526,7 @@ class TestPixelBufferGuard(unittest.TestCase):
         self.assertEqual(pil.size, (200, 200))
 
     def test_jbig2_and_masks_are_not_affected(self):
-        with mock.patch.object(limits, "MAX_DECODED_SIZE", 1000):
+        with mock.patch.object(limits, "MAX_DECODED_SIZE", 5000):
             pil = xobject_image(
                 b"/Width 2480 /Height 3508 /ColorSpace /DeviceGray /BitsPerComponent 1"
                 b" /Filter /JBIG2Decode", bytes(30000)).to_Pillow()

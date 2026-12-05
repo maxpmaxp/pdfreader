@@ -145,6 +145,11 @@ The "Observed" column was produced by damaging a copy of the bundled
        :class:`~pdfreader.exceptions.InvalidFilterError`
      - Read ``error.filter``. See :doc:`pdf-compatibility` for what is
        supported.
+   * - A JPEG or CCITT stream that cannot be decoded
+     - :class:`~pdfreader.exceptions.FilterException` (the base class of the
+       two rows above)
+     - Unlike Flate and the other simple filters, these do not return empty
+       data.
    * - A ``FlateDecode``, ``LZWDecode`` or ``RunLengthDecode`` stream that
        expands to more than 512 MiB (a decompression bomb)
      - :class:`~pdfreader.exceptions.FilterLimitError` (a
@@ -154,11 +159,6 @@ The "Observed" column was produced by damaging a copy of the bundled
    * - Arrays, dictionaries or strings nested more than 100 levels deep
      - :class:`~pdfreader.exceptions.ParserException`
      - Nothing to recover: real documents nest a few levels.
-   * - A JPEG or CCITT stream that cannot be decoded
-     - :class:`~pdfreader.exceptions.FilterException` (the base class of the
-       two rows above)
-     - Unlike Flate and the other simple filters, these do not return empty
-       data.
    * - Unsupported or damaged encryption
      - :class:`~pdfreader.exceptions.UnsupportedEncryptionError` or
        :class:`~pdfreader.exceptions.EncryptionException`

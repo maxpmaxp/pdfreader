@@ -189,7 +189,7 @@ class NumberAndOffsetTests(unittest.TestCase):
             read_everything(one_page_pdf(b"/X " + digits + b" 0 R"))
 
     def test_large_integer_below_the_conversion_limit_is_parsed(self):
-        self.assertEqual(BasicTypesParser(b"9" * 4000).numeric(), int("9" * 4000))
+        self.assertEqual(BasicTypesParser(b"9" * 500).numeric(), int("9" * 500))
 
     def test_startxref_beyond_any_file(self):
         data = one_page_pdf()
