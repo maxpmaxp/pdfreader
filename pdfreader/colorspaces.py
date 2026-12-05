@@ -259,6 +259,14 @@ class CalculatorFunction(Function):
                 raise ValueError("operand stack overflow")
 
     @staticmethod
+    def _limit(value):
+        """ PostScript integers have 32 bits; a result outside them becomes a real number, so
+            repeated squaring cannot grow an integer without bound (a real overflows to an error) """
+        if isinstance(value, int) and not isinstance(value, bool) and not -2 ** 31 <= value < 2 ** 31:
+            return float(value)
+        return value
+
+    @staticmethod
     def _int(value):
         if isinstance(value, bool) or not isinstance(value, int):
             if isinstance(value, float) and value == int(value):
@@ -273,11 +281,11 @@ class CalculatorFunction(Function):
             b = pop()
             a = pop()
             if op == 'add':
-                stack.append(a + b)
+                stack.append(self._limit(a + b))
             elif op == 'sub':
-                stack.append(a - b)
+                stack.append(self._limit(a - b))
             elif op == 'mul':
-                stack.append(a * b)
+                stack.append(self._limit(a * b))
             elif op == 'div':
                 stack.append(a / b)
             elif op == 'idiv':
@@ -300,7 +308,7 @@ class CalculatorFunction(Function):
                 a, b = self._int(a), self._int(b)
                 if abs(b) > 64:
                     raise ValueError("bitshift out of range")
-                stack.append(a << b if b >= 0 else a >> -b)
+                stack.append(self._limit(a << b if b >= 0 else a >> -b))
             elif isinstance(a, bool) and isinstance(b, bool):
                 stack.append({'and': a and b, 'or': a or b, 'xor': a != b}[op])
             else:
@@ -310,9 +318,9 @@ class CalculatorFunction(Function):
                     'log', 'cvi', 'cvr', 'not'):
             a = pop()
             if op == 'abs':
-                stack.append(abs(a))
+                stack.append(self._limit(abs(a)))
             elif op == 'neg':
-                stack.append(-a)
+                stack.append(self._limit(-a))
             elif op in ('ceiling', 'floor', 'round', 'truncate'):
                 if isinstance(a, int):
                     stack.append(a)

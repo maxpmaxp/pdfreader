@@ -485,6 +485,15 @@ class FunctionTest(unittest.TestCase):
             with self.subTest(program=program), self.assertRaises(ImageConversionError):
                 self.calculator(program, [1])
 
+    def test_repeated_squaring_does_not_grow_without_bound(self):
+        # 3 squared 40 times is 3^(2^40) as an integer; as a real it overflows to an error
+        for program in (b"{ 3 " + b"dup mul " * 40 + b"pop }", b"{ 3 " + b"dup add " * 2000 + b"pop }"):
+            with self.subTest(program=program[:20]):
+                try:
+                    self.calculator(program, [0], domain=[0, 1])
+                except ImageConversionError:
+                    pass
+
     def test_calculator_size_and_nesting_are_bounded(self):
         with self.assertRaises(ImageConversionError):
             self.calculator(b"{ " + b"1 " * 5000 + b"}", [1])
