@@ -129,10 +129,11 @@ of this version. Filters named in a ``/Filter`` array are applied in order.
        ``Stream.filtered``. ``to_Pillow()`` can still open a JPEG 2000 image
        when Pillow was built with OpenJPEG; JBIG2 images cannot be converted.
    * - ``Crypt``
-     - No
-     - Raises :class:`~pdfreader.exceptions.UnsupportedFilterError` when
-       ``filtered`` is read. Document-level decryption of strings and streams
-       (:ref:`compat-encryption`) does not use this filter entry.
+     - Yes
+     - Returns the data unchanged: strings and streams are decrypted while
+       the document is read (:ref:`compat-encryption`), before any filter
+       runs. A stream whose ``Crypt`` filter names ``Identity`` is not
+       decrypted.
    * - Any other name
      - No
      - Raises :class:`~pdfreader.exceptions.UnsupportedFilterError`; a filter
@@ -151,10 +152,10 @@ logged on standard error and never raise:
   b'Hello'
   >>> from pdfreader.exceptions import UnsupportedFilterError
   >>> try:
-  ...     apply_filter("Crypt", b"")
+  ...     apply_filter("NoSuchDecode", b"")
   ... except UnsupportedFilterError as error:
   ...     print(error.filter)
-  Crypt
+  NoSuchDecode
 
 .. _compat-encryption:
 
@@ -184,7 +185,9 @@ file, no password is needed.
      - RC4 (``V2``) or AES-128 (``AESV2``) crypt filters
        (``Identity`` is also honoured)
      - Supported. ``EncryptMetadata false`` is honoured: the metadata stream
-       is then left as stored.
+       is then left as stored. A missing ``StmF`` or ``StrF`` and the crypt
+       filter method ``None`` mean not encrypted, and a stream whose
+       ``Crypt`` filter names ``Identity`` is left as stored.
    * - 5
      - 5
      - AES-256 (``AESV3``)
@@ -204,7 +207,7 @@ file, no password is needed.
 
 A wrong or missing password raises
 :class:`~pdfreader.exceptions.InvalidPasswordError`. An encryption dictionary
-that is damaged (for example a missing ``CF`` entry) raises
+that is damaged (for example a missing ``O`` entry) raises
 :class:`~pdfreader.exceptions.EncryptionException`, the common base class of all
 three. Both the user and the owner password open a file.
 

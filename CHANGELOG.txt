@@ -1,7 +1,28 @@
 pdfreader 0.3.1.dev0 (unreleased)
 ---------------------------------
 
-No changes yet.
+Fixes
+~~~~~
+
+- text extraction: the streams of a ``/Contents`` array are joined with a
+  newline, so an operator ending one stream no longer fuses with the operand
+  starting the next one (text was dropped) and a trailing ``%`` comment no
+  longer swallows the first line of the next stream
+- encryption: open files whose ``/OE`` and ``/UE`` (revision 5) are hex
+  strings, whose ``/ID`` is a literal string, missing or empty, whose ``/P`` is
+  stored as an unsigned 32-bit number and whose revision 5 ``/O`` and ``/U``
+  are longer than 48 bytes (only the first 48 are defined)
+- encryption: a stream whose ``Crypt`` filter names ``Identity`` is no longer
+  decrypted, and the ``Crypt`` filter returns its data unchanged instead of
+  raising ``UnsupportedFilterError`` (decryption happens while the document is
+  read); a missing ``/StmF`` or ``/StrF`` means ``Identity`` and the crypt
+  filter method ``None`` means not encrypted
+- raise ``ParserException`` for a cyclic ``/Prev`` chain of cross-reference
+  sections and for a cyclic page ``/Parent`` chain instead of looping forever
+  with growing memory use
+- ``ObjStm`` streams and ``FontDescriptor`` dictionaries are wrapped in
+  ``ObjectStream`` and ``FontDescriptior`` (the class name keeps its spelling);
+  the dispatch used misspelled type names
 
 pdfreader 0.3.0
 ---------------

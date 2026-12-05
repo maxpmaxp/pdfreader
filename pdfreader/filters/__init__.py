@@ -62,4 +62,3 @@ def apply_filter(name, binary, params=None):
 # - dct
 # - jbig2
 # - jpx
-# - crypt

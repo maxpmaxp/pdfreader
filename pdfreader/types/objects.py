@@ -447,7 +447,7 @@ class CIDFont(DictBasedObject):
 
 
 class FontDescriptior(DictBasedObject):
-    """ Type = FontDescriptior
+    """ Type = FontDescriptor
     """
 
 
@@ -653,7 +653,7 @@ class OBJR(DictBasedObject):
 
 
 STREAM_BASED_OBJECTS = {
-    'ObjectStream': ObjectStream,
+    'ObjStm': ObjectStream,
     'XObject': XObject,
     'CMap': CMap,
     'Metadata': Metadata
@@ -672,7 +672,7 @@ DICT_OBJECTS = {
     'Font': Font,
     'Encoding': Encoding,
     'CIDFont': CIDFont,
-    'FontDescriptior': FontDescriptior,
+    'FontDescriptor': FontDescriptior,
     'Halftone': Halftone,
     'Outlines': Outlines,
     'Collection': Collection,
