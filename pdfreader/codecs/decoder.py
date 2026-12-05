@@ -88,6 +88,17 @@ def _get_cmap_encoding(font, cmap_resolver=None):
     return cmap, encoding
 
 
+def _is_control_text(text):
+    """True for text made of C0 or C1 control characters (no printable text).
+
+    >>> _is_control_text("\\x01"), _is_control_text("A"), _is_control_text("\\xe9")
+    (True, False, False)
+    """
+    return bool(text) and all(
+        ch < "\x20" or "\x7f" <= ch < "\xa0" for ch in text
+    )
+
+
 class BaseDecoder(object):
     def __init__(self, font, resolved=None):
         self._font = font
@@ -170,6 +181,18 @@ class CMAPDecoder(BaseDecoder):
         replacements = self._unmapped_replacements(s, on_unmapped)
         result = []
         offset = 0
+        code_lengths = self._code_lengths
+        fixed_width = None
+        if not self._source_code_lengths and len(self._mapped_code_lengths) == 1:
+            # No declared codespace and every mapped code has one width
+            # (the usual Identity-H font with a ToUnicode map): a string whose
+            # length is a multiple of that width is a sequence of such codes.
+            # Testing other widths would match the bytes of two neighbouring
+            # codes and shift every code after an unmapped one.
+            width = self._mapped_code_lengths[0]
+            if len(s) % width == 0:
+                fixed_width = width
+                code_lengths = self._mapped_code_lengths
         while offset < len(s):
             replacement = replacements.get(offset)
             if replacement is not None:
@@ -179,7 +202,7 @@ class CMAPDecoder(BaseDecoder):
                 continue
             remaining = len(s) - offset
             mapped = False
-            for code_length in self._code_lengths:
+            for code_length in code_lengths:
                 if code_length > remaining:
                     break
                 code = s[offset:offset + code_length]
@@ -193,27 +216,34 @@ class CMAPDecoder(BaseDecoder):
             if mapped:
                 continue
 
-            if remaining < 4:
+            if remaining < 4 and fixed_width is None:
                 result.append(
                     self._encoding_decoder.decode_hexstring(HexString(s[offset:]))
                 )
                 break
 
-            # Unmapped code. With declared codespace ranges it is consumed
-            # whole, so the codes that follow stay aligned; without them its
-            # width is unknown and it is read one byte at a time.
+            # Unmapped code. It is consumed whole when its width is known
+            # (declared codespace ranges, or one code width in the whole
+            # mapping), so the codes that follow stay aligned; otherwise it
+            # is read one byte at a time.
             if self._source_code_lengths:
                 code = self._source_code(s, offset)
+            elif fixed_width is not None:
+                code = s[offset:offset + fixed_width]
             else:
                 code = s[offset:offset + 2]
             # A code that is a Latin-1 character with leading zero bytes
             # (0041 is "A") decodes as that character. Any other multi-byte
             # code has no such reading, and decoding its bytes one by one
-            # would only produce unrelated characters.
+            # would only produce unrelated characters. A control character
+            # behind a zero byte (0001) is a glyph index, not text: it is
+            # dropped instead of leaking into the extracted text.
             if not code[:-2].strip("0") and code[-2:] != "00":
-                result.append(
-                    self._encoding_decoder.decode_hexstring(HexString(code[-2:]))
+                text = self._encoding_decoder.decode_hexstring(
+                    HexString(code[-2:])
                 )
+                if len(code) == 2 or not _is_control_text(text):
+                    result.append(text)
             offset += len(code)
 
         return "".join(result)

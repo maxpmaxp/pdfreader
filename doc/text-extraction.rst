@@ -147,7 +147,13 @@ custom resolver do not handle. The accepted values are exactly ``legacy``,
 example ``"warn"`` or ``"strict"``) raises ``ValueError``.
 
 ``legacy``
-  Preserve pdfreader's historical fallback. This is the default.
+  Preserve pdfreader's historical fallback. This is the default. A code that
+  the font's ``ToUnicode`` map does not cover is consumed whole, whatever its
+  width (the width of the codes in the map, or of the declared codespace
+  ranges), so the codes after it stay aligned. It is read as a Latin-1
+  character when it is a zero byte followed by a printable byte (``0041``
+  gives ``A``), and dropped when it has no such reading (``0001`` is a glyph
+  index, not a control character, and ``8041`` is not text).
 
 ``diagnose``
   Preserve the legacy fallback and collect structured diagnostics (it enables

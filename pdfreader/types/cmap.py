@@ -5,6 +5,9 @@ from .native import HexString
 
 _REPLACEMENT_CHARACTER = "\ufffd"
 
+# Largest number of codes ``CodespaceRanges.as_list`` builds.
+MAX_LISTED_CODES = 1 << 20
+
 
 def _utf16_units(hex_code: str):
     """Split a hexadecimal ``ToUnicode`` destination into UTF-16 code units.
@@ -84,6 +87,8 @@ class Range(object):
         False
         >>> HexString("000C") in Range("000a", "000f")
         True
+        >>> "ZZ" in Range("0A", "0F")
+        False
         >>> Range("000f", "000a")
         Traceback (most recent call last):
         ...
@@ -93,7 +98,13 @@ class Range(object):
         ...
         ValueError: Range bounds have different lengths: '00' and '000a'
         """
-        return len(item) == self.size and self.int_begin <= HexString(item).as_int <= self.int_end
+        if len(item) != self.size:
+            return False
+        try:
+            return self.int_begin <= HexString(item).as_int <= self.int_end
+        except ValueError:
+            # not a hexadecimal number: it is simply not in the range
+            return False
 
     def __repr__(self):
         return "<Range:{self.begin}-{self.end}>".format(self=self)
@@ -137,6 +148,10 @@ class MapRange(Range):
         Traceback (most recent call last):
         ...
         KeyError: '05'
+        >>> r["ZZ"]
+        Traceback (most recent call last):
+        ...
+        KeyError: 'ZZ'
         >>> r = MapRange("00", "04", 0x10FFFF)
         >>> r["00"]
         '\U0010ffff'
@@ -355,13 +370,28 @@ class CodespaceRanges(object):
 
     @property
     def as_list(self):
-        """
+        """List every code of the ranges, sorted and without duplicates.
+
+        A list is only built for at most ``MAX_LISTED_CODES`` codes, because
+        a range such as ``<00000000> <FFFFFFFF>`` has billions of them; use
+        ``len()`` and ``in`` for large ranges.
+
         >>> cr = CodespaceRanges()
         >>> cr.add(Range('02', '05'))
         >>> cr.add(Range(HexString("FA"), HexString("FF")))
         >>> cr.as_list
         ['02', '03', '04', '05', 'FA', 'FB', 'FC', 'FD', 'FE', 'FF']
+        >>> cr.add(Range('00000000', 'FFFFFFFF'))
+        >>> cr.as_list
+        Traceback (most recent call last):
+        ...
+        ValueError: 4294967306 codes are too many to list (maximum 1048576): use len() and "in"
         """
+        count = len(self)
+        if count > MAX_LISTED_CODES:
+            raise ValueError(
+                '{} codes are too many to list (maximum {}): '
+                'use len() and "in"'.format(count, MAX_LISTED_CODES))
         res = set()
         for r in self.ranges:
             int_range = sorted(list(range(r.int_begin, r.int_end + 1)))
@@ -369,14 +399,40 @@ class CodespaceRanges(object):
         return sorted(res)
 
     def __len__(self):
-        """
+        """Number of distinct codes, computed without listing them.
+
         >>> cr = CodespaceRanges()
         >>> cr.add(Range("02", "05"))
         >>> cr.add(Range(HexString("FA"), HexString("FF")))
         >>> len(cr)
         10
+
+        Overlapping ranges count once; codes of different lengths are
+        different codes.
+
+        >>> cr.add(Range("04", "07"))
+        >>> cr.add(Range("0004", "0007"))
+        >>> len(cr)
+        16
+        >>> cr.add(Range("00000000", "FFFFFFFF"))
+        >>> len(cr)
+        4294967312
         """
-        return len(self.as_list)
+        by_size = {}
+        for r in self.ranges:
+            by_size.setdefault(r.size, []).append((r.int_begin, r.int_end))
+        total = 0
+        for intervals in by_size.values():
+            intervals.sort()
+            start, end = intervals[0]
+            for begin, last in intervals[1:]:
+                if begin > end + 1:
+                    total += end - start + 1
+                    start, end = begin, last
+                elif last > end:
+                    end = last
+            total += end - start + 1
+        return total
 
     def __repr__(self):
         rr = repr(self.ranges)
@@ -451,7 +507,10 @@ class MappedCodespaceRanges(CodespaceRanges):
         if not values:
             return None
 
-        value = HexString(item).as_int
+        try:
+            value = HexString(item).as_int
+        except ValueError:
+            return None
         starts = self._interval_starts[len(item)]
         max_ends = self._interval_max_ends[len(item)]
         index = bisect_right(starts, value) - 1

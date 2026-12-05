@@ -78,7 +78,9 @@ class CMapDecoderTestCase(unittest.TestCase):
             on_unmapped=lambda code, **unused: unresolved.append(code),
         )
 
-        self.assertEqual(result, "A\x02\x03")
+        # the unmapped codes are reported; as legacy text they are glyph
+        # indexes with no printable reading and are not leaked as controls
+        self.assertEqual(result, "A")
         self.assertEqual(unresolved, [b"\x00\x02", b"\x00\x03"])
 
     def test_reports_variable_width_codes_without_splitting_bytes(self):
@@ -154,7 +156,7 @@ class CMapDecoderTestCase(unittest.TestCase):
             ),
         )
 
-        self.assertEqual(result, "\x01")
+        self.assertEqual(result, "")
         self.assertEqual(reports, [(b"\x00\x01", 1)])
 
     def test_unmapped_multi_byte_code_is_consumed_whole(self):
@@ -190,6 +192,42 @@ class CMapDecoderTestCase(unittest.TestCase):
         result = self.decoder(mappings, codespaces).decode_hexstring("000100420001")
 
         self.assertEqual(result, "ABA")
+
+
+    def test_unmapped_code_does_not_misalign_codes_without_codespace(self):
+        # 0041 is unmapped; the bytes 00 41 00 01 41 00 must stay two-byte
+        # codes. Reading them one byte at a time found the mapped code 4100
+        # across the boundary of 0041 and 0001.
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("0001", "0061"))
+        mappings.add(BFChar("4100", "0062"))
+
+        result = self.decoder(mappings).decode_hexstring("004100014100")
+
+        self.assertEqual(result, "Aab")
+
+    def test_unmapped_control_code_is_dropped_and_keeps_alignment(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("0002", "0061"))
+        mappings.add(BFChar("4100", "0062"))
+
+        result = self.decoder(mappings).decode_hexstring("000100024100")
+
+        self.assertEqual(result, "ab")
+
+    def test_unmapped_code_policies_see_the_same_codes(self):
+        mappings = MappedCodespaceRanges()
+        mappings.add(BFChar("0001", "0061"))
+        mappings.add(BFChar("4100", "0062"))
+        seen = []
+
+        result = self.decoder(mappings).decode_hexstring(
+            "004100014100",
+            on_unmapped=lambda code, **unused: seen.append(code) or "?",
+        )
+
+        self.assertEqual(result, "?ab")
+        self.assertEqual(seen, [b"\x00A"])
 
 
 class MappedCodespaceRangesIndexTestCase(unittest.TestCase):

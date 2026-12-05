@@ -371,7 +371,7 @@ class ToUnicodeTests(unittest.TestCase):
             self.strings(
                 b"1 beginbfrange\n<0001> <0003> [<0041> <0042>]\nendbfrange",
                 b"<000100020003> Tj"),
-            ["AB\x03"])
+            ["AB"])
 
     def test_lone_surrogates_never_reach_the_text(self):
         strings = self.strings(
