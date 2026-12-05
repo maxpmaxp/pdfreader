@@ -201,7 +201,10 @@ class PDFDocument(object):
                         to not fall into infinite loops
         """
         if not lazy:
-            active = set(visited) if visited else set()
+            active = set(
+                (ref.num, ref.gen) for ref in (visited or ())
+                if isinstance(ref, IndirectReference)
+            )
             return self._build_eager(obj, active, {}, 0)
 
         if isinstance(obj, IndirectReference):

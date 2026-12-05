@@ -2,6 +2,7 @@
 import io
 import logging
 import os
+import time
 import unittest
 
 from . import PDFDocument
@@ -265,6 +266,47 @@ class XrefRecoveryTest(unittest.TestCase):
         doc = open_pdf(junk + bytes(b.data))
         self.assertEqual(doc.root.Type, "Catalog")
         self.assertEqual(bytes(doc.locate_object(3, 0)), b"old")
+
+
+class RecoveryRobustnessTest(unittest.TestCase):
+    HEAD = (
+        b"%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n"
+        b"2 0 obj\n<</Type/Pages/Kids[]/Count 0>>\nendobj\n"
+    )
+    TAIL = b"trailer\n<</Root 1 0 R>>\nstartxref\n99999\n%%EOF"
+
+    def entries(self, data):
+        with self.assertLogs("pdfreader", level=logging.WARNING):
+            doc = open_pdf(data)
+        return doc.trailer.xrefs[0].in_use
+
+    def test_streams_without_endstream_are_scanned_in_linear_time(self):
+        body = b"".join(
+            b"%d 0 obj\n<</Length 5>>\nstream\nabcde\nendobj\n" % n
+            for n in range(10, 6010)
+        )
+        started = time.time()
+        in_use = self.entries(self.HEAD + body + self.TAIL)
+        self.assertLess(time.time() - started, 3)
+        self.assertIn(1, in_use)
+        self.assertIn(2, in_use)
+
+    def test_good_objects_after_a_damaged_one_are_kept(self):
+        data = self.HEAD + b"5 0 obj\n<</A [\n6 0 obj\n<<>>\nendobj\n" + self.TAIL
+        self.assertIn(6, self.entries(data))
+
+    def test_good_objects_after_damage_without_any_endobj(self):
+        data = self.HEAD + b"5 0 obj\n<</A [\n" + b"".join(
+            b"%d 0 obj\n<<>>\n" % n for n in range(6, 20)
+        ) + self.TAIL
+        self.assertIn(19, self.entries(data))
+
+    def test_trailer_keyword_met_by_the_brute_force_scan(self):
+        data = b"%PDF-1.4\n" + b"trailer\n<</Root 1 0 R /A [1 2]>>\n" * 3 + b"startxref\n0\n%%EOF"
+        try:
+            open_pdf(data)
+        except ParseException:
+            pass  # any PDFException, but no TypeError
 
 
 class RecoveredSamplesTest(unittest.TestCase):

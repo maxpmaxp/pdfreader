@@ -218,7 +218,7 @@ class PDFParser(BasicTypesParser):
                 # classic table followed by its trailer
                 xref = self.direct_xref()
                 self.maybe_spaces_or_comments()
-                params = self.trailer().params
+                params = PDFParser.trailer(self).params
                 stream_offset = self._prev_offset(params.get("XRefStm"), "XRefStm")
                 if stream_offset is not None:
                     xref = self._hybrid_section(xref, stream_offset + base)
@@ -415,7 +415,7 @@ class PDFParser(BasicTypesParser):
         elif self.current == b's':
             obj = self.startxref()
         elif self.current == b't':
-            obj = self.trailer()
+            obj = PDFParser.trailer(self)
         else:
             self.on_parser_error("Indirect object, startxref or trailer expected")
         return obj
@@ -544,8 +544,9 @@ _PLAIN_INTEGER_OBJECT = re.compile(
     br'[\x00\t\n\x0c\r ]+(\d{1,18})[\x00\t\n\x0c\r ]+endobj(?![^\x00\t\n\x0c\r %/<>\[\]()])'
 )
 _PLAIN_INTEGER_OBJECT_WINDOW = 96
+_LINE_BREAK = re.compile(br'[\r\n]+')
 # the start of an indirect object, as seen by the recovery scan
-_OBJECT_HEADER = re.compile(br'\d{1,10}[\x00\t\n\x0c\r ]+\d{1,5}[\x00\t\n\x0c\r ]+obj(?![A-Za-z])')
+_OBJECT_HEADER = re.compile(br'(\d{1,10})[\x00\t\n\x0c\r ]+(\d{1,5})[\x00\t\n\x0c\r ]+obj(?![A-Za-z])')
 
 
 class RegistryPDFParser(PDFParser):
@@ -582,6 +583,23 @@ class RegistryPDFParser(PDFParser):
         self.reset(self.header.offset)
         self.brute_force_state = self.get_state()
 
+    _recovering = False  # the recovery scan is running
+    _RECOVERY_SCAN_LIMIT = 65536
+
+    def _endstream_scan_limit(self):
+        # While recovering, a stream whose /Length is wrong must end before the next
+        # `endobj`; searching to the end of the file for every broken object is quadratic.
+        if not self._recovering:
+            return None
+        distance = self.buffer.find(b"endobj", max_bytes=self._RECOVERY_SCAN_LIMIT)
+        return distance + 6 if distance >= 0 else self._RECOVERY_SCAN_LIMIT
+
+    def _skip_line(self, position):
+        """ Moves to the first byte after the next line break following ``position`` """
+        window = self.buffer.peek_at(position, 4096)
+        match = _LINE_BREAK.search(window)
+        self.reset(position + (match.end() if match else max(len(window), 1)))
+
     def _recover_trailer(self, error):
         """ Rebuilds the cross-reference table by scanning the whole file.
 
@@ -599,6 +617,7 @@ class RegistryPDFParser(PDFParser):
         # no length lookups and no nested scans: /Length is only a hint here
         skip_lookup, self._skip_length_lookup = self._skip_length_lookup, True
         outer_bf_parsing, self._bf_parsing = self._bf_parsing, True
+        self._recovering = True
         try:
             self.reset(self.header.offset)
             while True:
@@ -608,13 +627,15 @@ class RegistryPDFParser(PDFParser):
                 position = self.buffer.position
                 head = self.buffer.peek_at(position, 48)
                 try:
-                    if _OBJECT_HEADER.match(head):
+                    header = _OBJECT_HEADER.match(head)
+                    if header:
                         try:
                             obj = PDFParser.indirect_object(self)
                         except (ParseException, FilterException):
-                            self.reset(position)
-                            if not self.buffer.skip_until(b"endobj"):
-                                break
+                            # keep the object (a broken one reads as null or is found by a
+                            # later scan) and look for a good one on the next line
+                            entries[int(header.group(1))] = (int(header.group(2)), position)
+                            self._skip_line(position)
                             continue
                         entries[obj.num] = (obj.gen, position)
                         value = obj.val
@@ -628,7 +649,7 @@ class RegistryPDFParser(PDFParser):
                         continue
                     if head.startswith(b"trailer"):
                         try:
-                            found = self.trailer().params
+                            found = PDFParser.trailer(self).params
                         except (ParseException, FilterException):
                             found = None
                         if found is not None:
@@ -639,12 +660,10 @@ class RegistryPDFParser(PDFParser):
                 except RecursionError:
                     pass
                 # not something known: continue with the next line
-                self.reset(position)
-                while not self.is_eof and not self.is_eol:
-                    self.next()
-                self.next()
+                self._skip_line(position)
         finally:
             self._skip_length_lookup = skip_lookup
+            self._recovering = False
             self._bf_parsing = outer_bf_parsing
 
         if not isinstance(params.get("Root"), IndirectReference):

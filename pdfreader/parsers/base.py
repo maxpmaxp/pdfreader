@@ -490,6 +490,10 @@ class BasicTypesParser(object):
             return None
         return length
 
+    def _endstream_scan_limit(self):
+        """ Most bytes to search for ``endstream`` when /Length is unusable (``None``: no limit) """
+        return None
+
     def _stream(self, d, declared_length=_UNSET):
         """
         Parses binary data which is part of Stream object itself
@@ -560,7 +564,7 @@ class BasicTypesParser(object):
             self.record_boundary_scan('endstream_fallbacks')
             err_state = self.get_state()
             self.set_state(state)
-            data = self.buffer.read_until(b'endstream')
+            data = self.buffer.read_until(b'endstream', max_bytes=self._endstream_scan_limit())
             if data is None:
                 self.set_state(err_state)
                 self.on_parser_error("endstream expected")
