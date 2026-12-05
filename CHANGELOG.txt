@@ -156,6 +156,30 @@ Fixes
   CR or CR LF inside a string reads as LF
 - ``ASCIIHexDecode`` decodes in linear time (2 MB took several seconds)
 
+Performance
+~~~~~~~~~~~
+
+Results are unchanged; only the time and, for page text, the complexity change.
+
+- the tokenizer scans whitespace, comments, numbers, names, tokens, hex strings
+  and string bodies in runs instead of one byte at a time, and a content
+  stream operator is no longer tokenized twice. Parsing large content streams
+  and page trees is up to 2.5x faster, rendering a page with a large content
+  stream up to 10x faster
+- ``LZWDecode`` is about 4x faster, ``RunLengthDecode`` about 8x, and the PNG
+  ``Sub`` and ``Up`` predictors and the 8 bit TIFF predictor are many times
+  faster; ``decoded`` of image masks is faster too
+- ``InlineImage.filtered`` keeps its result (up to 4 MiB) for as long as the
+  data and the filter entries are unchanged, so repeated ``to_Pillow()`` calls
+  decode only once
+- ``SimpleCanvas.text_content`` is built from pieces joined on demand, so a
+  page with tens of thousands of text operators takes linear instead of
+  quadratic time (80,000 ``Tj`` operators: 5.2 s to 1.9 s). The new
+  ``SimpleCanvas.append_text()`` adds text to ``text_content``; assigning to
+  ``text_content`` still works
+- the codec of a named encoding is looked up once per decoder, and
+  ``Codec.decode`` remembers the string of every code it has seen
+
 pdfreader 0.3.0
 ---------------
 

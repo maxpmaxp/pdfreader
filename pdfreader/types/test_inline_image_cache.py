@@ -33,7 +33,7 @@ class TestInlineImageFilteredCache(unittest.TestCase):
         self.assertEqual(decoder.call_count, 3)
 
     def test_large_results_are_not_kept(self):
-        with self.decodes() as decoder, mock.patch.object(content, 'MAX_CACHED_FILTERED_SIZE', 8):
+        with self.decodes() as decoder, mock.patch.object(content, '_MAX_CACHED_FILTERED_SIZE', 8):
             self.assertEqual(self.image.filtered, self.raw)
             self.assertEqual(self.image.filtered, self.raw)
         self.assertEqual(decoder.call_count, 2)
