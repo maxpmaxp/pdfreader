@@ -384,6 +384,11 @@ class ColorSpaceResolutionTest(unittest.TestCase):
         pil = images[0].to_Pillow(resources={'ColorSpace': {'Cs1': space}})
         self.assertEqual(rgb_pixels(pil), [(255, 255, 255), (255, 0, 0)])
 
+    def test_resource_may_rename_a_family_name(self):
+        images = inline_images(b"/W 1 /H 1 /CS /Lab /BPC 8", b"\x80")
+        pil = images[0].to_Pillow(resources={'ColorSpace': {'Lab': 'DeviceGray'}})
+        self.assertEqual(pixels(pil), [128])
+
     def test_unknown_name_is_an_error(self):
         images = inline_images(b"/W 1 /H 1 /CS /Cs1 /BPC 8", b"\0")
         for resources in (None, {}, {'ColorSpace': {}}):
@@ -471,6 +476,8 @@ class FunctionTest(unittest.TestCase):
             (b"{ dup 3 lt { 100 add } if }", [5], [5]),
             (b"{ 1 and }", [5], [1]),
             (b"{ 3 bitshift }", [1], [8]),
+            (b"{ pop -1 -1 bitshift 0 gt { 1 } { 0 } ifelse }", [0], [1]),  # zero bits are shifted in
+            (b"{ pop 1 31 bitshift 0 lt { 1 } { 0 } ifelse }", [0], [1]),  # 32 bit wrap around
             (b"{ 2 eq { 1 } { 0 } ifelse }", [2], [1]),
             (b"{ true false or { 1 } { 0 } ifelse }", [0], [1]),
         ]
@@ -537,6 +544,21 @@ class FunctionTest(unittest.TestCase):
         self.assertEqual(function([7]), [1, 0])
         with self.assertRaises(ImageConversionError):
             parse_function({'FunctionType': 2, 'Domain': [-1, 1], 'N': 0.5})
+
+    def test_range_must_match_the_outputs(self):
+        for kind in ({'FunctionType': 2, 'Domain': [0, 1], 'C0': [0, 0, 0], 'C1': [1, 1, 1], 'N': 1,
+                      'Range': [0, 1]},):
+            with self.assertRaises(ImageConversionError):
+                parse_function(kind)
+
+    def test_cubic_sampled_functions_are_not_read_as_linear(self):
+        data = bytes(4)
+        stream = Stream({'FunctionType': 0, 'Domain': [0, 1], 'Range': [0, 1], 'Size': [4], 'Order': 3,
+                         'BitsPerSample': 8, 'Length': 4}, data)
+        with self.assertRaises(ImageConversionError):
+            parse_function(stream)
+        stream.dictionary['Order'] = 1
+        parse_function(stream)
 
     def test_stitching_function_bounds(self):
         sub = {'FunctionType': 2, 'Domain': [0, 1], 'C0': [0], 'C1': [10], 'N': 1}

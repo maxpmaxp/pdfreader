@@ -109,10 +109,10 @@ class Function(object):
         clipped = [_clip(x, domain[2 * i], domain[2 * i + 1]) for i, x in enumerate(inputs)]
         try:
             outputs = self._evaluate(clipped)
+            if self.range:
+                outputs = [_clip(y, self.range[2 * i], self.range[2 * i + 1]) for i, y in enumerate(outputs)]
         except (ArithmeticError, ValueError, IndexError, TypeError) as error:
             raise _error("A function cannot be evaluated: {}".format(error)) from error
-        if self.range:
-            outputs = [_clip(y, self.range[2 * i], self.range[2 * i + 1]) for i, y in enumerate(outputs)]
         return outputs
 
 
@@ -201,12 +201,14 @@ _CALCULATOR_TOKEN = re.compile(rb'[{}]|%[^\r\n]*|[^\s{}%]+')
 
 
 def _parse_calculator(source):
-    tokens = _CALCULATOR_TOKEN.findall(source)
-    if len(tokens) > MAX_CALCULATOR_TOKENS:
-        raise _error("The PostScript calculator function is too long")
     stack = [[]]
     started = False
-    for token in tokens:
+    count = 0
+    for match in _CALCULATOR_TOKEN.finditer(source):
+        token = match.group()
+        count += 1
+        if count > MAX_CALCULATOR_TOKENS:
+            raise _error("The PostScript calculator function is too long")
         if token.startswith(b'%'):
             continue
         if token == b'{':
@@ -319,7 +321,9 @@ class CalculatorFunction(Function):
                 a, b = self._int(a), self._int(b)
                 if abs(b) > 64:
                     raise ValueError("bitshift out of range")
-                stack.append(self._limit(a << b if b >= 0 else a >> -b))
+                # 32 bit integers, zero bits are shifted in (also into a negative number)
+                shifted = ((a & 0xFFFFFFFF) << b if b >= 0 else (a & 0xFFFFFFFF) >> -b) & 0xFFFFFFFF
+                stack.append(shifted - (1 << 32) if shifted >= 1 << 31 else shifted)
             elif isinstance(a, bool) and isinstance(b, bool):
                 stack.append({'and': a and b, 'or': a or b, 'xor': a != b}[op])
             else:
@@ -404,6 +408,11 @@ class CalculatorFunction(Function):
             raise ValueError("unsupported operator {!r}".format(op))
 
 
+def _check_range(rng, outputs):
+    if rng is not None and len(rng) != 2 * outputs:
+        raise _error("The function Range has {} pairs for {} outputs".format(len(rng) // 2, outputs))
+
+
 def parse_function(obj, _depth=0, _budget=None):
     """ Function object of a PDF function dictionary or stream """
     if _budget is None:
@@ -434,6 +443,7 @@ def parse_function(obj, _depth=0, _budget=None):
         exponent = to_number(_entry(obj, 'N'), "The function N")
         if exponent != int(exponent) and domain[0] < 0:
             raise _error("The exponential function has a fractional exponent and a negative domain")
+        _check_range(rng, len(c0))
         return ExponentialFunction(domain, rng, c0, c1, exponent)
 
     if kind == 3:
@@ -449,6 +459,7 @@ def parse_function(obj, _depth=0, _budget=None):
         if any(b < a for a, b in zip(bounds, bounds[1:])) or (
                 bounds and (bounds[0] < domain[0] or bounds[-1] > domain[1])):
             raise _error("The Bounds of a stitching function are not ascending within its Domain")
+        _check_range(rng, functions[0].n_out)
         return StitchingFunction(domain, rng, functions, bounds, encode)
 
     if kind == 0:
@@ -469,6 +480,8 @@ def parse_function(obj, _depth=0, _budget=None):
             v for s in size for v in (0.0, s - 1.0)]
         decode = _entry(obj, 'Decode')
         decode = _numbers(decode, "The function Decode", len(rng)) if decode is not None else list(rng)
+        if _entry(obj, 'Order') == 3 and any(count >= 4 for count in size):
+            raise _error("A sampled function with cubic interpolation (Order 3) is not supported")
         outputs = len(rng) // 2
         needed_bits = outputs * bits
         for s in size:
@@ -635,9 +648,9 @@ def resolve_colorspace(cs, named=None, _depth=0):
         name = _expand(cs)
         if name in DEVICE_KINDS:
             return DeviceSpace(DEVICE_KINDS[name], name)
-        if name in ('Pattern', 'Indexed', 'Separation', 'DeviceN', 'Lab', 'ICCBased'):
-            raise _error("The colour space {} cannot be used as a plain name".format(name))
         found = named(cs) if named is not None else None
+        if found is None and name in ('Pattern', 'Indexed', 'Separation', 'DeviceN', 'Lab', 'ICCBased'):
+            raise _error("The colour space {} cannot be used as a plain name".format(name))
         if found is None:
             raise _error("Unknown colour space name {!r}".format(cs),
                          "skip the image or pass the page resources to to_Pillow(resources=...)")

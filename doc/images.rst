@@ -91,7 +91,7 @@ Last filter ``CCITTFaxDecode``, or        Mode ``1`` (1 bit per pixel) built
                                           ``DeviceGray``.
 ``ICCBased``                              Chosen by component count ``N``: 1,
                                           3 or 4 map to gray, RGB or CMYK. The
-                                          ICC profile is ignored. An
+                                          ICC profile and its ``Range`` are ignored. An
                                           ``Alternate`` that is ``Lab`` with
                                           ``N`` 3 is honoured, any other
                                           alternate is ignored.
@@ -106,8 +106,8 @@ Last filter ``CCITTFaxDecode``, or        Mode ``1`` (1 bit per pixel) built
 ``Separation``, ``DeviceN``               One component: mode ``P`` whose
                                           palette holds the colour of every
                                           tint. Several components: mode
-                                          ``RGB``, every distinct colour is
-                                          converted once. The tint transform
+                                          ``RGB``, colours are converted
+                                          once while they stay in a cache. The tint transform
                                           takes the colour to the alternate
                                           space, which is converted to RGB
                                           (functions of types 0, 2, 3 and 4,
@@ -161,13 +161,13 @@ Other limits to know about:
   This is the formula of the standard, not a colour-managed conversion: it
   differs from Pillow's ``image.convert("RGB")`` of a CMYK image.
 * Tint transform functions: sampled (type 0, multilinear interpolation, at most
-  4 inputs), exponential (type 2), stitching (type 3) and PostScript calculator
+  4 inputs; ``Order 3`` with 4 or more samples in a dimension is an error), exponential (type 2), stitching (type 3) and PostScript calculator
   (type 4). The calculator has no loops and is bounded (4096 tokens, 100 stack
   entries, 32 nested blocks, 32-bit integers); an unsupported operator or an error while it runs
   raises :class:`~pdfreader.exceptions.ImageConversionError`. A ``DeviceN`` space has at most
   32 colorants. A colour space of
-  several components converts every distinct pixel colour once, so an image with
-  very many distinct colours takes time in proportion to their number, about a
+  several components reuses the conversion of a colour while it is in a bounded cache,
+  so an image with very many distinct colours takes time in proportion to their number, about a
   few microseconds each for a simple function.
 * If the decoded data is shorter or longer than the size implied by the
   width, height and mode, the converter pads with zeros or truncates instead

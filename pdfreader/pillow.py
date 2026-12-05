@@ -401,10 +401,10 @@ class PILImageMixin(object):
                     "The JPEG image has {} components but its {} colour space {}; "
                     "recovery_action: skip the image".format(bands, space.name, space.n)
                 )
+            self._check_pixel_buffer(img.size, max(bands, 3))
             samples = img.tobytes()
             if img.mode == 'CMYK':
                 samples = samples.translate(_INVERT_BYTES)  # the stored samples
-            self._check_pixel_buffer(img.size, 3)
             return self._from_samples(space, samples, img.size, 8, self._decode_pairs(bands))
         return self._decode_device_image(img, self._decode_pairs(bands), bands, jpeg=True)
 
