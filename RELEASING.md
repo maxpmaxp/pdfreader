@@ -90,7 +90,7 @@ Dry run before tagging, from the release commit on `master`:
 Without `--version` the development version in `pdfreader/__init__.py` is
 expected. `--python PYTHON` selects the interpreter and `--dist DIR` keeps the
 built files. The **Release check** workflow (Actions tab, **Run workflow**,
-optional `version` input) runs the same script on Python 3.9 and 3.14.
+optional `version` input) runs the same script on Python 3.10 and 3.14.
 
 The publishing workflow runs this script in a `verify` job first; its `deploy`
 job needs `verify` and uploads exactly the files that were verified.
