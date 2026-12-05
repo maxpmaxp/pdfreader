@@ -178,6 +178,13 @@ class InlineImageParser(BasicTypesParser):
                     1 if self.current in WHITESPACES else 0)
                 if length == expected:
                     return position, not strict
+                if self.buffer.peek_at(position + 2, 1) == b'\x00':
+                    # EI + NUL is accepted as a separator only when the
+                    # data length is the one the dictionary implies;
+                    # otherwise it is more likely inside binary data
+                    self.record_boundary_scan('inline_image_candidates_rejected')
+                    search_position = position + 2
+                    continue
             if strict:
                 if fallback_position is not None and \
                         self._span_looks_like_content_stream(

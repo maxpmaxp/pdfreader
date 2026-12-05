@@ -272,6 +272,11 @@ class InlineImageEndTestCase(QuietTestCase):
             result = self.images(head + tail)
             self.assertEqual(result[0], ("InlineImage", b"\x80"), tail)
 
+    def test_nul_after_ei_inside_data_of_known_length_is_data(self):
+        data = b"a EI\x00b"
+        source = b"BI /W 6 /H 1 /CS /G /BPC 8 ID " + data + b" EI Q"
+        self.assertEqual(self.images(source)[0], ("InlineImage", data))
+
     def test_nul_after_other_white_space_is_still_binary_data(self):
         source = b"BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI \x00\x01 xx EI Q"
         self.assertEqual(self.images(source)[0][0], "InlineImage")

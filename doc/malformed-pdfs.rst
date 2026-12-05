@@ -332,10 +332,9 @@ This also applies when ``/Length`` is an indirect reference that resolves to
 such a value. In every other case, including a missing ``/Length``, a reference
 to an object that does not exist, a reference chain or cycle, and a length that
 is too large, the parser scans for ``endstream`` instead and returns the data
-found before it. A stream with no ``endstream`` at all cannot be parsed: it is
-reported as a parser error internally and the object is then treated as
-missing (``None``, as in the previous section), so opening the document still
-succeeds and the failure shows up when you read that object.
+found before it. A stream with no ``endstream`` at all is recovered with a
+logged warning (see "Lenient readings" below): the declared ``/Length`` when it
+ends before ``endobj``, else the bytes up to ``endobj`` or the end of the file.
 
 Two attributes tell what happened, whichever way the length was found (direct
 value, quick read of a plain integer object, full object lookup, or scanning):
