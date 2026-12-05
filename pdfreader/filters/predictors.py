@@ -1,4 +1,7 @@
 import logging
+import sys
+from array import array
+from itertools import accumulate
 log = logging.getLogger(__name__)
 
 from ..exceptions import FilterLimitError, UnsupportedFilterError
@@ -19,6 +22,22 @@ def _paeth(left, above, upper_left):
     if above_distance <= upper_left_distance:
         return above
     return upper_left
+
+
+def _add_modulo_256(first, second):
+    """ Sum of two equally long byte strings, every byte modulo 256 (no carry between bytes) """
+    size = len(first)
+    low = int.from_bytes(b"\x7f" * size, "big")
+    high = low ^ int.from_bytes(b"\xff" * size, "big")
+    first, second = int.from_bytes(first, "big"), int.from_bytes(second, "big")
+    return (((first & low) + (second & low)) ^ ((first ^ second) & high)).to_bytes(size, "big")
+
+
+def _running_sum_modulo_256(values):
+    """ Every byte plus all the bytes before it, modulo 256 """
+    sums = array("Q", accumulate(values)).tobytes()
+    # the lowest byte of every 8 byte sum
+    return sums[::8] if sys.byteorder == "little" else sums[7::8]
 
 
 def _whole_rows(data, row_size, predictor):
@@ -42,8 +61,9 @@ def _remove_tiff_predictor(data, row_length, columns, colors, bits_per_component
     result = bytearray(data)
     if bits_per_component == 8:
         for start in range(0, len(result), row_length):
-            for i in range(start + colors, start + row_length):
-                result[i] = (result[i] + result[i - colors]) & 255
+            for color in range(min(colors, row_length)):
+                end = start + row_length
+                result[start + color:end:colors] = _running_sum_modulo_256(result[start + color:end:colors])
     elif bits_per_component == 16:
         step = 2 * colors
         for start in range(0, len(result), row_length):
@@ -122,32 +142,50 @@ def _remove_png_predictor(data, predictor, columns, colors, bits_per_component, 
         return b''
     row_size = row_length + 1
     bytes_per_pixel = max(1, (colors * bits_per_component + 7) // 8)
-    previous = bytearray(row_length)
+    previous = bytes(row_length)
     result = bytearray()
     for i in range(0, len(data), row_size):
         filter_type = data[i]
-        row = bytearray(data[i + 1:i + row_size])
+        row = data[i + 1:i + row_size]
         if filter_type > 4:
             log.debug(
                 "Unexpected predictor {} in row {}. Expected value {}, columns {}"
                 .format(filter_type + 10, i, predictor, columns)
             )
-        else:
-            for column, value in enumerate(row):
-                left = row[column - bytes_per_pixel] \
-                    if column >= bytes_per_pixel else 0
-                above = previous[column]
-                upper_left = previous[column - bytes_per_pixel] \
-                    if column >= bytes_per_pixel else 0
-                if filter_type == 1:
-                    value += left
-                elif filter_type == 2:
-                    value += above
-                elif filter_type == 3:
-                    value += (left + above) // 2
-                elif filter_type == 4:
-                    value += _paeth(left, above, upper_left)
-                row[column] = value & 255
+        elif filter_type == 1:
+            row = bytearray(row)
+            for first in range(min(bytes_per_pixel, len(row))):
+                row[first::bytes_per_pixel] = _running_sum_modulo_256(row[first::bytes_per_pixel])
+        elif filter_type == 2:
+            row = _add_modulo_256(row, previous[:len(row)])
+        elif filter_type in (3, 4):
+            row = _remove_average_or_paeth(bytearray(row), previous, bytes_per_pixel, filter_type == 4)
         result.extend(row)
         previous = row
     return bytes(result)
+
+
+def _remove_average_or_paeth(row, previous, bytes_per_pixel, paeth):
+    """ PNG filters Average and Paeth, which depend on the already restored left neighbour """
+    for column in range(min(bytes_per_pixel, len(row))):
+        above = previous[column]
+        row[column] = (row[column] + (_paeth(0, above, 0) if paeth else above // 2)) & 255
+    for column in range(bytes_per_pixel, len(row)):
+        left = row[column - bytes_per_pixel]
+        above = previous[column]
+        if paeth:
+            upper_left = previous[column - bytes_per_pixel]
+            estimate = left + above - upper_left
+            left_distance = abs(estimate - left)
+            above_distance = abs(estimate - above)
+            upper_left_distance = abs(estimate - upper_left)
+            if left_distance <= above_distance and left_distance <= upper_left_distance:
+                predicted = left
+            elif above_distance <= upper_left_distance:
+                predicted = above
+            else:
+                predicted = upper_left
+        else:
+            predicted = (left + above) // 2
+        row[column] = (row[column] + predicted) & 255
+    return row
