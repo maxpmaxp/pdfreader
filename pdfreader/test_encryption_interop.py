@@ -1,6 +1,7 @@
 """Encrypted files written by other producers: value types, defaults and Crypt filters."""
 import hashlib
 import io
+import logging
 import struct
 import unittest
 
@@ -246,6 +247,24 @@ class AesFramingTests(unittest.TestCase):
     """Empty and truncated AES data is read leniently; see ``_aes_cbc_decrypt``."""
     LOGGER = "pdfreader.securityhandler"
 
+    def assertNoLogs(self, call):
+        """Runs ``call`` and fails if it logs a warning; returns its result (3.6 has no assertNoLogs)."""
+        logger = logging.getLogger(self.LOGGER)
+        records = []
+
+        class Collector(logging.Handler):
+            def emit(self, record):
+                records.append(record)
+
+        collector = Collector(level=logging.WARNING)
+        logger.addHandler(collector)
+        try:
+            result = call()
+        finally:
+            logger.removeHandler(collector)
+        self.assertEqual(records, [])
+        return result
+
     def handlers(self):
         encrypt, _ = _v4_dictionary(method="AESV2", stmf="StdCF", strf="StdCF")
         v4 = security_handler_factory([String(FILE_ID)], encrypt, b"")
@@ -271,9 +290,7 @@ class AesFramingTests(unittest.TestCase):
                 self.assertEqual(self.stream(handler, b"").val.stream, b"")
                 self.assertEqual(self.decrypt(handler, String(b"")), b"")
                 self.assertEqual(self.decrypt(handler, HexString("")), b"")
-                with self.assertRaises(AssertionError):  # no warning for empty data
-                    with self.assertLogs(self.LOGGER, level="WARNING"):
-                        self.decrypt(handler, String(b""))
+                self.assertNoLogs(lambda: self.decrypt(handler, String(b"")))
 
     def test_data_shorter_than_the_iv_is_empty_with_a_warning(self):
         for handler, _ in self.handlers():
@@ -308,9 +325,8 @@ class AesFramingTests(unittest.TestCase):
     def test_exact_blocks_do_not_warn(self):
         for handler, key in self.handlers():
             data = pkcs7_encrypt(key, b"\x33" * 16, b"x" * 32)
-            with self.assertRaises(AssertionError):
-                with self.assertLogs(self.LOGGER, level="WARNING"):
-                    self.assertEqual(self.stream(handler, data).val.stream, b"x" * 32)
+            result = self.assertNoLogs(lambda: self.stream(handler, data))
+            self.assertEqual(result.val.stream, b"x" * 32)
 
     def test_wrong_password_is_still_rejected(self):
         # leniency applies to the data, never to authentication
