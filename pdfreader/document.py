@@ -177,9 +177,19 @@ class PDFDocument(object):
             res = self.locate_encrypt_by_ref(obj) if isinstance(obj, IndirectReference) else obj
         return res
 
+    #: nesting depth of :meth:`build` with ``lazy=False`` below which references
+    #: are left unresolved (a chain of references can be arbitrarily long)
+    max_build_depth = 200
+
     def build(self, obj, visited=None, lazy=True):
         """
         Resolves all indirect references for the object.
+
+        With ``lazy=False`` the result is a deep copy: cached objects are never
+        modified. A reference that leads back to an object being built (a
+        ``/Parent`` pointing at a page tree node, a self-referencing array...)
+        and any reference nested deeper than :attr:`max_build_depth` is left as
+        an :class:`~pdfreader.types.native.IndirectReference`.
 
         :param obj: an object from the document
         :type obj: one of supported PDF types
@@ -190,42 +200,70 @@ class PDFDocument(object):
         :param visited: Shouldn't be used. Internal param containing already resolved objects
                         to not fall into infinite loops
         """
-        log.debug("Buliding {}".format(obj))
-        if visited is None:
-            visited = []
+        if not lazy:
+            active = set(
+                (ref.num, ref.gen) for ref in (visited or ())
+                if isinstance(ref, IndirectReference)
+            )
+            return self._build_eager(obj, active, {}, 0)
 
-        if lazy and isinstance(obj, IndirectReference):
-            return self.obj_by_ref(obj)
-
-        on_return = None
         if isinstance(obj, IndirectReference):
-            if obj not in visited:
-                visited.append(obj)
-                on_return = visited.pop
-                obj = self.obj_by_ref(obj)
-
-        # resolve subsequent references for Arrays, Dictionaries and Streams
-        if isinstance(obj, Array):
-            if lazy:
-                obj = obj_factory(self, obj)
-            else:
-                obj = [self.build(o, visited, lazy) for o in obj]
-        elif isinstance(obj, Dictionary):
-            if not lazy:
-                obj = {k: self.build(o, visited, lazy) for k, o in obj.items()}
-            obj = obj_factory(self, obj)
-        elif isinstance(obj, Stream):
-            if not lazy:
-                obj.dictionary = {k: (self.build(o, visited, lazy)) for k, o in obj.dictionary.items()}
+            return self.obj_by_ref(obj)
+        if isinstance(obj, (Array, Dictionary, Stream)):
             obj = obj_factory(self, obj)
         elif isinstance(obj, IndirectObject):
             # normally this shouldn't happen, but ponentially we can build it
             log.warning("Attempt to build an indirect object. Possibly a bug.")
             obj = self.build(obj.val, visited, lazy)
-
-        if on_return:
-            on_return()
         return obj
+
+    def _build_eager(self, obj, active, done, depth):
+        """ Copy of ``obj`` with the references resolved. ``active`` holds the references and
+            the ``id()`` of the containers being built, ``done`` the finished references. """
+        if isinstance(obj, IndirectReference):
+            key = (obj.num, obj.gen)
+            if key in done:
+                return done[key]
+            if key in active or depth >= self.max_build_depth:
+                return obj
+            active.add(key)
+            try:
+                result = self._build_eager(self.obj_by_ref(obj), active, done, depth + 1)
+            finally:
+                active.discard(key)
+            done[key] = result
+            return result
+        if isinstance(obj, IndirectObject):
+            log.warning("Attempt to build an indirect object. Possibly a bug.")
+            return self._build_eager(obj.val, active, done, depth)
+        if not isinstance(obj, (Array, Dictionary, Stream)):
+            return obj
+
+        identity = id(obj)
+        if identity in active:
+            return obj
+        active.add(identity)
+        try:
+            if isinstance(obj, Array):
+                # the raw items: iterating an ArrayBasedObject resolves them one by one
+                items = [
+                    self._build_eager(item, active, done, depth + 1)
+                    for item in list.__iter__(obj)
+                ]
+                return items
+            if isinstance(obj, Dictionary):
+                items = {
+                    k: self._build_eager(v, active, done, depth + 1)
+                    for k, v in dict.items(obj)
+                }
+                return obj_factory(self, items)
+            items = {
+                k: self._build_eager(v, active, done, depth + 1)
+                for k, v in obj.dictionary.items()
+            }
+            return obj_factory(self, Stream(items, obj.stream, obj.declared_length))
+        finally:
+            active.discard(identity)
 
     def locate_object(self, num, gen):
         return self.parser.locate_object(num, gen)
@@ -362,18 +400,23 @@ class PDFDocument(object):
 
         :return: dict, if metadata exists `None` otherwise.
         """
-        res = None
         info = self.trailer.info
-        if info:
+        if isinstance(info, IndirectReference):
             res = self.locate_object(info.num, info.gen)
-            for k, v in res.items():
-                if isinstance(v, bytes):
-                    try:
-                        res[k] = v.decode()
-                        if k in ('CreationDate', 'ModDate'):
-                            res[k] = from_pdf_datetime(res[k])
-                    except (UnicodeDecodeError, ValueError, TypeError):
-                        pass
+        else:
+            res = info
+        if not isinstance(res, Dictionary):
+            # a missing, null or otherwise malformed /Info has no metadata
+            return None
+        res = dict(res)
+        for k, v in res.items():
+            if isinstance(v, bytes):
+                try:
+                    res[k] = v.decode()
+                    if k in ('CreationDate', 'ModDate'):
+                        res[k] = from_pdf_datetime(res[k])
+                except (UnicodeDecodeError, ValueError, TypeError):
+                    pass
         return res
 
 

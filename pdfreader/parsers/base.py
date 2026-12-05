@@ -474,6 +474,10 @@ class BasicTypesParser(object):
             return None
         return length
 
+    def _endstream_scan_limit(self):
+        """ Most bytes to search for ``endstream`` when /Length is unusable (``None``: no limit) """
+        return None
+
     def _stream(self, d, declared_length=_UNSET):
         """
         Parses binary data which is part of Stream object itself
@@ -544,7 +548,7 @@ class BasicTypesParser(object):
             self.record_boundary_scan('endstream_fallbacks')
             err_state = self.get_state()
             self.set_state(state)
-            data = self.buffer.read_until(b'endstream')
+            data = self.buffer.read_until(b'endstream', max_bytes=self._endstream_scan_limit())
             if data is None:
                 self.set_state(err_state)
                 self.on_parser_error("endstream expected")
@@ -696,22 +700,22 @@ class BasicTypesParser(object):
                         if self.current is None or self.current not in b"01234567":
                             break
                         code += self.next()
-                    icode = int(code, 8)
-                    # 8 bits values are allowed only
-                    if icode <= 255:
-                        val += bytes([icode])
-                    else:
-                        # leave as is
-                        val += b"\\" + code
+                    # high-order overflow is ignored (ISO 32000-1, 7.3.4.2)
+                    val += bytes([int(code, 8) & 0xFF])
                 elif ch in EOL:
                     # multiline string - just skip
                     self.prev()
                     self.eol()
                 else:
-                    # unescape or leave as is
-                    val += STRING_ESCAPED.get(ch) or (b"\\" + ch)
+                    # a reverse solidus before any other character is ignored
+                    val += STRING_ESCAPED.get(ch, ch)
             elif ch == b')':
                 break
+            elif ch == CR:
+                # a raw CR or CR LF inside a string reads as a single LF
+                if self.current == LF:
+                    self.next()
+                val += LF
             else:
                 val += ch
         return String(val)

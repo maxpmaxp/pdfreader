@@ -14,6 +14,22 @@ class TestBasicTypesParser(unittest.TestCase):
                 BasicTypesParser(source, 0).string()
             self.assertTrue(caught.exception.recovery_action)
 
+    def string(self, source):
+        return BasicTypesParser(source, 0).string()
+
+    def test_unknown_escape_drops_the_reverse_solidus(self):
+        self.assertEqual(self.string(b'(a\\qb \\8 \\9 \\z)'), b'aqb 8 9 z')
+
+    def test_octal_overflow_is_ignored(self):
+        self.assertEqual(self.string(b'(\\400|\\401|\\777|\\377)'), b'\x00|\x01|\xff|\xff')
+        self.assertEqual(self.string(b'(\\4000)'), b'\x000')
+
+    def test_raw_line_breaks_read_as_line_feed(self):
+        self.assertEqual(self.string(b'(a\rb\r\nc\nd\n\re)'), b'a\nb\nc\nd\n\ne')
+
+    def test_escaped_line_breaks_are_still_continuations(self):
+        self.assertEqual(self.string(b'(a\\\r\nb\\\rc\\\nd)'), b'abcd')
+
     def test_comment_may_end_at_eof(self):
         parser = BasicTypesParser(b'%comment without trailing newline', 0)
 

@@ -119,6 +119,42 @@ Fixes
   ``/ImageMask false`` as they do for ``/IM false`` (they returned ``None``)
 - documentation: a Flate or LZW stream with a predictor bounds memory with
   ``MAX_DECODED_SIZE`` but can still cost CPU time up to that size
+- cross-reference structure: the ``/XRefStm`` stream of a hybrid-reference file
+  is read (its entries replace the free entries of that section's table, so an
+  object superseded through it is no longer lost), and each section of a
+  ``/Prev`` chain is detected as a classic table or a cross-reference stream, so
+  mixed chains open
+- a damaged ``startxref``, table or ``trailer`` (an offset off by a byte or past
+  the end, a wrong subsection count, a missing ``trailer`` or ``startxref``,
+  more than 1024 bytes after ``%%EOF``, a truncated file) no longer fails with
+  ``Invalid numeric token`` or ``xref expected``: the table is rebuilt by
+  scanning the file and a warning is logged. ``ParserException`` is raised only
+  when no trailer, cross-reference stream dictionary or catalog is found. A
+  cyclic ``/Prev`` chain still raises. Offsets counted from the header (junk
+  before ``%PDF-``) are followed, and the header has to start, not end, within
+  the first 1024 bytes
+- ``PDFDocument.build(obj, lazy=False)`` no longer raises ``RecursionError`` on
+  a page (``/Parent``/``/Kids`` cycle) or on self-referencing arrays,
+  dictionaries and streams, no longer modifies the cached stream object, and
+  expands shared objects once; a reference that closes a cycle (or is nested
+  deeper than ``PDFDocument.max_build_depth``) stays an ``IndirectReference``
+- document objects: names that start with ``__`` are no longer attributes (they
+  were ``None``), so ``copy.copy``, ``copy.deepcopy`` and ``hasattr`` behave;
+  copies share the document, pickling raises a clear ``TypeError``; comparing
+  an ``IndirectReference``, ``IndirectObject``, ``Stream``, ``StartXRef`` or
+  ``Trailer`` with an object of another type gives ``False`` instead of
+  ``AttributeError``, and references and indirect objects are hashable
+- ``PDFDocument.metadata`` returns ``None`` instead of raising ``AttributeError``
+  for a malformed ``/Info`` (missing, null, integer or array object, or a direct
+  non-dictionary) and the direct dictionary for a direct ``/Info``; it no longer
+  modifies the cached object
+- the command-line interface counts the pages the page tree really has instead
+  of trusting the root ``/Count`` (a wrong, zero, negative or huge count gave
+  wrong reports, "page N does not exist" or hundreds of megabytes)
+- literal strings: ``\q`` is ``q`` (a reverse solidus before any other
+  character is ignored), octal codes above ``\377`` wrap modulo 256 and a raw
+  CR or CR LF inside a string reads as LF
+- ``ASCIIHexDecode`` decodes in linear time (2 MB took several seconds)
 
 pdfreader 0.3.0
 ---------------

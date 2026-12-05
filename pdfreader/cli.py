@@ -21,6 +21,8 @@ from .types.native import IndirectReference, Stream
 from .types.objects import Page, PageTreeNode
 from .viewer import PageDoesNotExist, SimplePDFViewer
 
+log = logging.getLogger(__name__)
+
 
 SCHEMA = "pdfreader.cli"
 SCHEMA_VERSION = 2
@@ -411,11 +413,18 @@ def _page_summary(viewer, number):
 
 
 def _page_count(viewer):
-    pages = getattr(viewer.doc.root, "Pages", None)
-    count = getattr(pages, "Count", None)
-    if type(count) is int:
-        return count
-    return sum(1 for _ in viewer.doc.pages())
+    """Number of pages reachable through the page tree.
+
+    The declared root ``/Count`` is not trusted: it may be wrong, negative or
+    huge. Pages are counted one at a time, without keeping them.
+    """
+    count = 0
+    try:
+        for _ in viewer.doc.pages():
+            count += 1
+    except PDFException as error:
+        log.warning("The page tree is damaged after page %d: %s", count, error)
+    return count
 
 
 def _diagnostic_summary(diagnostic):

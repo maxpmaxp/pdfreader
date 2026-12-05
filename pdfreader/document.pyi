@@ -35,6 +35,8 @@ class PDFDocument:
     @property
     def encrypt(self) -> Optional[Any]: ...
 
+    max_build_depth: int
+
     def build(
         self,
         obj: Any,

@@ -71,6 +71,7 @@ def apply_filter_multi(filters, binary, params):
 
 
 _DECLARED_FROM_DICTIONARY = object()
+_STREAM_INTERNALS = frozenset(('dictionary', 'stream', 'declared_length', 'doc', '_cache'))
 
 
 class Stream(object):
@@ -154,13 +155,22 @@ class Stream(object):
         return self.get('Filter'), self.dictionary.get("DecodeParms")
 
     def __eq__(self, other):
+        if not isinstance(other, Stream):
+            return NotImplemented
         return self.dictionary == other.dictionary and self.stream == other.stream
+
+    __hash__ = None  # mutable
 
     @classmethod
     def from_stream(cls, other):
         return cls(other.dictionary, other.stream, other.declared_length)
 
     def __getattr__(self, item):
+        # Only dictionary keys are attributes: dunder names (copy, pickle and other
+        # protocols probe for them) and the internals of an object that is not
+        # initialised yet (``__new__`` without ``__init__``) are not.
+        if item.startswith('__') or item in _STREAM_INTERNALS:
+            raise AttributeError(item)
         return self.dictionary.get(item)
 
 
@@ -183,7 +193,12 @@ class IndirectReference(object):
         return "<IndirectReference:n={self.num},g={self.gen}>".format(self=self)
 
     def __eq__(self, other):
+        if not isinstance(other, (IndirectReference, IndirectObject)):
+            return NotImplemented
         return self.num == other.num and self.gen == other.gen
+
+    def __hash__(self):
+        return hash((self.num, self.gen))
 
 
 class IndirectObject(object):
@@ -212,7 +227,12 @@ class IndirectObject(object):
         return "<IndirectObject:n={self.num},g={self.gen},v={val}>".format(self=self, val=repr(self.val))
 
     def __eq__(self, other):
+        if not isinstance(other, (IndirectReference, IndirectObject)):
+            return NotImplemented
         return self.num == other.num and self.gen == other.gen
+
+    def __hash__(self):
+        return hash((self.num, self.gen))
 
 
 PDF_TYPES = (type(null), IndirectReference, IndirectObject, Comment, Stream, Dictionary, Integer, Real, Boolean, Array,
