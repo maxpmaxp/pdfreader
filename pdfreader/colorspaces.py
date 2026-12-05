@@ -37,6 +37,8 @@ MAX_COMPONENTS = 32
 MAX_CALCULATOR_TOKENS = 4096
 MAX_CALCULATOR_STACK = 100
 MAX_CALCULATOR_NESTING = 32
+#: Most steps (executed tokens) of one evaluation of a calculator function
+MAX_CALCULATOR_STEPS = 4 * MAX_CALCULATOR_TOKENS
 #: Pixel conversions are cached per distinct colour up to this many entries
 _MAX_CACHED_COLORS = 1 << 18
 _CHUNK_PIXELS = 1 << 16
@@ -237,7 +239,8 @@ def _parse_calculator(source):
 
 
 class CalculatorFunction(Function):
-    """ Type 4, PostScript calculator. There are no loops, so a run costs at most one step per token """
+    """ Type 4, PostScript calculator. There are no loops, but a block on the stack can be copied
+        and run several times, so the steps of one evaluation are counted and limited """
 
     def __init__(self, domain, rng, program):
         Function.__init__(self, domain, rng)
@@ -246,6 +249,7 @@ class CalculatorFunction(Function):
 
     def _evaluate(self, xs):
         stack = list(xs)
+        self._steps = 0
         self._run(self.program, stack)
         if len(stack) < self.n_out:
             raise ValueError("the calculator left {} values, {} expected".format(len(stack), self.n_out))
@@ -253,6 +257,9 @@ class CalculatorFunction(Function):
 
     def _run(self, program, stack):
         for item in program:
+            self._steps += 1
+            if self._steps > MAX_CALCULATOR_STEPS:
+                raise ValueError("the calculator ran too long")
             if isinstance(item, (int, float, list)):
                 stack.append(item)
             else:

@@ -500,6 +500,19 @@ class FunctionTest(unittest.TestCase):
             with self.subTest(program=program), self.assertRaises(ImageConversionError):
                 self.calculator(program, [0.5], domain=[0, 1])
 
+    def test_duplicated_blocks_cannot_run_without_bound(self):
+        # every layer runs the block of the layer below it twice (2 copy, if, if): 2^25 steps
+        body = b"1 pop"
+        for _ in range(25):
+            body = b"true { " + body + b" } 2 copy if if"
+        with self.assertRaises(ImageConversionError):
+            self.calculator(b"{ pop " + body + b" 0 }", [0], domain=[0, 1])
+        # a small one still runs: 2^3 executions of 1 pop
+        body = b"1 pop"
+        for _ in range(3):
+            body = b"true { " + body + b" } 2 copy if if"
+        self.assertEqual(self.calculator(b"{ pop " + body + b" 7 }", [0], domain=[0, 1]), [7])
+
     def test_component_counts_are_bounded(self):
         names = " ".join("/N%d" % i for i in range(300))
         image = xobject_image(
