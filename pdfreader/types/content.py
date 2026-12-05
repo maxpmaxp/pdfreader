@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 from ..pillow import PILImageMixin
 from ..types.native import apply_filter_multi
 
@@ -76,7 +78,18 @@ class InlineImage(PILImageMixin, StreamContent):
     @property
     def filtered(self):
         """ :return: bytes, decoded image stream as it defined by image properties """
-        return apply_filter_multi(self.Filter, self.data, self.DecodeParms)
+        data, filters, params = self.data, self.Filter, self.DecodeParms
+        cached = self.__dict__.get('_filtered_cache')
+        if cached is not None and cached[0] == (data, filters, params):
+            return cached[1]
+        result = apply_filter_multi(filters, data, params)
+        if isinstance(result, bytes) and result is not data:
+            # Decoding is repeated by every to_Pillow() call, so the result is kept for as long
+            # as the data and the filter entries are equal to the ones it was made from
+            snapshot = (bytes(data) if isinstance(data, bytearray) else data,
+                        deepcopy(filters), deepcopy(params))
+            self.__dict__['_filtered_cache'] = (snapshot, result)
+        return result
 
 
 class Operator(StreamContent):
