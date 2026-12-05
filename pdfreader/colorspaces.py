@@ -30,7 +30,9 @@ MAX_DEPTH = 8
 #: Most function objects (sub-functions of stitching functions) of one tint transform
 MAX_FUNCTIONS = 256
 #: Most inputs of a sampled function (a lookup visits two samples per input)
-MAX_SAMPLED_INPUTS = 8
+MAX_SAMPLED_INPUTS = 4
+#: Most components of a DeviceN space and most inputs or outputs of a function (ISO 32000-1, 8.6.6.5)
+MAX_COMPONENTS = 32
 #: Largest PostScript calculator function (tokens) and its operand stack (ISO 32000-1, 7.10.5)
 MAX_CALCULATOR_TOKENS = 4096
 MAX_CALCULATOR_STACK = 100
@@ -280,6 +282,8 @@ class CalculatorFunction(Function):
                   'le', 'and', 'or', 'xor', 'bitshift'):
             b = pop()
             a = pop()
+            if isinstance(a, list) or isinstance(b, list):
+                raise TypeError("a block is not a number")
             if op == 'add':
                 stack.append(self._limit(a + b))
             elif op == 'sub':
@@ -317,6 +321,8 @@ class CalculatorFunction(Function):
         elif op in ('abs', 'neg', 'ceiling', 'floor', 'round', 'truncate', 'sqrt', 'sin', 'cos', 'ln',
                     'log', 'cvi', 'cvr', 'not'):
             a = pop()
+            if isinstance(a, list):
+                raise TypeError("a block is not a number")
             if op == 'abs':
                 stack.append(self._limit(abs(a)))
             elif op == 'neg':
@@ -408,6 +414,8 @@ def parse_function(obj, _depth=0, _budget=None):
     rng = _numbers(rng, "The function Range", minimum=2) if rng is not None else None
     if rng is not None and len(rng) % 2:
         raise _error("The function Range has an odd number of entries")
+    if len(domain) > 2 * MAX_COMPONENTS or (rng is not None and len(rng) > 2 * MAX_COMPONENTS):
+        raise _error("The function has more than {} inputs or outputs".format(MAX_COMPONENTS))
 
     if kind == 2:
         c0 = _entry(obj, 'C0')
@@ -683,6 +691,9 @@ def resolve_colorspace(cs, named=None, _depth=0):
             if not isinstance(names, (list, tuple)) or not names:
                 raise _error("The DeviceN colour space has no colorant names")
             count = len(names)
+            if count > MAX_COMPONENTS:
+                raise _error("The DeviceN colour space has {} colorants, at most {} are supported".format(
+                    count, MAX_COMPONENTS))
         alternate = resolve_colorspace(cs[2], named, _depth + 1)
         if isinstance(alternate, IndexedSpace):
             raise _error("The alternate space of {} cannot be Indexed".format(family))

@@ -494,6 +494,21 @@ class FunctionTest(unittest.TestCase):
                 except ImageConversionError:
                     pass
 
+    def test_blocks_are_not_numbers(self):
+        for program in (b"{ pop {1} 2000000000 mul pop 0 }", b"{ pop {1} {1} add pop 0 }", b"{ {1} neg }",
+                        b"{ pop {1} dup eq pop 0 }"):
+            with self.subTest(program=program), self.assertRaises(ImageConversionError):
+                self.calculator(program, [0.5], domain=[0, 1])
+
+    def test_component_counts_are_bounded(self):
+        names = " ".join("/N%d" % i for i in range(300))
+        image = xobject_image(
+            b"/Width 1 /Height 1 /ColorSpace [/DeviceN [" + names.encode() + b"] /DeviceGray 6 0 R] "
+            b"/BitsPerComponent 8", bytes(300),
+            extra=[stream_object(b"/FunctionType 4 /Domain [" + b"0 1 " * 300 + b"] /Range [0 1]", b"{ pop 0 }")])
+        with self.assertRaises(ImageConversionError):
+            image.to_Pillow()
+
     def test_calculator_size_and_nesting_are_bounded(self):
         with self.assertRaises(ImageConversionError):
             self.calculator(b"{ " + b"1 " * 5000 + b"}", [1])

@@ -161,10 +161,11 @@ Other limits to know about:
   This is the formula of the standard, not a colour-managed conversion: it
   differs from Pillow's ``image.convert("RGB")`` of a CMYK image.
 * Tint transform functions: sampled (type 0, multilinear interpolation, at most
-  8 inputs), exponential (type 2), stitching (type 3) and PostScript calculator
+  4 inputs), exponential (type 2), stitching (type 3) and PostScript calculator
   (type 4). The calculator has no loops and is bounded (4096 tokens, 100 stack
-  entries, 32 nested blocks); an unsupported operator or an error while it runs
-  raises :class:`~pdfreader.exceptions.ImageConversionError`. A colour space of
+  entries, 32 nested blocks, 32-bit integers); an unsupported operator or an error while it runs
+  raises :class:`~pdfreader.exceptions.ImageConversionError`. A ``DeviceN`` space has at most
+  32 colorants. A colour space of
   several components converts every distinct pixel colour once, so an image with
   very many distinct colours takes time in proportion to their number, about a
   few microseconds each for a simple function.
