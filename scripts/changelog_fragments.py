@@ -121,7 +121,9 @@ def check(root, base):
         status, _, path = line.partition("\t")
         changed.append(path)
         directory, _, name = path.rpartition("/")
-        if (status == "A" and directory == CHANGES_DIR
+        # An added fragment is the entry; a deleted one is the release pull
+        # request that compiled the fragments into CHANGELOG.txt.
+        if (status in ("A", "D") and directory == CHANGES_DIR
                 and NAME_RE.match(name)):
             added.append(name)
     required = needs_fragment(changed)

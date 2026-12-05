@@ -259,6 +259,17 @@ class CheckTests(TempRepo):
         code, _, _ = self.check()
         self.assertEqual(code, 1)
 
+    def test_release_pull_request_deleting_fragments_passes(self):
+        git(self.root, "checkout", "-q", "master")
+        write(os.path.join(self.root, "changes", "9.fix.rst"), "old\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "fragment on master")
+        git(self.root, "checkout", "-q", "-B", "feature", "master")
+        git(self.root, "rm", "-q", "changes/9.fix.rst")
+        self.commit(("setup.py", "version = 1\n"))
+        code, _, err = self.check()
+        self.assertEqual(code, 0, err)
+
     def test_test_only_and_prose_changes_need_no_fragment(self):
         self.commit(("pdfreader/test_a.py", "pass\n"), ("README.rst", "more\n"),
                     ("CHANGELOG.txt", "x\n"))
