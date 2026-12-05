@@ -176,7 +176,8 @@ Results are unchanged; only the time and, for page text, the complexity change.
   page with tens of thousands of text operators takes linear instead of
   quadratic time (80,000 ``Tj`` operators: 5.2 s to 1.9 s). The new
   ``SimpleCanvas.append_text()`` adds text to ``text_content``; assigning to
-  ``text_content`` still works
+  ``text_content`` still works; a custom ``canvas_class`` that is not a
+  ``SimpleCanvas`` subclass needs an ``append_text()`` method too
 - the codec of a named encoding is looked up once per decoder, and
   ``Codec.decode`` remembers the string of every code it has seen
 
