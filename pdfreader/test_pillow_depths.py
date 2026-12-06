@@ -2,7 +2,7 @@ import tracemalloc
 import unittest
 
 from .exceptions import ImageConversionError
-from .test_pillow import inline_images, xobject_image
+from .test_pillow import RGB_JPEG, inline_images, xobject_image
 
 
 def pixels(pil):
@@ -177,6 +177,62 @@ class InlineImageFlagsTest(unittest.TestCase):
         image = inline_images(b"/W 1 /H 1 /CS /G /BPC 8", b"\x00")[0]
         self.assertIsNone(image.ImageMask)
         self.assertIsNone(image.Interpolate)
+
+
+class InvalidImageSizeTest(unittest.TestCase):
+    """ Declared sizes that no bitmap can have raise ImageConversionError, nothing else """
+
+    SIZES = (
+        (b"99999999999", b"0"), (b"0", b"1"), (b"1", b"0"), (b"0", b"0"), (b"-1", b"1"), (b"1", b"-5"),
+        (b"99999999999", b"99999999999"), (b"2147483648", b"1"), (b"1", b"4294967296"),
+        (b"99999999999999999999", b"1"),
+    )
+    COLOUR = (
+        b"", b" /ColorSpace /DeviceGray /BitsPerComponent 8", b" /ColorSpace /DeviceRGB /BitsPerComponent 4",
+        b" /ColorSpace /DeviceCMYK /BitsPerComponent 16", b" /ColorSpace [/Indexed /DeviceRGB 1 <000000ffffff>]"
+        b" /BitsPerComponent 1", b" /BitsPerComponent 1", b" /ImageMask true", b" /ImageMask true /BitsPerComponent 1",
+        b" /Filter /CCITTFaxDecode /ColorSpace /DeviceGray /BitsPerComponent 1",
+        b" /ImageMask true /Filter /JBIG2Decode",
+    )
+
+    def test_inline_image_sizes_from_the_audit(self):
+        for entries in (b"/W 99999999999 /H 0", b"/W 0 /H 1 /BPC 1", b"/W 0 /H 1 /IM true"):
+            with self.subTest(entries):
+                image = inline_images(entries, b"\x00")[0]
+                with self.assertRaises(ImageConversionError):
+                    image.to_Pillow()
+
+    def test_xobject_sizes_of_every_kind_of_image(self):
+        for width, height in self.SIZES:
+            for colour in self.COLOUR:
+                entries = b"/Width " + width + b" /Height " + height + colour
+                with self.subTest(entries):
+                    with self.assertRaises(ImageConversionError):
+                        xobject_image(entries, b"\x00" * 8).to_Pillow()
+
+    def test_inline_image_sizes_of_every_kind_of_image(self):
+        for width, height in self.SIZES:
+            for colour in self.COLOUR:
+                entries = (b"/W " + width + b" /H " + height + colour.replace(b"/ColorSpace", b"/CS")
+                           .replace(b"/BitsPerComponent", b"/BPC").replace(b"/ImageMask", b"/IM")
+                           .replace(b"/DeviceGray", b"/G").replace(b"/DeviceRGB", b"/RGB")
+                           .replace(b"/DeviceCMYK", b"/CMYK").replace(b"/Filter /CCITTFaxDecode", b"/F /CCF")
+                           .replace(b"/Filter /JBIG2Decode", b"/F /JBIG2Decode"))
+                with self.subTest(entries):
+                    image = inline_images(entries, b"\x00" * 8)[0]
+                    with self.assertRaises(ImageConversionError):
+                        image.to_Pillow()
+
+    def test_jpeg_with_an_invalid_declared_size_is_still_read_from_the_data(self):
+        # the size of a DCT image comes from the JPEG data
+        for width, height in self.SIZES:
+            entries = b"/Width " + width + b" /Height " + height + b" /Filter /DCTDecode"
+            with self.subTest(entries):
+                self.assertEqual(xobject_image(entries, RGB_JPEG).to_Pillow().size, (2, 2))
+
+    def test_sizes_that_fit_are_unchanged(self):
+        pil = xobject_image(b"/Width 2.0 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 1", b"\x80").to_Pillow()
+        self.assertEqual(pil.size, (2, 1))
 
 
 if __name__ == "__main__":
