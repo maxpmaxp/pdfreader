@@ -109,8 +109,7 @@ strings, also when the file stores them as hexadecimal strings, and
 ``metadata`` decodes them like any other text string, so it returns readable
 text for ``/Title`` and the other Info entries. Strings of the encryption
 dictionary, the trailer ``/ID`` and the ``/Contents`` of signature
-dictionaries are never encrypted and stay as stored. Revision 6
-files cannot be opened at all (:ref:`compat-encryption`). The bundled
+dictionaries are never encrypted and stay as stored (:ref:`compat-encryption`). The bundled
 ``encrypted-board-memo.pdf`` shows decrypted metadata:
 
 .. doctest::

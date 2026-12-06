@@ -135,7 +135,7 @@ How do the libraries compare?
      - Read and write
      - Low-level objects
    * - Encrypted files
-     - RC4 and AES, revisions 2 to 5 (not revision 6); password through the API or the command-line options
+     - RC4 and AES, revisions 2 to 6; password through the API or the command-line options
      - RC4 built in; AES needs the ``crypto`` extra
      - Through ``pdfminer.six``
      - Yes
@@ -248,8 +248,8 @@ When not to use pdfreader
 * You need OCR (it only decodes text that is encoded in the file).
 * You need maximum speed on large batches; it is pure Python.
 * You need to fill or read interactive form fields.
-* You must open encrypted files that use security handler revision 6, the
-  AES-256 scheme of PDF 2.0 writers (see :doc:`pdf-compatibility`).
+* You must open files protected by a public-key security handler (see
+  :doc:`pdf-compatibility`).
 * You need to read digital signatures or embedded files; there is no API for
   them yet (the :ref:`known gaps <compat-gaps>` list the tracking issues).
 * You need image decoding for JBIG2 streams (JPEG 2000 needs a Pillow built

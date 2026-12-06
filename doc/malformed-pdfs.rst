@@ -164,7 +164,7 @@ The "Observed" column was produced by damaging a copy of the bundled
    * - Unsupported or damaged encryption
      - :class:`~pdfreader.exceptions.UnsupportedEncryptionError` or
        :class:`~pdfreader.exceptions.EncryptionException`
-     - See :ref:`compat-encryption`; revision 6 is not supported.
+     - See :ref:`compat-encryption`.
    * - Failure while interpreting page content
      - :class:`~pdfreader.exceptions.ExtractionException`
      - Read ``error.page`` and ``error.operator``; try other pages.

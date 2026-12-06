@@ -20,8 +20,9 @@ pdfreader targets the PDF 1.7 data model. It also recognizes the standard
 Recognizing a PDF 2.0 header does not mean that every feature introduced by
 ISO 32000-2 is implemented. PDF 2.0 files that use syntax and objects already
 supported by pdfreader may work without changes, while newer feature-specific
-objects or semantics still need separate implementation and tests. The most
-visible gap is encryption revision 6 (:ref:`compat-encryption`).
+objects or semantics still need separate implementation and tests. The AES-256
+encryption of PDF 2.0 writers (revision 6) opens like any other supported
+revision (:ref:`compat-encryption`).
 
 Current compatibility boundary
 ------------------------------
@@ -46,9 +47,9 @@ Current compatibility boundary
        the header. A damaged table is rebuilt by a scan
        (:ref:`malformed-xref-recovery`).
    * - PDF 2.0 AES-256 encryption (revision 6)
-     - Not supported
-     - Raises :class:`~pdfreader.exceptions.UnsupportedEncryptionError`
-       (:ref:`compat-encryption`).
+     - Supported
+     - User and owner passwords, ``EncryptMetadata false`` and ``Identity``
+       crypt filters (:ref:`compat-encryption`).
    * - PDF 2.0 feature compliance
      - Feature-specific
      - Complete ISO 32000-2 compliance is not currently claimed.
@@ -233,13 +234,17 @@ file, no password is needed.
    * - 5
      - 5
      - AES-256 (``AESV3``)
-     - Supported (the Adobe extension level 3 scheme).
+     - Supported (the Adobe extension level 3 scheme, deprecated by ISO 32000-2).
    * - 5
      - 6
      - AES-256 (``AESV3``), PDF 2.0
-     - **Not supported.** Raises
-       :class:`~pdfreader.exceptions.UnsupportedEncryptionError`
-       ("encryption revision 6 is not supported").
+     - Supported. The password hash is the iterated hash of ISO 32000-2
+       (algorithm 2.B). The ``/Perms`` entry is compared with the encryption
+       dictionary and a mismatch is only logged as a warning, because writers
+       get it wrong; it never decides whether the file opens. The file key is
+       derived once, when the document is opened. A ``/U``, ``/O``, ``/UE`` or
+       ``/OE`` entry that is too short raises
+       :class:`~pdfreader.exceptions.EncryptionException`.
    * - any other
      - any other
      -
@@ -256,7 +261,7 @@ three. Both the user and the owner password open a file.
 **Passwords.** A ``bytes`` password is used exactly as given. A ``str`` is
 encoded the way the specification asks for the revision of the file: as
 Latin-1 for revisions 2 to 4 (ISO 32000-1, 7.6.3.3; ``"café"`` becomes
-``b"caf\xe9"``) and, for revision 5, as UTF-8 after the RFC 4013 (SASLprep)
+``b"caf\xe9"``) and, for revisions 5 and 6, as UTF-8 after the RFC 4013 (SASLprep)
 preparation, which maps non-ASCII spaces to a space, removes characters that
 map to nothing and normalizes with NFKC, so a composed and a decomposed
 ``"é"`` are the same password. When that form is not accepted, the UTF-8
@@ -296,16 +301,13 @@ revisions are not readable unless they were encrypted with it too.
   'Spring seed order'
 
 Revision 6 files, which current PDF 2.0 writers and recent versions of several
-tools use for AES-256, cannot be read by this version of pdfreader. This is
-tracked in `issue 142 <https://github.com/maxpmaxp/pdfreader/issues/142>`_.
-Until it is implemented you can:
-
-* ask the producer for a copy saved with AES-128 or with the older AES-256
-  scheme (revision 5), or remove the password in a tool that supports
-  revision 6 and read the unprotected copy with pdfreader (only for files you
-  are entitled to open); or
-* catch ``UnsupportedEncryptionError`` and fall back to another library
-  (:doc:`comparison`).
+tools use for AES-256, open with the user or the owner password like the other
+revisions. Opening one runs the password hash of ISO 32000-2 a few times, which
+takes a few milliseconds; the file key is derived once and reused for every
+object. Encryption revisions other than 2 to 6, public-key security handlers
+and unknown crypt filter methods still raise
+:class:`~pdfreader.exceptions.UnsupportedEncryptionError`; catch it to fall back
+to another library (:doc:`comparison`).
 
 The only encrypted file exercised in these docs is the bundled
 ``encrypted-board-memo.pdf`` (AES-128, password ``qwerty``; :doc:`tutorial`).
@@ -363,9 +365,6 @@ where you can follow progress or add a sample file.
    * - Vector graphics
      - Not extracted; only image XObjects and inline images (:doc:`images`).
      - `#108 <https://github.com/maxpmaxp/pdfreader/issues/108>`_
-   * - Encryption revision 6 (PDF 2.0 AES-256)
-     - ``UnsupportedEncryptionError``.
-     - `#142 <https://github.com/maxpmaxp/pdfreader/issues/142>`_
    * - Parser safety limits
      - Only the CCITT limits above are documented. Treat untrusted input
        with the usual care (resource limits, a separate process).

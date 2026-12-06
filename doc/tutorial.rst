@@ -451,8 +451,8 @@ Open an encrypted PDF
 
 Pass the password, as a ``str`` or ``bytes``, when creating
 :class:`~pdfreader.document.PDFDocument` or
-:class:`~pdfreader.viewer.SimplePDFViewer`. Standard-handler revisions 2 to 5
-open; revision 6 raises :class:`~pdfreader.exceptions.UnsupportedEncryptionError`.
+:class:`~pdfreader.viewer.SimplePDFViewer`. Standard-handler revisions 2 to 6
+open; other revisions raise :class:`~pdfreader.exceptions.UnsupportedEncryptionError`.
 
 This :download:`encrypted sample <examples/pdfs/encrypted-board-memo.pdf>`
 is a short, fictional board memo protected with AES-128. It uses the password
