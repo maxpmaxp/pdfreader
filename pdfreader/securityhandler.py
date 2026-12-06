@@ -8,7 +8,7 @@ import unicodedata
 from hashlib import md5
 
 from Crypto.Cipher import ARC4, AES
-from Crypto.Hash import SHA256
+from Crypto.Hash import SHA256, SHA384, SHA512
 
 from .exceptions import (
     EncryptionException,
@@ -510,7 +510,12 @@ class StandardSecurityHandlerV4(StandardSecurityHandler):
 
 
 class StandardSecurityHandlerV5(StandardSecurityHandlerV4):
-    """ Standard security handler supporting version 5
+    """ Standard security handler supporting version 5: AES-256 with revision 6 (ISO 32000-2) and
+        the deprecated revision 5 (Adobe extension)
+
+        Both revisions differ in the password hash only: revision 5 uses SHA-256, revision 6 the
+        iterated hash of ISO 32000-2, algorithm 2.B. The file key is derived once, when the document
+        is opened.
 
         :param docid: Array containing document ID. Comes in document's trailer.
         :param encrypt: 'Encrypt' dictionary containing encryption parameters. Comes in document's trailer.
@@ -524,7 +529,7 @@ class StandardSecurityHandlerV5(StandardSecurityHandlerV4):
     #: document access password
     password = None
 
-    supported_revisions = (5,)
+    supported_revisions = (5, 6)
 
     def init_params(self):
         super(StandardSecurityHandlerV5, self).init_params()
@@ -532,6 +537,13 @@ class StandardSecurityHandlerV5(StandardSecurityHandlerV4):
         # /OE and /UE may be hex strings; /O and /U may carry more than the 48 defined bytes
         self.oe = _hex_to_bytes(self.encrypt['OE'])
         self.ue = _hex_to_bytes(self.encrypt['UE'])
+        if self.r == 6:
+            # shorter entries cannot hold the hash, the salts and the wrapped key
+            if len(self.o) < 48 or len(self.u) < 48 or len(self.oe) < 32 or len(self.ue) < 32:
+                raise EncryptionException(
+                    "The PDF encryption dictionary is invalid.",
+                    recovery_action="repair the encryption dictionary or use another PDF",
+                )
         self.o = self.o[:48]
         self.u = self.u[:48]
         self.o_hash = self.o[:32]
@@ -545,8 +557,15 @@ class StandardSecurityHandlerV5(StandardSecurityHandlerV4):
         if name == 'AESV3':
             return self.decrypt_aes256
 
+    def init(self):
+        super(StandardSecurityHandlerV5, self).init()
+        if self.r == 6:
+            self.check_perms()
+
     def authenticate(self, password):
         password = password[:127]
+        if self.r == 6:
+            return self.authenticate_r6(password)
         hash = SHA256.new(password)
         hash.update(self.o_validation_salt)
         hash.update(self.u)
@@ -554,13 +573,81 @@ class StandardSecurityHandlerV5(StandardSecurityHandlerV4):
             hash = SHA256.new(password)
             hash.update(self.o_key_salt)
             hash.update(self.u)
-            return AES.new(hash.digest(), mode=AES.MODE_CBC, IV=b'\x00' * 16).decrypt(self.oe)
+            return self.unwrap_key(hash.digest(), self.oe)
         hash = SHA256.new(password)
         hash.update(self.u_validation_salt)
         if hash.digest() == self.u_hash:
             hash = SHA256.new(password)
             hash.update(self.u_key_salt)
-            return AES.new(hash.digest(), mode=AES.MODE_CBC, IV=b'\x00' * 16).decrypt(self.ue)
+            return self.unwrap_key(hash.digest(), self.ue)
+
+    def authenticate_r6(self, password):
+        """ Algorithms 2.A of ISO 32000-2: the owner password is checked first, then the user one.
+
+            The hash of the owner password covers the 48 bytes of ``/U``, the user one does not.
+        """
+        if self.hash_2b(password, self.o_validation_salt, self.u) == self.o_hash:
+            return self.unwrap_key(self.hash_2b(password, self.o_key_salt, self.u), self.oe)
+        if self.hash_2b(password, self.u_validation_salt) == self.u_hash:
+            return self.unwrap_key(self.hash_2b(password, self.u_key_salt), self.ue)
+
+    @staticmethod
+    def hash_2b(password, salt, udata=b''):
+        """ Computes a hash: algorithm 2.B of ISO 32000-2 (7.6.4.3.4).
+
+            :param password: password bytes, at most 127
+            :param salt: 8-byte validation or key salt
+            :param udata: the 48-byte ``/U`` value for an owner password, empty for a user one
+            :return: 32 bytes
+        """
+        k = SHA256.new(password + salt + udata).digest()
+        rounds = 0
+        while True:
+            k1 = (password + k + udata) * 64
+            e = AES.new(k[:16], mode=AES.MODE_CBC, IV=k[16:32]).encrypt(k1)
+            # the first 16 bytes as a big-endian number modulo 3; 256 = 1 (mod 3), so it is their sum
+            algorithm = sum(bytearray(e[:16])) % 3
+            k = (SHA256, SHA384, SHA512)[algorithm].new(e).digest()
+            rounds += 1
+            if rounds >= 64 and bytearray(e[-1:])[0] <= rounds - 32:
+                return k[:32]
+
+    @staticmethod
+    def unwrap_key(intermediate_key, wrapped):
+        """ Decrypts the file encryption key from ``/UE`` or ``/OE`` (AES-256-CBC, zero IV, no padding). """
+        if len(wrapped) != 32:
+            # a truncated /UE or /OE would otherwise give a key of another size
+            raise EncryptionException(
+                "The PDF encryption dictionary is invalid.",
+                recovery_action="repair the encryption dictionary or use another PDF",
+            )
+        return AES.new(intermediate_key, mode=AES.MODE_CBC, IV=b'\x00' * 16).decrypt(wrapped)
+
+    def check_perms(self):
+        """ Compares /Perms (ISO 32000-2, algorithm 13) with the encryption dictionary.
+
+            Writers get /Perms wrong, so a mismatch is only logged: the password check decides
+            whether the file opens.
+        """
+        perms = self.encrypt.get('Perms')
+        try:
+            perms = _hex_to_bytes(perms) if perms is not None else None
+        except ValueError:
+            perms = None
+        if not isinstance(perms, (bytes, bytearray)) or len(perms) != 16:
+            log.warning("The /Perms entry of the encryption dictionary is missing or is not 16 bytes long")
+            return
+        plain = bytearray(AES.new(self.key, mode=AES.MODE_ECB).decrypt(bytes(perms)))
+        if bytes(plain[9:12]) != b'adb':
+            mismatch = "marker"
+        elif bytes(plain[:4]) != struct.pack('<L', self.p & 0xffffffff):
+            mismatch = "permissions"
+        elif plain[8:9] != (b'T' if self.encrypt_metadata else b'F'):
+            mismatch = "EncryptMetadata flag"
+        else:
+            return
+        log.warning("The /Perms entry does not match the encryption dictionary (%s); the file is opened anyway",
+                    mismatch)
 
     def decrypt(self, obj):
         """ Decrypts indirect objects: String, HexString, Stream

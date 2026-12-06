@@ -50,10 +50,9 @@ password="...")``. Any other type, such as an ``int``, raises ``TypeError``,
 and ``None`` means no password. A wrong or missing password raises
 :class:`~pdfreader.exceptions.InvalidPasswordError`; files protected only by
 the empty user password open without an option. The standard security handler
-is supported for encryption revisions 2, 3 (RC4), 4 (RC4 or AES-128) and 5
-(AES-256). Revision 6, which newer writers use for AES-256, is not supported
-and raises :class:`~pdfreader.exceptions.UnsupportedEncryptionError`
-(`issue #142 <https://github.com/maxpmaxp/pdfreader/issues/142>`_). The
+is supported for encryption revisions 2, 3 (RC4), 4 (RC4 or AES-128), 5 and 6
+(AES-256, revision 6 being the PDF 2.0 scheme). Other revisions raise
+:class:`~pdfreader.exceptions.UnsupportedEncryptionError`. The
 command line accepts ``--password``, ``--password-file`` and
 ``--password-env`` (:doc:`cli`). The :doc:`tutorial` shows a complete example.
 
@@ -152,8 +151,8 @@ Can it extract vector graphics or PDF 2.0 features?
 
 Vector paths are not extracted (`issue #108
 <https://github.com/maxpmaxp/pdfreader/issues/108>`_). PDF 2.0 files with the
-2.0 header are recognized, but PDF 2.0 specific encryption is not supported
-(`issue #142 <https://github.com/maxpmaxp/pdfreader/issues/142>`_). Parser
+2.0 header are recognized and the AES-256 encryption of PDF 2.0 (revision 6)
+opens, but other PDF 2.0 features are not implemented. Parser
 safety limits for hostile input are tracked in `issue #189
 <https://github.com/maxpmaxp/pdfreader/issues/189>`_. Nesting depth and the
 size a filter may decode are limited (:ref:`compat-filter-limit`), but do not
