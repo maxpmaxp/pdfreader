@@ -11,7 +11,7 @@ PDF version, filter and encryption compatibility
 Read this page to find out whether a particular PDF is likely to open: which
 PDF version it declares, which stream filters pdfreader decodes, which
 encryption handlers it can open, and which features are not implemented. The
-tables describe the code of this version (0.3.1.dev0).
+tables describe the code of this version (0.4.0.dev0).
 
 pdfreader targets the PDF 1.7 data model. It also recognizes the standard
 ``%PDF-2.0`` file header and exposes ``2.0`` through
