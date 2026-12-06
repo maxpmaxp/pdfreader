@@ -1,5 +1,50 @@
-pdfreader 0.3.1.dev0 (unreleased)
----------------------------------
+pdfreader 0.3.1
+---------------
+
+0.3.1 is a bug-fix and performance release prepared from a deep audit of 0.3.0.
+It fixes wrong or missing text, encrypted files that would not open, xref
+recovery, hangs on damaged files and several data-loss cases in the
+command-line interface, adds safety limits for untrusted input, decodes images
+with ``/Decode`` and the Separation, DeviceN and Lab colour spaces, and makes
+parsing and rendering up to several times faster. Output for valid files is
+unchanged except where a fix below says otherwise.
+
+Upgrade notes
+~~~~~~~~~~~~~
+
+Almost every change is a fix. These behaviour changes can be visible to code
+that relied on the old behaviour:
+
+- a closed document: ``page()``, ``pages()`` and ``metadata`` raise
+  ``NavigationException`` (a ``PDFException``) instead of ``ValueError``
+- ``to_Pillow()`` raises ``ImageConversionError`` where it used to return a
+  wrong image: a missing, unknown, ``Pattern`` or unreadable colour space, a
+  malformed ``/Decode`` array, an unsupported tint function, ``/Columns``
+  smaller than ``/Width`` (CCITT), a bit depth other than 1, 2, 4, 8 or 16 for
+  gray, RGB and CMYK images, 16 bit ``Indexed`` images, and a width or height
+  that is zero, negative or larger than 2**31-1. ``/Decode`` is now applied to
+  gray and RGB JPEG images
+- decoded stream data is limited to
+  ``pdfreader.filters.limits.MAX_DECODED_SIZE`` (512 MiB; ``None`` removes the
+  limit) and nesting to ``pdfreader.parsers.base.MAX_NESTING_DEPTH`` (100);
+  larger input raises ``FilterLimitError`` or ``ParserException``
+- ``PersistentIndex.remove()`` and ``save()`` only touch files that are pdfreader
+  sidecars (or empty); any other existing file raises ``PersistentIndexError``
+- encrypted files: an AES string or stream shorter than its 16-byte IV is empty
+  instead of raising ``InvalidEncryptionObjectError``, and a ``str`` password is
+  tried as Latin-1 (revisions 2 to 4) before UTF-8
+- ``PDFDocument.metadata`` returns text for ``/Info`` strings (it returned hex
+  digits or ``bytes``) and a ``datetime`` for the short PDF date forms it used
+  to leave as strings
+- text extraction: an unmapped zero-prefixed multi-byte code no longer emits a
+  control character, and a ``/Contents`` array is joined with a newline
+- damaged files: a broken ``startxref``, table or ``trailer`` is repaired by
+  scanning the file (with a warning) instead of failing, and a stream without
+  ``endstream`` is recovered instead of reading as ``None``
+- document objects: ``copy.copy`` and ``copy.deepcopy`` work, pickling raises a
+  clear ``TypeError`` and names that start with ``__`` are no longer attributes
+- a custom ``canvas_class`` that is not a ``SimpleCanvas`` subclass needs an
+  ``append_text()`` method
 
 Fixes
 ~~~~~
@@ -155,6 +200,48 @@ Fixes
   character is ignored), octal codes above ``\377`` wrap modulo 256 and a raw
   CR or CR LF inside a string reads as LF
 - ``ASCIIHexDecode`` decodes in linear time (2 MB took several seconds)
+- encrypted files: AES streams and strings shorter than the 16-byte IV decrypt to empty data and a partial trailing block is dropped (with a warning) instead of raising ``InvalidEncryptionObjectError``; a ``str`` password is encoded as Latin-1 (revisions 2 to 4) or SASLprep-normalized UTF-8 (revision 5) before the old UTF-8 form is tried; an update trailer without ``/Encrypt`` or ``/ID`` keeps the entries of the older trailer instead of reading the file as unencrypted
+- CCITT uncompressed mode (Group 4) is decoded correctly: rows are no longer shifted by
+  one pixel, pixel polarity follows ITU-T T.6 and the exit codes carry the right
+  number of pixels. ``to_Pillow()`` cuts CCITT rows decoded with ``/Columns`` larger
+  than ``/Width`` to the width of the image, and raises ``ImageConversionError`` when
+  ``Columns`` is smaller, instead of returning misaligned rows (issue #249)
+- fix the remaining text and structure leftovers: an unmapped multi-byte code no longer misaligns the codes after it (and a zero-prefixed control code is no longer emitted), ``dict(page)``, ``{**page}`` and ``page.copy()`` resolve references, an in-use xref row wins over a free row of the same revision, content streams read ``-.``, ``+-`` as 0 and ``1e3`` as a number, blanks after ``stream`` are not data, a stream without ``endstream`` is recovered, ``PageTreeNode.pages()`` ignores cycles and bad entries, malformed page-tree, resource and ``/Type`` values raise ``PDFException`` instead of ``TypeError`` or ``AttributeError``, a NUL after inline image ``EI`` is accepted, and ``CodespaceRanges`` no longer materialises huge ranges
+- raise ``ImageConversionError`` for images whose declared Width or Height is zero, negative or too large for Pillow (``/W 99999999999 /H 0`` raised ``OverflowError``, ``/W 0 /H 1 /BPC 1`` raised ``ValueError``)
+- an abandoned ``stream_pages`` iterator (``break``, an early ``return``,
+  ``islice``) no longer leaves the viewer in extraction mode: the viewer holds
+  only a weak reference to its iterator and the iterator closes itself when it is
+  garbage collected, so later ``stream_pages`` calls work and ``render()`` is
+  complete again. ``doc/streaming.rst`` no longer claims that ``break`` stops the
+  stream
+- ``--pages`` accepts only ASCII digits (``1_0``, ``+2`` and non-ASCII digits are
+  rejected), rejects an empty specification instead of selecting all pages, and
+  truncates the specification echoed in its error message to 80 characters
+- ``Image.to_Pillow()`` raises ``ImageConversionError`` for an image that lacks its required
+  colour space, a colour space it cannot read or a malformed ``/Decode`` array instead of
+  returning a palette image with the default palette (issue #249)
+- ``PersistentIndex.save()`` and ``remove()`` only replace or delete a file that
+  is a pdfreader sidecar (or empty) and raise ``PersistentIndexError`` for any
+  other existing file, keep the permission bits of the sidecar they replace, and
+  report a missing or unwritable directory as ``PersistentIndexError``;
+  ``save()`` no longer fails on Windows after publishing the sidecar because the
+  directory cannot be opened for ``fsync``
+- ``PDFDocument.metadata`` decodes ``/Info`` strings as PDF text strings
+  (UTF-16BE or UTF-16LE with a byte order mark, UTF-8 with a byte order mark,
+  UTF-8, else PDFDocEncoding), for literal and hexadecimal strings alike, instead
+  of returning hexadecimal digits or ``bytes``. Undecodable bytes and unpaired
+  surrogates become U+FFFD
+- page-tree traversal: a page-tree node listed twice in ``/Kids`` is no longer
+  reported as ``Cyclic page tree`` (its pages count once; a real ancestor cycle
+  still raises), a page without ``/Type`` is accepted like a node without it, a
+  ``/Kids`` entry that is not a page or node is skipped with a warning instead of
+  hiding every later page, ``page(True)`` raises ``TypeError``, and ``page()``,
+  ``pages()`` and ``metadata`` raise ``NavigationException`` on a closed document
+- ``from_pdf_datetime`` and the ``CreationDate`` / ``ModDate`` metadata accept the
+  short PDF date forms (``D:2021``, ``D:20210212``, ``D:...Z``, ``+01'00`` and
+  ``+01`` offsets) and leave dates with an offset of 24 hours or more or a
+  lowercase ``z`` as the original string, so ``--json`` no longer exits with an
+  error for the whole document
 
 Performance
 ~~~~~~~~~~~
@@ -180,6 +267,18 @@ Results are unchanged; only the time and, for page text, the complexity change.
   ``SimpleCanvas`` subclass needs an ``append_text()`` method too
 - the codec of a named encoding is looked up once per decoder, and
   ``Codec.decode`` remembers the string of every code it has seen
+
+New features
+~~~~~~~~~~~~
+
+- ``Image.to_Pillow()`` converts ``Separation``, ``DeviceN`` and ``Lab`` images and
+  ``Indexed`` images with any base space (including ``DeviceCMYK``) to RGB colours
+  through the tint transform functions of types 0, 2, 3 and 4, and applies the
+  ``/Decode`` array of RGB, CMYK, ``Indexed``, ``Separation``, ``DeviceN``, ``Lab``
+  and JPEG images. The page resources that name the colour space of an inline
+  image can be passed as ``to_Pillow(resources=...)``. An unsupported colour space
+  or function raises ``ImageConversionError`` instead of returning wrong colours
+  (issue #249)
 
 pdfreader 0.3.0
 ---------------
