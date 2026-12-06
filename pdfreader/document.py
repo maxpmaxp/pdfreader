@@ -14,6 +14,7 @@ from .page_tree import PageTreeIndex
 from .index import PersistentIndex
 from .input import RandomAccessInput
 from .securityhandler import normalize_password, security_handler_factory
+from .signatures import _find_signatures
 from .types import (
     IndirectObject, Stream, Array, Dictionary, IndirectReference,
     Page, clear_resolved_object_caches, obj_factory,
@@ -436,6 +437,22 @@ class PDFDocument(object):
                     except (ValueError, TypeError):
                         pass
         return res
+
+    @property
+    def signatures(self):
+        """
+        Signed digital signature fields and document timestamps, as stored.
+
+        Returns a new list of :class:`~pdfreader.signatures.Signature` each time,
+        in AcroForm field order followed by signatures that only the catalog
+        ``/Perms`` entry refers to. Unsigned signature fields are not listed.
+        Nothing is verified: see :doc:`/signatures`.
+
+        :return: list, empty when the document has no signatures.
+        :raises NavigationException: if the document is closed.
+        """
+        self._check_open()
+        return _find_signatures(self)
 
 
 if __name__ == "__main__":

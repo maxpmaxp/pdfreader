@@ -408,6 +408,20 @@ object. Strings that cannot be decrypted are left unchanged. The encryption
 dictionary itself, the trailer ``/ID`` and the ``/Contents`` of signature
 dictionaries are never decrypted, as ISO 32000-1 requires (:doc:`metadata`).
 
+Signatures
+----------
+
+``document.signatures`` (:doc:`signatures`) never raises for a damaged
+signature. An AcroForm or ``/Fields`` entry of the wrong type, a ``/V`` that is
+not a dictionary, a field tree that loops or nests deeper than 64 levels or
+holds more than 100000 nodes, and an unreadable field object end the scan of
+that branch (the last two with a logged warning) while the other signatures are
+still listed. Inside a signature, a missing or wrongly typed string or date is
+``None``, a ``/ByteRange`` that is not four integers inside the file around
+the ``/Contents`` string gives ``byte_range_valid`` false, and ``/Contents``
+that is not a valid CMS structure gives no certificates and only has its
+trailing zero bytes removed.
+
 Useful limits and boundaries
 ----------------------------
 

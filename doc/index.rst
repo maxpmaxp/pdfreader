@@ -94,6 +94,8 @@ Common tasks
      - :doc:`examples/extract_form_text`
    * - Read metadata
      - :doc:`metadata`
+   * - List digital signatures (not verified)
+     - :doc:`signatures`
    * - Open a password-protected PDF
      - :doc:`tutorial`
    * - Process thousands of pages
@@ -138,6 +140,10 @@ Choose a starting point
 
 :doc:`metadata`
   Read document metadata and distinguish trailer information from XMP streams.
+
+:doc:`signatures`
+  List digital signatures and check what they claim to cover, without
+  verifying them.
 
 :doc:`malformed-pdfs`
   Diagnose parser failures and decide when to preserve, reject, or route a PDF
@@ -200,6 +206,7 @@ Table of contents
    text-extraction
    images
    metadata
+   signatures
    large-files
    streaming
    persistent-index

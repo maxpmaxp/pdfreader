@@ -49,6 +49,7 @@ continue with :doc:`viewer` or the task guide :doc:`../examples/document_vs_view
       .. automethod:: deep_obj_by_ref
 
       .. autoproperty:: metadata
+      .. autoproperty:: signatures
       .. autoproperty:: cache_statistics
       .. automethod:: pages
       .. automethod:: page
@@ -59,3 +60,15 @@ continue with :doc:`viewer` or the task guide :doc:`../examples/document_vs_view
       .. automethod:: clear_caches
       .. automethod:: save_index
       .. automethod:: close
+
+.. autoclass:: pdfreader.signatures.Signature
+
+   Signature metadata as stored in the file; nothing is verified. See
+   :doc:`../signatures` for the meaning of every attribute.
+
+   Attributes: ``field_name``, ``filter``, ``sub_filter``, ``byte_range``,
+   ``contents``, ``signing_time``, ``signing_time_raw``, ``name``, ``reason``,
+   ``location``, ``contact_info``, ``is_doc_timestamp``, ``certificates``,
+   ``has_certificate``, ``byte_range_valid``, ``signed_length``,
+   ``trailing_bytes`` and ``covers_whole_file``. Instances are read-only,
+   comparable and hashable.

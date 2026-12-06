@@ -34,6 +34,7 @@ from .streaming import (
     StreamingPage as StreamingPage,
     StreamingPageIterator as StreamingPageIterator,
 )
+from .signatures import Signature as Signature
 from .viewer import PageDoesNotExist as PageDoesNotExist
 from .viewer import SimplePDFViewer as SimplePDFViewer
 

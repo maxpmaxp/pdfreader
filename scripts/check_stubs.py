@@ -24,6 +24,7 @@ STUBS = (
     "pdfreader/exceptions.pyi",
     "pdfreader/index.pyi",
     "pdfreader/pillow.pyi",
+    "pdfreader/signatures.pyi",
     "pdfreader/codecs/__init__.pyi",
     "pdfreader/codecs/glyphs.pyi",
     "pdfreader/types/__init__.pyi",

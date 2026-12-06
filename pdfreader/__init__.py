@@ -13,6 +13,7 @@ from .exceptions import (
     PersistentIndexError, UnsupportedEncryptionError, UnsupportedFilterError,
 )
 from .index import PersistentIndex
+from .signatures import Signature
 from .streaming import (
     ExtractionCategories, StreamingPage, StreamingPageIterator,
 )
