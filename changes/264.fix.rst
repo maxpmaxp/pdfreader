@@ -1,0 +1,1 @@
+raise ``ImageConversionError`` for images whose declared Width or Height is zero, negative or too large for Pillow (``/W 99999999999 /H 0`` raised ``OverflowError``, ``/W 0 /H 1 /BPC 1`` raised ``ValueError``)

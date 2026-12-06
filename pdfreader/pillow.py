@@ -37,6 +37,8 @@ MAX_PADDING = 1 << 20
 # Bits per component of the samples that can be unpacked to bytes
 _SAMPLE_BITS = (1, 2, 4, 8, 16)
 _INVERT_BYTES = bytes(range(255, -1, -1))
+# Pillow stores image sizes in C integers
+_MAX_DIMENSION = (1 << 31) - 1
 
 
 def _as_int(value):
@@ -243,6 +245,11 @@ class PILImageMixin(object):
                     "The image {} is missing or is not an integer: {!r}; "
                     "recovery_action: skip the image".format(name, value)
                 )
+            if number <= 0 or number > _MAX_DIMENSION:
+                raise ImageConversionError(
+                    "The image {} {} is not between 1 and {}; "
+                    "recovery_action: skip the image".format(name, number, _MAX_DIMENSION)
+                )
             size.append(number)
         return tuple(size)
 
@@ -320,6 +327,10 @@ class PILImageMixin(object):
         """
         try:
             return self._to_pillow(resources)
+        except OverflowError as error:
+            raise ImageConversionError(
+                "Image is too large to convert: {}; recovery_action: skip the image".format(error)
+            ) from error
         except Image.DecompressionBombError as error:
             raise ImageConversionError(
                 "Image is too large for Pillow: {}; recovery_action: skip the image or raise "

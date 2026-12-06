@@ -3,6 +3,7 @@ import io
 import logging
 import os
 import unittest
+import zlib
 
 from . import PDFDocument
 from .exceptions import ParseException
@@ -125,6 +126,50 @@ class HybridReferenceTest(unittest.TestCase):
         )
         doc = open_pdf(b.finish(last))
         self.assertEqual(bytes(doc.locate_object(7, 0)), b"packed")
+
+
+class ObjectStreamStringBytesTest(unittest.TestCase):
+    """Strings in an object stream keep their bytes, like strings of a plain object."""
+
+    ALL_BYTES = bytes(bytearray(range(256)))
+
+    def read_both(self, body, compress=False):
+        b = Builder()
+        b.obj(1, b"<< /Type /Catalog /Pages 2 0 R >>")
+        b.obj(2, b"<< /Type /Pages /Kids [] /Count 0 >>")
+        b.obj(3, body)
+        payload = b"7 0 " + body
+        flt = b""
+        if compress:
+            payload, flt = zlib.compress(payload), b" /Filter /FlateDecode"
+        b.obj(
+            5,
+            b"<< /Type /ObjStm /N 1 /First 4" + flt + b" /Length %d >>\nstream\n" % len(payload)
+            + payload + b"\nendstream",
+        )
+        stm = b.xref_stream(6, {7: (2, 5, 0)}, b"/Size 8")
+        last = b.classic(
+            {0: None, 1: b.offsets[1], 2: b.offsets[2], 3: b.offsets[3], 5: b.offsets[5], 7: None},
+            b"/Size 8 /Root 1 0 R", stm=stm,
+        )
+        doc = open_pdf(b.finish(last))
+        return doc.locate_object(3, 0), doc.locate_object(7, 0)
+
+    def test_non_ascii_bytes_survive(self):
+        escaped = b"(" + b"".join(b"\\%03o" % value for value in bytearray(self.ALL_BYTES)) + b")"
+        cases = (
+            (b"(caf\xe9)", b"caf\xe9"),
+            (escaped, self.ALL_BYTES),
+            (b"<< /K [(\xe9\xff)] >>", None),
+            (b"<636166E9>", None),
+        )
+        for body, expected in cases:
+            for compress in (False, True):
+                with self.subTest(body=body[:20], compress=compress):
+                    plain, packed = self.read_both(body, compress)
+                    self.assertEqual(plain, packed)
+                    if expected is not None:
+                        self.assertEqual(bytes(packed), expected)
 
 
 class MixedChainTest(unittest.TestCase):
