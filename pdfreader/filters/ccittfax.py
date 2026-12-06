@@ -1,4 +1,5 @@
-# See https://github.com/euske/pdfminer/blob/master/pdfminer/ccitt.py
+# Derived from https://github.com/euske/pdfminer/blob/master/pdfminer/ccitt.py
+# (MIT License, Copyright Yusuke Shinyama; the notice is in THIRD-PARTY-NOTICES)
 
 # CCITT Fax decoder
 #

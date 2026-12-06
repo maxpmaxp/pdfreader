@@ -1,3 +1,5 @@
+# License: BSD-3-Clause, Copyright 2002-2019 Adobe; the notice is in
+# THIRD-PARTY-NOTICES (item 4) at the top of the distribution.
 # See https://github.com/adobe-type-tools/agl-aglfn/blob/master/zapfdingbats.txt
 
 ZAPFDINGBATS_GL = {

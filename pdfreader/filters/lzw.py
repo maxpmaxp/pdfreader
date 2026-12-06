@@ -1,4 +1,5 @@
-# Taken from https://github.com/joeatwork/python-lzw/blob/master/lzw/__init__.py
+# Derived from https://github.com/joeatwork/python-lzw/blob/master/lzw/__init__.py
+# (MIT License, Copyright Joseph Bowers; the notice is in THIRD-PARTY-NOTICES)
 # As the most recent version was not found on pypi
 # - Removed six dependency as no py2 compatibility required.
 # - Removed encoder part as we don't need it
