@@ -631,7 +631,10 @@ class StandardSecurityHandlerV5(StandardSecurityHandlerV4):
             whether the file opens.
         """
         perms = self.encrypt.get('Perms')
-        perms = _hex_to_bytes(perms) if perms is not None else None
+        try:
+            perms = _hex_to_bytes(perms) if perms is not None else None
+        except ValueError:
+            perms = None
         if not isinstance(perms, (bytes, bytearray)) or len(perms) != 16:
             log.warning("The /Perms entry of the encryption dictionary is missing or is not 16 bytes long")
             return

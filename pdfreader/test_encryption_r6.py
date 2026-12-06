@@ -467,6 +467,16 @@ class PermsTests(R6TestCase):
         messages = self.logged(lambda: self.open(data, "user-word"))
         self.assertEqual(len(messages), 1)
 
+    def test_perms_that_are_not_hex_log_a_warning(self):
+        values = make_encryption_values(USER, OWNER)
+        encrypt = {"V": 5, "R": 6, "P": -4, "StmF": "StdCF", "StrF": "StdCF",
+                   "CF": {"StdCF": {"CFM": "AESV3"}}}
+        encrypt.update(values)
+        for bad in ("zz" * 16, "abc"):
+            encrypt["Perms"] = bad
+            messages = self.logged(lambda: security_handler_factory([String(FILE_ID)], encrypt, "user-word"))
+            self.assertEqual(len(messages), 1)
+
     def test_wrong_perms_never_replace_the_password_check(self):
         values = make_encryption_values(USER, OWNER, perms="marker")
         data = build_pdf(values)
