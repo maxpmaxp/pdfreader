@@ -9,8 +9,28 @@ version = '0.4.0.dev0'
 
 import os.path
 
+import setuptools
 from setuptools import setup, find_packages, Command
 from setuptools.command.build_py import build_py
+
+def _setuptools_at_least(major):
+    try:
+        return int(setuptools.__version__.split(".")[0]) >= major
+    except ValueError:
+        return False
+
+
+# PEP 639: setuptools 77 and newer write the license as an SPDX expression
+# (License-Expression) and reject the license classifier next to it; older
+# setuptools, which still build this package on Python 3.6 to 3.8, only know
+# the free-text "license" field and the classifier.
+if _setuptools_at_least(77):
+    LICENSE_ARGS = {"license_expression": "MIT"}
+    LICENSE_CLASSIFIERS = []
+else:
+    LICENSE_ARGS = {"license": "MIT"}
+    LICENSE_CLASSIFIERS = ["License :: OSI Approved :: MIT License"]
+
 
 with open("README.rst") as f:
     try:
@@ -140,12 +160,11 @@ setup(name="pdfreader",
           "text extraction", "pdf forms", "pdf images", "fonts", "cmap",
           "unicode", "glyphs",
       ],
-      license="MIT",
+      license_files=["LICENSE", "THIRD-PARTY-NOTICES"],
       python_requires=">=3.6",
       classifiers=[
         "Development Status :: 5 - Production/Stable",
         "Intended Audience :: Developers",
-        "License :: OSI Approved :: MIT License",
         "Operating System :: MacOS :: MacOS X",
         "Operating System :: POSIX",
         "Programming Language :: Python :: 3",
@@ -160,7 +179,7 @@ setup(name="pdfreader",
         "Programming Language :: Python :: 3.14",
         "Topic :: Software Development",
         "Topic :: Software Development :: Libraries :: Python Modules",
-      ],
+      ] + LICENSE_CLASSIFIERS,
 
       packages=find_packages(exclude=["doc"]),
       package_data={'doc': ['doc/*'],
@@ -199,5 +218,6 @@ setup(name="pdfreader",
       },
       cmdclass={"build_py": build_py_without_tests,
                 "doc": doc,
-                "test": test}
+                "test": test},
+      **LICENSE_ARGS
   )

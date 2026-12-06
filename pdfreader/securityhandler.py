@@ -1,5 +1,5 @@
-# Copied from https://github.com/euske/pdfminer/blob/df53c8ed539760b5318d9da5f23b14f7d158710a/pdfminer/pdfdocument.py
-# and refactored
+# Derived in part from https://github.com/euske/pdfminer/blob/df53c8ed539760b5318d9da5f23b14f7d158710a/pdfminer/pdfdocument.py
+# (MIT License, Copyright Yusuke Shinyama; the notice is in THIRD-PARTY-NOTICES)
 
 import logging
 import struct

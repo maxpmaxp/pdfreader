@@ -86,6 +86,27 @@ ls -1 "$DIST"
 step "twine check --strict"
 "$WORK/tools/bin/python" -m twine check --strict "$DIST"/*
 
+step "license files in the distributions"
+"$PYTHON" - "$DIST" <<'PY'
+import glob
+import sys
+import tarfile
+import zipfile
+
+required = ("LICENSE", "THIRD-PARTY-NOTICES")
+dist = sys.argv[1]
+wheel = zipfile.ZipFile(glob.glob(dist + "/*.whl")[0])
+sdist = tarfile.open(glob.glob(dist + "/*.tar.gz")[0])
+found = {
+    "wheel": [n.rsplit("/", 1)[-1] for n in wheel.namelist() if ".dist-info/" in n],
+    "sdist": [n.rsplit("/", 1)[-1] for n in sdist.getnames()],
+}
+for kind, names in sorted(found.items()):
+    missing = [r for r in required if r not in names]
+    assert not missing, "%s lacks %s" % (kind, ", ".join(missing))
+    print("%s carries %s" % (kind, ", ".join(required)))
+PY
+
 cat >"$WORK/smoke.py" <<'PY'
 """Smoke test run against an installed pdfreader, outside the checkout."""
 import os

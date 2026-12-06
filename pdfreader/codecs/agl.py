@@ -1,3 +1,5 @@
+# License: BSD-3-Clause, Copyright 2002-2019 Adobe; the notice is in
+# THIRD-PARTY-NOTICES (item 4) at the top of the distribution.
 # Name:          Adobe Glyph List
 # Table version: 2.0
 # Date:          September 20, 2002
