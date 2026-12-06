@@ -241,6 +241,10 @@ class ContentsTests(unittest.TestCase):
         value = der(0x30, der(0x04, b"\x01\x00"))   # the structure itself ends with 00
         self.assertEqual(signatures_of(signed_file(value=value))[0].contents, value)
 
+    def test_non_zero_bytes_after_the_structure_are_kept(self):
+        self.assertEqual(_trim_padding(b"\x30\x00JUNK\x00"), b"\x30\x00JUNK")
+        self.assertEqual(_trim_padding(b"\x30\x00\x00\x00"), b"\x30\x00")
+
     def test_not_a_der_structure_loses_trailing_zeros(self):
         self.assertEqual(_trim_padding(b"\x04\x03abc\x00\x00"), b"\x04\x03abc")
         self.assertEqual(_trim_padding(b"\x30\x05ab\x00\x00"), b"\x30\x05ab")
@@ -488,6 +492,26 @@ class DiscoveryTests(unittest.TestCase):
         try:
             with self.assertLogs("pdfreader.signatures", "WARNING"):
                 self.assertEqual(signatures_of(data), [])
+            # repeated references count against the same budget
+            repeated = signed_file(
+                acro_form=b"/AcroForm << /Fields [%s] >>" % (b"6 0 R " * 9 + b"4 0 R 4 0 R"),
+                extra_objects={6: b"<< /T (n) >>"})
+            with self.assertLogs("pdfreader.signatures", "WARNING"):
+                self.assertEqual(len(signatures_of(repeated)), 1)
+        finally:
+            signatures._MAX_FIELD_NODES = old
+
+    def test_perms_are_still_read_after_the_field_limit(self):
+        from . import signatures
+        extra = dict((6 + n, b"<< /T (n%d) >>" % n) for n in range(20))
+        refs = b" ".join(b"%d 0 R" % number for number in sorted(extra))
+        data = signed_file(acro_form=b"/AcroForm << /Fields [%s] >>" % refs, extra_objects=extra,
+                           catalog_extra=b"/Perms << /DocMDP 5 0 R >>")
+        old = signatures._MAX_FIELD_NODES
+        signatures._MAX_FIELD_NODES = 10
+        try:
+            with self.assertLogs("pdfreader.signatures", "WARNING"):
+                self.assertEqual(len(signatures_of(data)), 1)
         finally:
             signatures._MAX_FIELD_NODES = old
 

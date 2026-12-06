@@ -3,6 +3,7 @@
 Everything here reports what the file stores. No signature, digest or
 certificate is verified, and no trust decision is made.
 """
+import itertools
 import logging
 import re
 
@@ -188,7 +189,7 @@ def _trim_padding(data):
     instead. """
     if data[:1] == b"\x30":
         element = _read_tlv(data, 0, len(data))
-        if element is not None:
+        if element is not None and not data[element[2]:].strip(b"\x00"):
             return data[:element[2]]
     return data.rstrip(b"\x00")
 
@@ -258,6 +259,16 @@ def _is_signature_dictionary(value):
 def _raw_items(array):
     """ The unresolved items of an array object """
     return list.__iter__(array)
+
+
+def _bounded_items(array):
+    """ At most ``_MAX_FIELD_NODES`` unresolved items of an array, in reverse order """
+    items = list(itertools.islice(_raw_items(array), _MAX_FIELD_NODES + 1))
+    if len(items) > _MAX_FIELD_NODES:
+        _log.warning("Signature field array cut off after %d entries", _MAX_FIELD_NODES)
+        del items[_MAX_FIELD_NODES:]
+    items.reverse()
+    return items
 
 
 def _contents_bytes(value):
@@ -428,19 +439,19 @@ def _iter_signature_dictionaries(doc):
     acro_form = root.get("AcroForm")
     fields = acro_form.get("Fields") if _is_dict(acro_form) else None
     if isinstance(fields, list):
-        stack = [(raw, None, None, 0) for raw in reversed(list(_raw_items(fields)))]
+        stack = [(raw, None, None, 0) for raw in _bounded_items(fields)]
         visited = set()
         nodes = 0
         while stack:
             raw, parent_name, field_type, depth = stack.pop()
+            nodes += 1  # every entry counts, also repeated or unreadable ones
+            if nodes > _MAX_FIELD_NODES:
+                _log.warning("Signature field scan stopped after %d entries", _MAX_FIELD_NODES)
+                break
             key, node = _resolve(doc, raw)
             if not _is_dict(node) or key in visited:
                 continue
             visited.add(key)
-            nodes += 1
-            if nodes > _MAX_FIELD_NODES:
-                _log.warning("Signature field scan stopped after %d nodes", _MAX_FIELD_NODES)
-                return
             partial = _text(node.get("T"))
             name = parent_name
             if partial:
@@ -455,7 +466,7 @@ def _iter_signature_dictionaries(doc):
                     yield name, value
             kids = node.get("Kids")
             if isinstance(kids, list) and depth < _MAX_FIELD_DEPTH:
-                for kid in reversed(list(_raw_items(kids))):
+                for kid in _bounded_items(kids):
                     stack.append((kid, name, node_type, depth + 1))
 
     permissions = root.get("Perms")
