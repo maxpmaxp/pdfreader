@@ -330,7 +330,9 @@ def _check_byte_range(fileobj, byte_range, contents, digits):
             inner += b"0"
         if inner.lower() != digits.encode("ascii").lower():
             return invalid
-    elif stored[:1] != b"(" or stored[-1:] != b")":
+    else:
+        # the specification requires a hexadecimal string for a signature value;
+        # a literal string is not compared with the gap, so it is not trusted
         return invalid
     signed_length = second + second_length
     trailing = file_length - signed_length

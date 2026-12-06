@@ -267,7 +267,8 @@ class ContentsTests(unittest.TestCase):
     def test_literal_string_contents(self):
         sig = signatures_of(signed_file(contents=b"(\\060\\003abc\\000\\000)"))[0]
         self.assertEqual(sig.contents, b"\x30\x03abc")
-        self.assertTrue(sig.byte_range_valid)
+        self.assertFalse(sig.byte_range_valid)
+        self.assertFalse(sig.covers_whole_file)
 
     def test_lowercase_hex_and_whitespace_inside_the_string(self):
         value = cms()

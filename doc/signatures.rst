@@ -111,8 +111,9 @@ without any cryptography:
 ``byte_range_valid``
   ``/ByteRange`` holds four non-negative integers, the second range ends inside
   the file, the ranges do not overlap, and the gap between them is exactly the
-  ``/Contents`` string, ``<...>`` or ``(...)`` including its delimiters (white
-  space inside a hexadecimal string is ignored; a gap longer than 16 MiB is
+  ``/Contents`` string, ``<...>`` including its delimiters (white
+  space inside the hexadecimal string is ignored; a literal ``(...)`` string
+  is never valid; a gap longer than 16 MiB is
   not read and counts as invalid).
 
 ``signed_length``
