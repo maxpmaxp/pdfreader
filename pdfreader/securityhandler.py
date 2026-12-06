@@ -615,14 +615,13 @@ class StandardSecurityHandlerV5(StandardSecurityHandlerV4):
     @staticmethod
     def unwrap_key(intermediate_key, wrapped):
         """ Decrypts the file encryption key from ``/UE`` or ``/OE`` (AES-256-CBC, zero IV, no padding). """
-        key = AES.new(intermediate_key, mode=AES.MODE_CBC, IV=b'\x00' * 16).decrypt(wrapped)
-        if len(key) != 32:
+        if len(wrapped) != 32:
             # a truncated /UE or /OE would otherwise give a key of another size
             raise EncryptionException(
                 "The PDF encryption dictionary is invalid.",
                 recovery_action="repair the encryption dictionary or use another PDF",
             )
-        return key
+        return AES.new(intermediate_key, mode=AES.MODE_CBC, IV=b'\x00' * 16).decrypt(wrapped)
 
     def check_perms(self):
         """ Compares /Perms (ISO 32000-2, algorithm 13) with the encryption dictionary.
