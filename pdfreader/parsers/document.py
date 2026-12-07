@@ -594,6 +594,7 @@ class RegistryPDFParser(PDFParser):
         #: structured account of the repairs made while reading this file
         self.recovery = RecoveryReport()
         self._bf_object_count = 0
+        self._limit_error = None
         self.registry = registry
         self._record_indirect_object_offsets = registry.cache_size is not None
         self.registry.set_object_loader(self.locate_object)
@@ -618,6 +619,7 @@ class RegistryPDFParser(PDFParser):
         self.brute_force_state = self.get_state()
 
     _recovering = False  # the recovery scan is running
+    _limit_error = None  # the ParserLimitError of a scan that went over max_objects
     _recovery_budget = 0  # bytes the recovery may still search for `endstream`
     _recovery_exhausted = False
     _RECOVERY_SCAN_LIMIT = 65536
@@ -645,11 +647,14 @@ class RegistryPDFParser(PDFParser):
     def _check_object_count(self, count):
         limit = self.limits.max_objects
         if limit is not None and count > limit:
-            raise ParserLimitError(
+            # sticky: the object that crossed the limit is already registered, and a
+            # retry of the same lookup must not succeed by finding it
+            self._limit_error = ParserLimitError(
                 "The file holds more than the limit of {} objects to scan.".format(limit),
                 resource="max_objects",
                 recovery_action="raise SafetyLimits.max_objects or use another PDF",
             )
+            raise self._limit_error
 
     def _skip_line(self, position):
         """ Moves to the first byte after the next line break following ``position`` """
@@ -985,6 +990,8 @@ class RegistryPDFParser(PDFParser):
         :return: instance of one of supported PDF types (incl. null object) if found, null object otherwise.
                  Doesn't resolve indirect references.
         """
+        if self._limit_error is not None:
+            raise self._limit_error
         found, obj = self._locate_known_object(num, gen)
         if found:
             return obj
@@ -1109,10 +1116,12 @@ class RegistryPDFParser(PDFParser):
             else:
                 if scanning:
                     cursor = self.get_state()
-                    if isinstance(obj, IndirectObject):
-                        self._bf_object_count += 1
-                        self.recovery.scanned(1, offset=start, object_ref=(obj.num, obj.gen))
-                        self._check_object_count(self._bf_object_count)
+                if isinstance(obj, IndirectObject):
+                    # every object is counted when it completes: once, as a parked
+                    # object only completes in a retry
+                    self._bf_object_count += 1
+                    self.recovery.scanned(1, offset=start, object_ref=(obj.num, obj.gen))
+                    self._check_object_count(self._bf_object_count)
                 key = (getattr(obj, 'num', None), getattr(obj, 'gen', None))
                 for ready in waiting.pop(key, ()):
                     retry.append((parked.pop(ready)[0], ready))

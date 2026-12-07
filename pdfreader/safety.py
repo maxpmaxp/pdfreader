@@ -165,10 +165,13 @@ class RecoveryReport(object):
         self.objects_scanned = 0
         self.bytes_scanned = 0
         self._scan_event = None
+        self._rebuilt = False
 
     def record(self, kind, **fields):
         self.objects_scanned += fields.get("objects", 0)
         self.bytes_scanned += fields.get("bytes_scanned", 0)
+        if kind == "xref_rebuilt":
+            self._rebuilt = True  # kept even when the event itself is dropped by the cap
         if len(self.events) < self.MAX_EVENTS:
             self.events.append(RecoveryEvent(kind, **fields))
         else:
@@ -193,7 +196,7 @@ class RecoveryReport(object):
     @property
     def recovered(self):
         """True when the cross-reference data had to be rebuilt."""
-        return any(event.kind == "xref_rebuilt" for event in self.events)
+        return self._rebuilt
 
     def __bool__(self):
         return bool(self.events or self.dropped)

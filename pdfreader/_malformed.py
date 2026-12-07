@@ -155,7 +155,7 @@ def cases():
         ("truncated-in-xref", good[:good.rindex(b"trailer")]),
         ("startxref-wrong", build_pdf(startxref=3)),
         ("startxref-out-of-range", build_pdf(startxref=10 ** 12)),
-        ("startxref-negative", build_pdf(startxref=b"-5")),
+        ("startxref-negative", build_pdf(startxref=-5)),
         ("no-startxref", good[:good.rindex(b"startxref")]),
         ("prev-loop", _prev_loop()),
         ("prev-chain-200", incremental_updates(200)),

@@ -106,6 +106,28 @@ class MaxObjectsTests(unittest.TestCase):
             with self.assertRaises(ParserLimitError):
                 document.locate_object(6, 0)
 
+    def test_a_retry_after_the_limit_fails_again(self):
+        objects = _malformed.default_objects()
+        objects[6] = b"(first)"
+        objects[7] = b"(second)"
+        data = _malformed.build_pdf(objects, unlisted=(6, 7))
+        with quiet():
+            document = open_document(data, max_objects=1)
+            for _ in range(3):
+                with self.assertRaises(ParserLimitError):
+                    document.locate_object(7, 0)
+
+    def test_objects_parked_for_a_later_length_count_against_the_limit(self):
+        objects = _malformed.default_objects()
+        for number in range(6, 26):
+            objects[number] = b"<< /Length 40 0 R >>\nstream\nabc\nendstream"
+        objects[40] = b"3"
+        data = _malformed.build_pdf(objects, unlisted=tuple(range(6, 26)) + (40,))
+        with quiet():
+            with self.assertRaises(ParserLimitError):
+                open_document(data, max_objects=10).locate_object(40, 0)
+            self.assertEqual(3, open_document(data).locate_object(40, 0))
+
     def test_limit_error_is_not_swallowed_as_a_missing_object(self):
         data = _malformed.many_objects(50)
         with quiet():
@@ -270,6 +292,14 @@ class RecoveryReportTests(unittest.TestCase):
         full.scanned(3)
         self.assertEqual(1, full.dropped)
         self.assertEqual(3, full.objects_scanned)
+
+    def test_rebuild_state_survives_the_event_cap(self):
+        report = RecoveryReport()
+        for number in range(RecoveryReport.MAX_EVENTS):
+            report.record("object_missing", object_ref=(number, 0))
+        report.record("xref_rebuilt", reason="x")
+        self.assertTrue(report.recovered)
+        self.assertTrue(report.as_dict()["recovered"])
 
     def test_scan_events_are_aggregated(self):
         report = RecoveryReport()

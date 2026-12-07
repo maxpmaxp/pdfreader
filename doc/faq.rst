@@ -159,9 +159,10 @@ Is it safe to parse untrusted files?
 ------------------------------------
 
 The parser bounds nesting depth, the objects and cross-reference sections it
-scans, the work of its recovery scan and the size a filter may decode, and
-malformed input raises a :class:`~pdfreader.exceptions.PDFException`
-(:doc:`safety-limits`; the limits can be lowered with
+scans, the work of its recovery scan and the size a filter may decode. Damaged
+files are either repaired (see ``document.recovery``) or raise a
+:class:`~pdfreader.exceptions.PDFException`, apart from the rare built-in
+exceptions described in :doc:`malformed-pdfs` (:doc:`safety-limits`; the limits can be lowered with
 :class:`~pdfreader.SafetyLimits`). The limits do not bound CPU time: do not
 parse untrusted files in-process without your own time and memory limits,
 preferably in a separate process.
