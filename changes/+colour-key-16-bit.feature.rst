@@ -1,0 +1,1 @@
+``to_Pillow(apply_mask=True)`` now applies a colour-key ``Mask`` array to 16-bit images, comparing the ranges with the whole 16-bit samples instead of ignoring the mask (:ref:`image-masks` in the documentation)

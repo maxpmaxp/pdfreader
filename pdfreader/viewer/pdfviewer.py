@@ -243,8 +243,17 @@ class ContextualViewer(object):
     #
 
 
+_NOT_STALE = frozenset()
+
+
 class PDFViewer(ContextualViewer):
     """ PDF document viewer and navigator  """
+
+    # ``resources`` and ``stream`` are properties so that ``stream_pages`` can
+    # rebuild them lazily; see ``_clear_caches``.
+    _stale_content = _NOT_STALE
+    _resources_value = None
+    _stream_value = None
 
     operators_aliases = {}
 
@@ -325,6 +334,19 @@ class PDFViewer(ContextualViewer):
         current extraction mode. Lookup indexes are kept. Like the rest of the
         viewer, this method is not thread-safe.
         """
+        self._clear_caches()
+
+    def _clear_caches(self, defer_content=False):
+        """Implement :meth:`clear_caches`.
+
+        With ``defer_content`` the current page is not re-navigated at once:
+        the canvas and graphics state are reset, and ``stream`` and
+        ``resources`` are rebuilt from the current extraction mode on first
+        read (or by the next navigation, which makes the rebuild unnecessary).
+        What those attributes then return is what the eager rebuild returns.
+        A viewer subclass that overrides ``after_navigate`` is always rebuilt
+        eagerly, so its hook still runs.
+        """
         current_page = None
         if self.current_page_number in self._pages:
             current_page = self._pages[self.current_page_number]
@@ -337,8 +359,19 @@ class PDFViewer(ContextualViewer):
             self._decoder_cache.clear()
         if hasattr(self, "_canvas_cache"):
             self._canvas_cache.clear()
-        if current_page is not None:
+        if current_page is None:
+            return
+        if defer_content and self._can_defer_content():
+            self._reset_page_state()
+            self._defer_page_content()
+        else:
             self.after_navigate(self.current_page_number)
+
+    def _can_defer_content(self):
+        # The marker holds the function itself, so a copy made by
+        # ``functools.wraps`` (same attribute, different function) is no stock hook.
+        hook = type(self).after_navigate
+        return getattr(hook, "_stock_navigation", None) is hook
 
     def navigate(self, n):
         """
@@ -421,10 +454,19 @@ class PDFViewer(ContextualViewer):
         pass
 
     def after_navigate(self, n):
+        self._reset_page_state()
+        self._load_page_content()
+
+    after_navigate._stock_navigation = after_navigate
+
+    def _reset_page_state(self):
         self.canvas.reset()
         if self.extraction_intent.needs_annotations:
             self.canvas.annotations = self.current_page.Annots
         self.gss = GraphicsStateStack()
+
+    def _load_page_content(self):
+        """Build ``resources`` and ``stream`` of the current page."""
         self.resources = self.get_resources()
 
         # get content stream
@@ -432,6 +474,50 @@ class PDFViewer(ContextualViewer):
             self.stream = b""
             return
         self.stream = self._page_content_stream(self.current_page.Contents)
+
+    def _defer_page_content(self):
+        """Drop ``resources`` and ``stream``; rebuild them when first read."""
+        self._resources_value = None
+        self._stream_value = None
+        self._stale_content = frozenset(("resources", "stream"))
+
+    def _rebuild_stale_content(self):
+        """Rebuild what ``_defer_page_content`` dropped, as ``after_navigate``."""
+        stale = self._stale_content
+        resources = self.get_resources()
+        if not self.extraction_intent.needs_content:
+            content = b""
+        else:
+            content = self._page_content_stream(self.current_page.Contents)
+        if "resources" in stale:
+            self._resources_value = resources
+        if "stream" in stale:
+            self._stream_value = content
+        self._stale_content = _NOT_STALE
+
+    @property
+    def resources(self):
+        """Current page resources. :class:`~pdfreader.viewer.Resources` instance."""
+        if "resources" in self._stale_content:
+            self._rebuild_stale_content()
+        return self._resources_value
+
+    @resources.setter
+    def resources(self, value):
+        self._stale_content = self._stale_content - {"resources"}
+        self._resources_value = value
+
+    @property
+    def stream(self):
+        """Decoded content stream bytes of the current page."""
+        if "stream" in self._stale_content:
+            self._rebuild_stale_content()
+        return self._stream_value
+
+    @stream.setter
+    def stream(self, value):
+        self._stale_content = self._stale_content - {"stream"}
+        self._stream_value = value
 
     @staticmethod
     def _page_content_stream(contents):

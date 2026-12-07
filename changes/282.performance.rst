@@ -1,0 +1,1 @@
+make ``SimplePDFViewer.stream_pages`` navigate each page once: the content stream and resources of the page just released are rebuilt only if they are read before the next page replaces them, so what ``viewer.stream``, ``viewer.resources`` and the caches hold between records is unchanged
