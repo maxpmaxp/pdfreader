@@ -124,6 +124,13 @@
         "page_count": 128
       },
       "semantic_sha256": "d07b6c5cd260e14b95119cc4aa307d7ab9d6204ebd7b9eed95b08b9a29b82b39"
+    },
+    "decode_ccitt_group4": {
+      "facts": {
+        "decoded_bytes": 271870,
+        "encoded_bytes": 109682
+      },
+      "semantic_sha256": "42bf29eb7e48ab6c0c16a597811dd00d696bc775c68f807021e35fb7f4ca8cf6"
     }
   },
   "fixtures": {
@@ -134,7 +141,8 @@
     "generated-object-stream.pdf": "ffce6302e38b6bfe134f27fac25fe2c618c31caae43e1a2217ee37660823b59c",
     "generated-xref-heavy.pdf": "1420685c8d0ba64758ffecfefa1afc6ba8bdc8d30bba3c5721096343696749c4",
     "generated-selective-resources.pdf": "02bbee5cefd462019d00c8963573c8538037bac5a3942230012ea1bbe860c17b",
-    "library-annual-report.pdf": "0bd4475648582e8b1acb9182f6920cf92f24ffbbb4029e56962a3c8616c1c128"
+    "library-annual-report.pdf": "0bd4475648582e8b1acb9182f6920cf92f24ffbbb4029e56962a3c8616c1c128",
+    "generated-ccitt-group4.pdf": "7ca232c4857065f0ca8b882718b6ad0e81c98cb0557155075c5d3adef47bdc0a"
   },
   "schema_version": 2
 }

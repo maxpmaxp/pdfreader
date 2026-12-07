@@ -98,6 +98,13 @@ not exercise:
     fallback to ordinary parsing fails the check. ``repeat_open.py`` (below)
     remains the tool for first-open versus repeat-open timing comparisons.
 
+``decode_ccitt_group4``
+    Decodes a generated 1240 x 1754 Group 4 image that resembles a scanned text
+    page (``/CCITTFaxDecode`` through ``Stream.filtered``). The encoder is the
+    independent reference encoder in ``benchmarks/ccitt_encoder.py`` and the
+    semantic digest covers the decoded bits, so a faster decoder must produce
+    byte-identical rows.
+
 The generator source is committed, but the resulting PDFs are not. Fixture
 lengths and SHA-256 hashes are checked so accidental generator changes fail
 before measurements are accepted.
