@@ -509,6 +509,7 @@ def build_report(stream, selected_pages=None, collect_diagnostics=False,
             if include_cache_statistics
             else None
         ),
+        "recovery": viewer.doc.recovery.as_dict(),
     }
     return report
 
@@ -574,6 +575,19 @@ def human_report(report):
                 )
         else:
             lines.append("  none")
+
+    recovery = report.get("recovery")
+    if recovery and (recovery["events"] or recovery["dropped"]):
+        lines.extend(["", "Recovery:"])
+        for event in recovery["events"]:
+            lines.append("  {}: {}{}{}".format(
+                event["kind"],
+                event["reason"] or "-",
+                " (object {} {})".format(*event["object_ref"]) if event["object_ref"] else "",
+                " ({} objects)".format(event["objects"]) if event["objects"] else "",
+            ))
+        if recovery["dropped"]:
+            lines.append("  ... {} more not listed".format(recovery["dropped"]))
 
     if report["cache_statistics"] is not None:
         lines.extend([
