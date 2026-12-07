@@ -321,7 +321,9 @@ class PILImageMixin(object):
 
             :param resources: page resources (a dictionary or an object with a ``ColorSpace`` entry
                 such as ``viewer.resources``) that name the colour spaces of an inline image;
-                only needed for an image whose colour space is a resource name
+                only needed for an image whose colour space is a resource name; an inline image
+                found by a viewer (``canvas.inline_images``) uses the resources of the page or
+                form that drew it when this is omitted
             :param apply_mask: when true and the image has a soft mask (``/SMask``), an explicit
                 stencil mask (``/Mask`` stream) or a colour-key mask (``/Mask`` array), the result
                 is an ``RGBA`` image whose alpha channel holds the mask. Without a usable mask the
@@ -332,6 +334,8 @@ class PILImageMixin(object):
                 declared size is far larger than the data of the stream, exceeds the Pillow
                 decompression bomb limit or uses a colour space or a function that is not supported
         """
+        if resources is None:
+            resources = getattr(self, 'resources', None)
         try:
             img = self._to_pillow(resources)
             return self._apply_masks(img, resources) if apply_mask else img

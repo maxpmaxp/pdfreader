@@ -28,6 +28,9 @@ class InlineImage(PILImageMixin, StreamContent):
     dictionary = None
     #: bytes, encoded image stream
     data = None
+    #: resources of the page or form that drew the image, set by the viewers; ``to_Pillow()`` uses
+    #: them to resolve a named colour space when it is called without ``resources``
+    resources = None
 
     def __init__(self, entries, data):
         self.dictionary = entries
