@@ -560,9 +560,6 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
     #: Reflects current graphical state. :class:`~pdfreader.viewer.GraphicsStateStack` instance.
     gss = None
 
-    #: Current page resources. :class:`~pdfreader.viewer.Resources` instance.
-    resources = None
-
     #: Contains current page number
     current_page_number = None
 
@@ -627,6 +624,13 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
         self.bracket_commands_stack = []
         self._marked_content_stack = []
         super(SimplePDFViewer, self).after_navigate(n)
+
+    after_navigate._stock_navigation = True
+
+    def _reset_page_state(self):
+        self.bracket_commands_stack = []
+        self._marked_content_stack = []
+        super(SimplePDFViewer, self)._reset_page_state()
 
 
 class FormViewer(TextOperatorsMixin, ContextualViewer):
