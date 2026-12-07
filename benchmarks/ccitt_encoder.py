@@ -195,7 +195,7 @@ def encode_group4(rows, width, end_of_block=True, byte_align=False):
         text = encode_row_2d(changes, reference, width)
         out.append(text)
         length += len(text)
-        reference = changes
+        reference = list(changes)
     if end_of_block:
         if byte_align and length % 8:
             out.append('0' * (-length % 8))
@@ -233,7 +233,7 @@ def encode_group3(rows, width, k=0, end_of_line=False, byte_align=False,
             text += encode_row_2d(changes, reference, width)
         out.append(text)
         length += len(text)
-        reference = changes
+        reference = list(changes)
     if end_of_block:
         if byte_align and length % 8:
             out.append('0' * (-length % 8))
@@ -271,7 +271,7 @@ def synthetic_text_page(width, height, seed=1):
         column = margin + rng.below(max(width // 40, 1))
         while column < width - margin:
             stroke = 1 + rng.below(max(width // 500, 3))
-            strokes.append([column, column + stroke])
+            strokes.append([column, min(column + stroke, width - 1)])
             column += stroke + 1 + rng.below(max(width // 250, 4))
         for _ in range(band):
             changes = []

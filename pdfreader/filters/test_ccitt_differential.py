@@ -39,6 +39,8 @@ def run(module, data, params):
     """The outcome of ``module.ccittfaxdecode``: rows, or the exception."""
     try:
         return ('rows', module.ccittfaxdecode(data, dict(params)))
+    except AssertionError:
+        raise  # the time backstop: fail at once, do not start the other decoder
     except Exception as error:  # the type and the message are compared
         return ('error', type(error).__qualname__, str(error))
 
@@ -285,7 +287,8 @@ class TestFrozenOracle(unittest.TestCase):
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             'test_ccitt_oracle.py')
         with open(path, 'rb') as stream:
-            lines = stream.read().split(b'\n', ORACLE_HEADER_LINES)
+            content = stream.read().replace(b'\r\n', b'\n')
+        lines = content.split(b'\n', ORACLE_HEADER_LINES)
         self.assertEqual(hashlib.sha256(lines[-1]).hexdigest(), ORACLE_SHA256)
 
     def test_modules_are_distinct(self):

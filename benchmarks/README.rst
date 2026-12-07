@@ -103,7 +103,8 @@ not exercise:
     page (``/CCITTFaxDecode`` through ``Stream.filtered``). The encoder is the
     independent reference encoder in ``benchmarks/ccitt_encoder.py`` and the
     semantic digest covers the decoded bits, so a faster decoder must produce
-    byte-identical rows.
+    byte-identical rows. The case does not exist in older checkouts, so
+    ``compare.py`` lists it without a delta for the change that added it.
 
 The generator source is committed, but the resulting PDFs are not. Fixture
 lengths and SHA-256 hashes are checked so accidental generator changes fail

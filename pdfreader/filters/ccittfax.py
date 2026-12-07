@@ -656,9 +656,10 @@ class CCITTG4Parser(_RowOutput):
     def _row_done(self, line):
         """Output a row of pixels; True when the Rows limit ends the decoding."""
         self._check_size()
-        self._rows.extend(self._pack_line(line))
+        changes = _changes_of(line)
+        self.output_line(self._y, changes)
         self._y += 1
-        self._ref = [-1] + _changes_of(line) + [self.width] * 3
+        self._ref = [-1] + changes + [self.width] * 3
         return bool(self.rows and self.rows <= self._y)
 
     def _slow_uncompressed(self, pos, line, curpos, color):
