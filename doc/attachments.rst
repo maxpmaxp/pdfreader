@@ -104,7 +104,8 @@ All values are reported as stored; a missing, wrongly typed or invalid entry is
 
 ``name``
   The best name: ``unicode_name``, else ``file_name``, else the legacy platform
-  names, else the key of the name tree entry (``None`` when there is nothing).
+  names, else the key of the name tree entry; an empty string counts as no
+  name (``None`` when there is nothing).
   Treat it as untrusted text: names can be empty, repeated, hold directory
   parts, ``..``, control characters or a URL, and are never joined to a path by
   the library.
@@ -271,8 +272,11 @@ limit and keeps going when one file is unusable:
   ...         except AttachmentError:
   ...             continue  # too large, undecodable: skip it, others may be fine
   ...         path = os.path.join(folder, safe_name(item.name, taken))
-  ...         with open(path, 'xb') as target:
-  ...             target.write(data)
+  ...         try:
+  ...             with open(path, 'xb') as target:
+  ...                 target.write(data)
+  ...         except FileExistsError:
+  ...             continue  # never overwrite what is already there
   ...         saved.append(os.path.basename(path))
   ...     return saved
   >>> with tempfile.TemporaryDirectory() as folder:
@@ -307,7 +311,7 @@ Values of a schema field of type ``D`` are parsed as dates.
   ...     print([(field.key, field.name, field.field_type) for field in portfolio.schema])
   ...     for entry in document.attachments[1].collection_item:
   ...         print(entry.key, entry.value)
-  D minutes.txt (('Day', True),)
+  D a-march (('Day', True),)
   [('Subject', 'Subject', 'S'), ('Day', 'Day', 'D')]
   Subject Meeting minutes
   Day 2024-04-09 00:00:00+00:00

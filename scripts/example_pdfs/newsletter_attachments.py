@@ -127,7 +127,7 @@ def build():
             % (pages, font, contents, annotation))
     pdf.set(pages, "<< /Type /Pages /Kids [%d 0 R] /Count 1 >>" % page)
     pdf.set(catalog, "<< /Type /Catalog /Pages %d 0 R /Names << /EmbeddedFiles %d 0 R >> /AF [%d 0 R] "
-                     "/Collection << /Type /Collection /View /D /D (minutes.txt) /Schema << "
+                     "/Collection << /Type /Collection /View /D /D (a-march) /Schema << "
                      "/Type /CollectionSchema "
                      "/Subject << /Type /CollectionField /Subtype /S /N (Subject) /O 1 /V true >> "
                      "/Day << /Type /CollectionField /Subtype /D /N (Day) /O 2 /V true >> >> "

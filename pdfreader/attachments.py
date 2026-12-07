@@ -279,9 +279,10 @@ class Attachment(_ReadOnly):
             with limits.decoded_size_cap(max_bytes):
                 data = apply_filter_multi(filters, stream.stream, params)
         except FilterLimitError as error:
+            effective = [value for value in (max_bytes, limits.maximum()) if value is not None]
             raise AttachmentLimitError(
                 "The embedded file is larger than the limit of {} bytes.".format(
-                    max_bytes if max_bytes is not None else limits.maximum()),
+                    min(effective) if effective else "the filter"),
                 recovery_action="raise max_bytes or skip the file",
             ) from error
         except ParserLimitError:

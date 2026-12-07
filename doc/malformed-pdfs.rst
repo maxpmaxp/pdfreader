@@ -478,8 +478,9 @@ invalid ``/Size``, date or ``/CheckSum`` is ``None`` with a text in
 :class:`~pdfreader.exceptions.AttachmentError` for a file without embedded
 data or an undecodable stream and
 :class:`~pdfreader.exceptions.AttachmentLimitError` for a file that decodes to
-more than the limit; a damaged compressed stream gives the readable prefix and
-a declared size that does not match. ``document.portfolio`` ignores a
+more than the limit; a damaged Flate stream gives the readable prefix
+(a damaged run-length stream gives nothing, see above) and, when the file
+declares a size, a size that does not match. ``document.portfolio`` ignores a
 ``/Collection`` that is not a dictionary and schema fields that are not
 dictionaries.
 
