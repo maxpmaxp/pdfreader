@@ -74,6 +74,16 @@ class ParserException(ParseException):
     """
 
 
+class ParserLimitError(ParserException):
+    """A document safety limit was reached (see :class:`pdfreader.SafetyLimits`).
+
+    ``context["resource"]`` names the limit (``"max_objects"``,
+    ``"max_xref_sections"``) and ``recovery_action`` says how to raise it. The
+    parser never recovers from it: the file is either too large for the limit
+    or built to exhaust it.
+    """
+
+
 class TokenNotFound(ParserException):
     """A required PDF token was not found.
 

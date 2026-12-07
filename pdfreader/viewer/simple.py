@@ -546,6 +546,8 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
                             to unlimited caches for backward compatibility.
         :param use_mmap: If true, use a memory map for eligible local regular
                          files. Defaults to false.
+        :param limits: Optional :class:`pdfreader.SafetyLimits`; see
+                       :class:`~pdfreader.document.PDFDocument`.
 
     """
 

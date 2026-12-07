@@ -218,6 +218,7 @@ Table of contents
    streaming
    persistent-index
    malformed-pdfs
+   safety-limits
    faq
    comparison
    pdf-compatibility

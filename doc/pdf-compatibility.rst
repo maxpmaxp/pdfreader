@@ -371,8 +371,11 @@ where you can follow progress or add a sample file.
      - Not extracted; only image XObjects and inline images (:doc:`images`).
      - `#108 <https://github.com/maxpmaxp/pdfreader/issues/108>`_
    * - Parser safety limits
-     - Only the CCITT limits above are documented. Treat untrusted input
-       with the usual care (resource limits, a separate process).
+     - Configurable per-document limits for object counts, cross-reference
+       chains, recovery work and nesting, next to the process-wide size limits
+       (:doc:`safety-limits`). They bound memory and scanning, not CPU time;
+       treat untrusted input with the usual care (resource limits, a separate
+       process).
      - `#189 <https://github.com/maxpmaxp/pdfreader/issues/189>`_
 
 Report a PDF 2.0 problem

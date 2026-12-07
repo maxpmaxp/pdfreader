@@ -14,10 +14,11 @@ generations, and streams. It does not interpret page content operators; use
 the :doc:`viewer` for decoded page content.
 
 Constructor parameters: ``PDFDocument(fobj, password='', cache_limits=None,
-index=None, use_mmap=False)``. ``fobj`` is a seekable binary file object or a
+index=None, use_mmap=False, limits=None)``. ``fobj`` is a seekable binary file object or a
 path; ``password`` is tried for encrypted files (the empty string by default);
 ``use_mmap`` snapshots an eligible local file in memory (see
-:doc:`../large-files`). ``PDFDocument`` is a context manager; ``close()``
+:doc:`../large-files`); ``limits`` is a :class:`pdfreader.SafetyLimits` (see
+:doc:`../safety-limits`). ``PDFDocument`` is a context manager; ``close()``
 releases the input it owns.
 
 Use :class:`pdfreader.CacheLimits` to opt into bounded caches for large-file
@@ -25,6 +26,18 @@ or long-running workloads. See :doc:`../large-files`. To interpret page content,
 continue with :doc:`viewer` or the task guide :doc:`../examples/document_vs_viewer`.
 
 .. autoclass:: pdfreader.CacheLimits
+
+.. autoclass:: pdfreader.SafetyLimits
+
+   Per-document safety limits for hostile or corrupt files. Pass it as
+   ``limits=`` to :class:`~pdfreader.document.PDFDocument` or
+   :class:`~pdfreader.SimplePDFViewer`; see :doc:`../safety-limits`.
+
+.. autoclass:: pdfreader.RecoveryReport
+   :members: recovered, as_dict, MAX_EVENTS
+
+.. autoclass:: pdfreader.RecoveryEvent
+   :members: as_dict
 
 .. autoclass:: pdfreader.PersistentIndex
    :members: load, save, remove, verify_modes, format_version

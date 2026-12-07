@@ -5,6 +5,7 @@ from ..cache import CacheLimits
 from ..document import PDFDocument
 from ..exceptions import NavigationException
 from ..index import PersistentIndex
+from ..safety import SafetyLimits
 from .canvas import SimpleCanvas
 
 
@@ -109,6 +110,7 @@ class PDFViewer(ContextualViewer):
         cache_limits: Optional[CacheLimits] = ...,
         index: Optional[PersistentIndex] = ...,
         use_mmap: bool = ...,
+        limits: Optional[SafetyLimits] = ...,
     ) -> None: ...
 
     def close(self) -> None: ...

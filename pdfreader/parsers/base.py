@@ -57,6 +57,8 @@ class BasicTypesParser(object):
     _depth = 0
 
     def __init__(self, fileobj_or_buffer, offset=0):
+        # read once per parser, so the per-value depth check stays a plain comparison
+        self._depth_limit = MAX_NESTING_DEPTH
         if isinstance(fileobj_or_buffer, Buffer):
             self.buffer = fileobj_or_buffer
         else:
@@ -804,7 +806,7 @@ class BasicTypesParser(object):
                 self.prev()
                 self._depth += 1
                 try:
-                    if self._depth > MAX_NESTING_DEPTH:
+                    if self._depth > self._depth_limit:
                         self._too_deep()
                     val += b"(" + self.string() + b")"
                 finally:
@@ -866,7 +868,7 @@ class BasicTypesParser(object):
 
     def _too_deep(self):
         self.on_parser_error(
-            "Objects are nested more than {} levels deep".format(MAX_NESTING_DEPTH))
+            "Objects are nested more than {} levels deep".format(self._depth_limit))
 
     def object(self):
         val = None
@@ -878,7 +880,7 @@ class BasicTypesParser(object):
             self.on_parser_error("Unexpected token")
         self._depth += 1
         try:
-            if self._depth > MAX_NESTING_DEPTH:
+            if self._depth > self._depth_limit:
                 self._too_deep()
             val = method()
         except RecursionError:

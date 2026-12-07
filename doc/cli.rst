@@ -387,6 +387,16 @@ newline (UTF-8 when written with ``-o``). NaN and infinity never appear. Top-lev
 ``cache_statistics``
   ``null`` unless ``--cache-stats`` is used; otherwise an object with the keys
   ``canvases``, ``decoder``, ``document`` and ``pages``.
+``recovery``
+  What the parser repaired to read the file, from
+  :attr:`PDFDocument.recovery <pdfreader.document.PDFDocument.recovery>`:
+  ``recovered`` (the cross-reference data was rebuilt), ``objects_scanned``,
+  ``bytes_scanned``, ``dropped`` and ``events`` (each with ``kind``,
+  ``reason``, ``offset``, ``object_ref``, ``objects`` and ``bytes_scanned``).
+  The events are empty for a well-formed file. It was added in 0.4.0 without a
+  new ``schema_version``, because adding a key is compatible.
+  The human report lists the events under ``Recovery:`` only when there are
+  some.
 
 Image entries have ``kind`` (``"xobject"`` or ``"inline"``), ``name`` (XObject)
 or ``index`` (inline), ``width``, ``height``, ``bits_per_component``,
@@ -411,8 +421,9 @@ values are replaced by an object with
 ``{"type": "stream", "length": N}``. Nested values deeper than five levels
 are replaced by ``{"type": "<class name>"}``.
 
-The key set and meanings are stable within one ``schema_version``. An
-incompatible change will use a new integer.
+The meanings of the keys are stable within one ``schema_version``, and keys are
+only ever added (ignore keys you do not know). An incompatible change will use a
+new integer.
 
 Number encoding
 ~~~~~~~~~~~~~~~
