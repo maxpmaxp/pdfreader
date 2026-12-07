@@ -378,8 +378,9 @@ class PILImageMixin(object):
             return img
         if _as_int(getattr(self, 'SMaskInData', None)) in (1, 2):
             return img
-        self._check_pixel_buffer(img.size, 3)
-        return img.convert('L' if img.mode == 'LA' else 'RGB')
+        mode, bytes_per_pixel = ('L', 1) if img.mode == 'LA' else ('RGB', 3)
+        self._check_pixel_buffer(img.size, bytes_per_pixel)
+        return img.convert(mode)
 
     def _last_filter(self):
         filters = self.Filter
