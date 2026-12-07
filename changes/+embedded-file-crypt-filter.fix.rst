@@ -1,1 +1,0 @@
-apply the ``/EFF`` crypt filter of the encryption dictionary to embedded file streams that name no crypt filter of their own, so that attachments of documents with a separate embedded file filter decrypt

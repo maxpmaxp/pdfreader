@@ -1,7 +1,79 @@
-pdfreader 0.4.0.dev0 (unreleased)
-----------------------------------
+pdfreader 0.4.0
+---------------
 
-No changes yet.
+0.4.0 adds read-only access to more of what a PDF stores: signature metadata,
+interactive form fields, embedded files and portfolios, image transparency and
+the AES-256 encryption of PDF 2.0 (revision 6). It also adds configurable
+safety limits and a report of what the parser repaired, decodes CCITT images
+about four times faster, and runs its tests on Windows and macOS. Signatures,
+form fields and attachments are reported as stored: nothing is verified,
+validated, filled or written. Output for files that do not use the new
+features is unchanged except where an item below says otherwise.
+
+Upgrade notes
+~~~~~~~~~~~~~
+
+These changes can be visible to code that relied on the old behaviour:
+
+- ``CalGray`` and ``CalRGB`` images are converted to sRGB with the gamma,
+  matrix and white point of the colour space, so their colours differ from the
+  earlier reading as ``DeviceGray`` and ``DeviceRGB``, most of all for files
+  whose Cal dictionaries are sloppy; an ``ICCBased`` colour space with a
+  ``Range`` other than 0 to 1 now limits its components. A sampled function
+  with ``/Order 3`` no longer fails the image.
+- ``viewer.stream`` and ``viewer.resources`` of ``PDFViewer`` are lazy
+  properties, and the viewer rebuilds them after ``stream_pages`` releases a
+  page only when they are read. A subclass that sets ``stream = None`` or
+  ``resources = None`` as a class attribute would shadow them.
+- The private methods of ``pdfreader.filters.ccittfax`` changed with the new
+  decoder (the rows and errors of the decoder are unchanged), and
+  ``output_line()`` now receives the changing elements of a row.
+- ``to_Pillow()`` returns the same modes as before unless ``apply_mask=True``
+  is passed, and inline images now take the resources of their page or form
+  when no ``resources`` argument is given.
+
+New features
+~~~~~~~~~~~~
+
+- add ``SafetyLimits`` (``limits=`` of ``PDFDocument`` and the viewers) to bound the objects a recovery scan registers (``max_objects``), the chain of incremental-update cross-reference sections (``max_xref_sections``), the nesting depth of objects (``max_nesting_depth``) and the work spent searching for the end of damaged streams (``recovery_work_factor``); a tripped limit raises the new ``ParserLimitError`` (a ``ParserException``). ``PDFDocument.recovery`` reports what the parser repaired (rebuilt cross-reference data, objects found by scanning, missing objects) as data, the command line report gains a matching ``recovery`` section, a new ``fuzz_limits`` target and a shared deterministic generator of synthetic malformed PDFs extend the fuzz coverage, and the new "Safety limits" page documents every limit
+- support encryption revision 6 (AES-256 of PDF 2.0, ISO 32000-2): user and owner passwords are checked with the iterated password hash of algorithm 2.B, passwords are prepared with SASLprep like for revision 5, and a ``/Perms`` entry that does not match the encryption dictionary is only logged as a warning; revision 5 files open as before and a truncated ``/UE`` or ``/OE`` raises ``EncryptionException``
+- add ``PDFDocument.signatures``, which lists the signed signature fields and document timestamps as read-only ``Signature`` objects (field name, filter and sub-filter, signer name, reason, location, contact information, signing time, byte range, raw ``/Contents`` without its zero padding, certificates held in the CMS data) and reports whether the signed byte range is consistent and reaches the end of the file; everything is reported as stored and nothing is verified (:doc:`signatures` in the documentation)
+- read the certificates and trim the ``/Contents`` zero padding of signatures whose CMS container uses BER indefinite lengths (``30 80`` ... ``00 00``), in addition to definite lengths; the structure walk is bounded in depth, size and element count and falls back to no certificates (:doc:`signatures` in the documentation)
+- add ``PDFDocument.form_fields`` and ``PDFDocument.form``, which report the interactive AcroForm fields of a document as read-only ``FormField`` objects (qualified name, field type, value and default value decoded to Python, flags with named helpers, choice options, maximum length, tooltip and mapping name, check box and radio export states, and the page, rectangle and appearance state of each widget) with the inherited attributes resolved, and whether the form has an ``/XFA`` entry or asks for ``/NeedAppearances``; nothing is filled, validated or rendered and XFA is not read (:doc:`forms` in the documentation)
+- inline images in ``canvas.inline_images`` now carry the resources of the page or form that drew them, so ``to_Pillow()`` resolves a named colour space (``/CS /Cs1``) without arguments; ``to_Pillow(resources=...)`` still takes precedence (:doc:`images` in the documentation)
+- add ``to_Pillow(apply_mask=True)`` for images with an ``SMask`` soft mask (with ``Matte``), an explicit stencil ``Mask`` stream or a colour-key ``Mask`` array: the result is an ``RGBA`` image holding the mask as alpha channel, a mask of another size is resampled to the image, and an image without a usable mask is returned unchanged; the default result of ``to_Pillow()`` keeps its mode (:ref:`image-masks` in the documentation)
+- add ``PDFDocument.attachments`` and ``PDFDocument.portfolio``, which list the embedded files of a document (the catalog name tree, file attachment annotations and ``/AF`` associated files) as read-only ``Attachment`` objects (Unicode and legacy names, description, MIME type, declared size, creation and modification dates, checksum, relationship, where the file was found, portfolio values and problems found) and report the portfolio schema; the bytes are decoded only on request by ``Attachment.read``, ``open`` or ``check``, under a size limit enforced while decoding, and a declared size or MD5 checksum that differs from the data is reported, never trusted; nothing is written to disk (:doc:`attachments` in the documentation)
+- ``to_Pillow(apply_mask=True)`` now applies a colour-key ``Mask`` array to 16-bit images, comparing the ranges with the whole 16-bit samples instead of ignoring the mask (:ref:`image-masks` in the documentation)
+- ``to_Pillow()`` converts ``CalGray`` and ``CalRGB`` images to sRGB with the gamma, matrix and white point of the colour space (an approximation, see the images guide) instead of reading them as ``DeviceGray`` and ``DeviceRGB``, applies the ``Range`` of an ``ICCBased`` colour space, and reads a sampled function with ``/Order 3`` with linear interpolation and a logged warning instead of failing the image
+- ``to_Pillow(apply_mask=True)`` now honours the JPEG 2000 ``/SMaskInData`` entry: the opacity channel of the JPEG 2000 data is dropped unless ``/SMaskInData`` is 1 or 2, in which case it becomes the alpha of the result; ``/Decode`` of a ``JPXDecode`` image is documented as ignored, as ISO 32000-1 requires (:ref:`image-masks` in the documentation)
+
+Fixes
+~~~~~
+
+- on Windows, ``PersistentIndex.save()`` waits briefly and retries when another reader still has the sidecar open, instead of failing with "Access is denied"
+- apply the ``/EFF`` crypt filter of the encryption dictionary to embedded file streams that name no crypt filter of their own, so that attachments of documents with a separate embedded file filter decrypt
+
+Performance
+~~~~~~~~~~~
+
+- make ``SimplePDFViewer.stream_pages`` navigate each page once: the content stream and resources of the page just released are rebuilt only if they are read before the next page replaces them, so what ``viewer.stream``, ``viewer.resources`` and the caches hold between records is unchanged
+- decode ``CCITTFaxDecode`` images (Group 3 and Group 4) about four times faster, a 5000 x 7000 Group 4 page in about 0.4 s instead of 1.7 s: code words are read with lookup tables and rows are kept as lists of changing elements; the rows and the errors for damaged data are unchanged, and the ``MAX_COLUMNS``, ``MAX_ROWS`` and ``MAX_PIXELS`` limits are still checked before a row is packed. The classes in ``pdfreader.filters.ccittfax`` keep their names and ``InvalidData``, but their private methods changed, and ``output_line()`` receives the changing elements of a row
+
+Documentation
+~~~~~~~~~~~~~
+
+- the text-saving examples in the tutorial and the page text example pass ``encoding="utf-8"`` to ``open()``, so they also run on Windows where the default encoding cannot write every character
+- document that ``JBIG2Decode`` data is not decoded, so the ``/Decode`` array of a JBIG2 image cannot be applied by ``to_Pillow()``
+
+Other changes
+~~~~~~~~~~~~~
+
+- run the unit tests on Windows and macOS in CI (non-required ``test-windows`` and ``test-macos`` jobs)
+- ``THIRD-PARTY-NOTICES`` is now part of the wheel as well (``dist-info/licenses``) and lists the Adobe Glyph
+  List and ZapfDingbats glyph names; it no longer reproduces the licenses of packages that are only
+  installed as dependencies. The package metadata carries the license as an SPDX expression when it is
+  built with setuptools 77 or newer. ``scripts/verify_dist.sh`` fails when a distribution lacks ``LICENSE``
+  or ``THIRD-PARTY-NOTICES``
 
 pdfreader 0.3.1
 ---------------
