@@ -1,7 +1,10 @@
 import contextlib
+import importlib.util
 import signal
 import unittest
 from unittest import mock
+
+from benchmarks import ccitt_encoder as enc
 
 from . import ccittfax
 from .ccittfax import CCITTG3Parser, CCITTG4Parser, ccittfaxdecode
@@ -34,142 +37,80 @@ def pack_bits(bits):
 ##
 
 
-class TestCCITTG4Parser(unittest.TestCase):
+class TestCCITTG4Modes(unittest.TestCase):
+    """ The coding modes of Group 4 on a second row (1 is white, 0 is black).
 
-    @staticmethod
-    def get_parser(bits):
-        parser = CCITTG4Parser(len(bits))
-        parser._curline = [int(c) for c in bits]
-        parser._reset_line()
-        return parser
+        The first row is coded by the reference encoder, the second one is
+        given as code words. """
 
-    def test_b1(self):
-        parser = self.get_parser('00000')
-        parser._do_vertical(0)
-        self.assertEqual(parser._curpos, 0)
+    V = {0: '1', 1: '011', -1: '010', 2: '000011', -2: '000010',
+         3: '0000011', -3: '0000010'}
+    PASS = '0001'
+    HORIZONTAL = '001'
 
-    def test_b2(self):
-        parser = self.get_parser('10000')
-        parser._do_vertical(-1)
-        self.assertEqual(parser._curpos, 0)
+    def second_row(self, reference, bits, **params):
+        width = len(reference)
+        changes = enc.changes_from_pixels([1 - int(c) for c in reference])
+        coded = enc.encode_row_2d(changes, [], width) + bits
+        defaults = {'K': -1, 'Columns': width, 'Rows': 2}
+        defaults.update(params)
+        decoded = ccittfaxdecode(pack_bits(coded), defaults)
+        size = (width + 7) // 8
+        self.assertEqual(len(decoded), 2 * size)
+        row = decoded[size:]
+        return ''.join('1' if row[index // 8] >> (7 - index % 8) & 1 else '0'
+                       for index in range(width))
 
-    def test_b3(self):
-        parser = self.get_parser('000111')
-        parser._do_pass()
-        self.assertEqual(parser._curpos, 3)
-        self.assertEqual(parser._get_bits(), '111')
+    def test_b1_is_the_first_change_to_the_right_of_a0(self):
+        # a0 = 0 after the first V0: the change at 0 is not to its right
+        self.assertEqual(
+            self.second_row('000111', self.V[0] * 3), '000111')
 
-    def test_b4(self):
-        parser = self.get_parser('00000')
-        parser._do_vertical(+2)
-        self.assertEqual(parser._curpos, 2)
-        self.assertEqual(parser._get_bits(), '11')
+    def test_pass_mode_skips_a_black_run(self):
+        self.assertEqual(
+            self.second_row('10101', self.PASS * 2 + self.V[0]), '11111')
 
-    def test_b5(self):
-        parser = self.get_parser('11111111100')
-        parser._do_horizontal(0, 3)
-        self.assertEqual(parser._curpos, 3)
-        parser._do_vertical(1)
-        self.assertEqual(parser._curpos, 10)
-        self.assertEqual(parser._get_bits(), '0001111111')
+    def test_vertical_modes_move_the_changing_element(self):
+        # the reference changes at 2 and 6. V+1: white up to 3. V0: black from
+        # 3 to 6. V-1: b1 is the row end, 8, so white from 6 to 7. V0: black.
+        self.assertEqual(
+            self.second_row(
+                '11000011',
+                self.V[1] + self.V[0] + self.V[-1] + self.V[0]),
+            '11100010')
 
-    def test_e1(self):
-        parser = self.get_parser('10000')
-        parser._do_vertical(0)
-        self.assertEqual(parser._curpos, 1)
-        parser._do_vertical(0)
-        self.assertEqual(parser._curpos, 5)
-        self.assertEqual(parser._get_bits(), '10000')
+    def test_vertical_modes_stop_at_the_row_edges(self):
+        self.assertEqual(
+            self.second_row('11111111', self.V[3]), '11111111')
+        self.assertEqual(
+            self.second_row('00111111', self.V[-3] + self.V[0] * 2),
+            '00111111')
 
-    def test_e2(self):
-        parser = self.get_parser('10011')
-        parser._do_vertical(0)
-        self.assertEqual(parser._curpos, 1)
-        parser._do_vertical(2)
-        self.assertEqual(parser._curpos, 5)
-        self.assertEqual(parser._get_bits(), '10000')
+    def test_horizontal_mode_runs_are_cut_at_the_row_end(self):
+        black = enc.run_code(20, True)
+        self.assertEqual(
+            self.second_row(
+                '1111111111',
+                self.HORIZONTAL + enc.run_code(4, False) + black),
+            '1111000000')
 
-    def test_e3(self):
-        parser = self.get_parser('011111')
-        parser._color = 0
-        parser._do_vertical(0)
-        self.assertEqual(parser._color, 1)
-        self.assertEqual(parser._curpos, 1)
-        parser._do_vertical(-2)
-        self.assertEqual(parser._color, 0)
-        self.assertEqual(parser._curpos, 4)
-        parser._do_vertical(0)
-        self.assertEqual(parser._curpos, 6)
-        self.assertEqual(parser._get_bits(), '011100')
+    def test_horizontal_mode_continues_in_the_same_colour_after_it(self):
+        self.assertEqual(
+            self.second_row(
+                '1111111111',
+                self.HORIZONTAL + enc.run_code(2, False) +
+                enc.run_code(6, True) + self.V[0]),
+            '1100000011')
 
-    def test_e4(self):
-        parser = self.get_parser('10000')
-        parser._do_vertical(0)
-        self.assertEqual(parser._curpos, 1)
-        parser._do_vertical(-2)
-        self.assertEqual(parser._curpos, 3)
-        parser._do_vertical(0)
-        self.assertEqual(parser._curpos, 5)
-        self.assertEqual(parser._get_bits(), '10011')
-
-    def test_e5(self):
-        parser = self.get_parser('011000')
-        parser._color = 0
-        parser._do_vertical(0)
-        self.assertEqual(parser._curpos, 1)
-        parser._do_vertical(3)
-        self.assertEqual(parser._curpos, 6)
-        self.assertEqual(parser._get_bits(), '011111')
-
-    def test_e6(self):
-        parser = self.get_parser('11001')
-        parser._do_pass()
-        self.assertEqual(parser._curpos, 4)
-        parser._do_vertical(0)
-        self.assertEqual(parser._curpos, 5)
-        self.assertEqual(parser._get_bits(), '11111')
-
-    def test_e7(self):
-        parser = self.get_parser('0000000000')
-        parser._curpos = 2
-        parser._color = 1
-        parser._do_horizontal(2, 6)
-        self.assertEqual(parser._curpos, 10)
-        self.assertEqual(parser._get_bits(), '1111000000')
-
-    def test_e8(self):
-        parser = self.get_parser('001100000')
-        parser._curpos = 1
-        parser._color = 0
-        parser._do_vertical(0)
-        self.assertEqual(parser._curpos, 2)
-        parser._do_horizontal(7, 0)
-        self.assertEqual(parser._curpos, 9)
-        self.assertEqual(parser._get_bits(), '101111111')
-
-    def test_m1(self):
-        parser = self.get_parser('10101')
-        parser._do_pass()
-        self.assertEqual(parser._curpos, 2)
-        parser._do_pass()
-        self.assertEqual(parser._curpos, 4)
-        self.assertEqual(parser._get_bits(), '1111')
-
-    def test_m2(self):
-        parser = self.get_parser('101011')
-        parser._do_vertical(-1)
-        parser._do_vertical(-1)
-        parser._do_vertical(1)
-        parser._do_horizontal(1, 1)
-        self.assertEqual(parser._get_bits(), '011101')
-
-    def test_m3(self):
-        parser = self.get_parser('10111011')
-        parser._do_vertical(-1)
-        parser._do_pass()
-        parser._do_vertical(1)
-        parser._do_vertical(1)
-        self.assertEqual(parser._get_bits(), '00000001')
+    def test_a_vertical_mode_left_of_the_position_repaints_pixels(self):
+        # Not valid data. The decoder has always moved back and painted the
+        # skipped pixels with the current colour; the output stays that way.
+        self.assertEqual(
+            self.second_row(
+                '11111100',
+                self.HORIZONTAL + enc.run_code(5, False) +
+                enc.run_code(0, True) + self.V[-3] + self.V[0] * 2),
+            '11100000')
 
 
 class TestCCITTG3Decoder(unittest.TestCase):
@@ -536,6 +477,23 @@ def hang_backstop(seconds=HANG_BACKSTOP_SECONDS):
         signal.signal(signal.SIGALRM, previous)
 
 
+
+
+class TestCCITTTables(unittest.TestCase):
+
+    def test_tables_are_built_when_the_first_stream_is_decoded(self):
+        spec = importlib.util.spec_from_file_location(
+            'pdfreader_ccittfax_fresh', ccittfax.__file__)
+        fresh = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fresh)
+
+        self.assertEqual(fresh._tables_cache, [])
+        self.assertEqual(
+            fresh.ccittfaxdecode(pack_bits('1'), {'K': -1, 'Columns': 8}),
+            b'\xff')
+        self.assertEqual(len(fresh._tables_cache), 1)
+        fresh.ccittfaxdecode(pack_bits('1'), {'K': -1, 'Columns': 8})
+        self.assertEqual(len(fresh._tables_cache), 1)
 
 
 class TestCCITTResourceLimits(unittest.TestCase):

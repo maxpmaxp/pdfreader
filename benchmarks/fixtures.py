@@ -2,6 +2,11 @@
 
 from collections import OrderedDict
 
+try:
+    from benchmarks.ccitt_encoder import encode_group4, synthetic_text_page
+except ImportError:
+    from ccitt_encoder import encode_group4, synthetic_text_page
+
 
 LARGE_STREAM_BYTES = 2 * 1024 * 1024
 XREF_OBJECTS = 20000
@@ -12,6 +17,9 @@ NAVIGATION_PAGE_TREE_PAGES = 256
 OBJECT_STREAM_OBJECTS = 256
 RESOURCE_FONT_OBJECTS = 48
 RESOURCE_XOBJECT_OBJECTS = 48
+CCITT_IMAGE_WIDTH = 1240
+CCITT_IMAGE_HEIGHT = 1754
+CCITT_IMAGE_OBJECT = 5
 
 
 def _object(number, body):
@@ -356,6 +364,37 @@ def selective_resource_pdf():
     return _direct_pdf(objects)
 
 
+def ccitt_group4_pdf():
+    """A page with one deterministic Group 4 image (an A4 scan at 150 dpi)."""
+    width, height = CCITT_IMAGE_WIDTH, CCITT_IMAGE_HEIGHT
+    rows = synthetic_text_page(width, height, seed=5)
+    coded = encode_group4(rows, width)
+    objects = OrderedDict()
+    objects[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objects[2] = b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+    objects[3] = (
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+        b"/Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>"
+    )
+    objects[4] = _stream(b"q 595 0 0 842 0 0 cm /Im0 Do Q")
+    objects[CCITT_IMAGE_OBJECT] = _stream(
+        coded,
+        prefix=(
+            b"/Type /XObject /Subtype /Image /Width "
+            + str(width).encode("ascii")
+            + b" /Height "
+            + str(height).encode("ascii")
+            + b" /ColorSpace /DeviceGray /BitsPerComponent 1"
+            b" /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns "
+            + str(width).encode("ascii")
+            + b" /Rows "
+            + str(height).encode("ascii")
+            + b" >>"
+        ),
+    )
+    return _direct_pdf(objects)
+
+
 FIXTURES = OrderedDict(
     (
         ("generated-xref-heavy.pdf", xref_heavy_pdf),
@@ -364,6 +403,7 @@ FIXTURES = OrderedDict(
         ("generated-navigation-page-tree.pdf", navigation_page_tree_pdf),
         ("generated-object-stream.pdf", object_stream_pdf),
         ("generated-selective-resources.pdf", selective_resource_pdf),
+        ("generated-ccitt-group4.pdf", ccitt_group4_pdf),
     )
 )
 

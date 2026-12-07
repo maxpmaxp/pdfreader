@@ -43,6 +43,10 @@ EXPECTED_FIXTURES = {
         869182,
         "1420685c8d0ba64758ffecfefa1afc6ba8bdc8d30bba3c5721096343696749c4",
     ),
+    "generated-ccitt-group4.pdf": (
+        110428,
+        "7ca232c4857065f0ca8b882718b6ad0e81c98cb0557155075c5d3adef47bdc0a",
+    ),
     "generated-selective-resources.pdf": (
         14091,
         "02bbee5cefd462019d00c8963573c8538037bac5a3942230012ea1bbe860c17b",
@@ -968,6 +972,7 @@ class WorkloadCoverageTests(unittest.TestCase):
             "stream_pages_text",
             "parse_tutorial_mapped",
             "reopen_with_persistent_index",
+            "decode_ccitt_group4",
         ):
             self.assertIn(name, benchmark_run.CASES_BY_NAME)
             result = self.check(name)
@@ -994,6 +999,11 @@ class WorkloadCoverageTests(unittest.TestCase):
         )
         result = self.check("parse_tutorial_mapped")
         self.assertIn("input_mapped", result["object_statistics"])
+
+    def test_ccitt_decode_reports_the_decoded_image_size(self):
+        result = self.check("decode_ccitt_group4")
+        # 1240 x 1754 pixels, one bit each, rows padded to whole bytes
+        self.assertEqual(155 * 1754, result["facts"]["decoded_bytes"])
 
     def test_persistent_index_reopen_loads_the_saved_index(self):
         result = self.check("reopen_with_persistent_index")

@@ -221,6 +221,20 @@ See the `benchmark guide
 <https://github.com/maxpmaxp/pdfreader/blob/master/benchmarks/README.rst>`_ for
 reproducibility requirements and safe base-versus-candidate comparisons.
 
+Scanned documents
+~~~~~~~~~~~~~~~~~
+
+When a scanned page's pixels are requested (``Stream.filtered`` or
+``to_Pillow()``), most of the time goes into decoding its ``CCITTFaxDecode``
+image; rendering alone does not decode it. The decoder reads whole code words with lookup tables
+and works on lists of changing elements instead of pixels, which makes a
+5000 x 7000 Group 4 page about four times faster than before 0.4.0 and the
+smaller pages of a typical fax at least as fast. Memory is bounded as before:
+a bitmap of more than ``pdfreader.filters.ccittfax.MAX_COLUMNS`` columns,
+``MAX_ROWS`` rows or ``MAX_PIXELS`` pixels is rejected before its rows are
+packed (:doc:`safety-limits`). The benchmark case ``decode_ccitt_group4``
+measures the decoder on a generated page.
+
 Compatibility
 -------------
 

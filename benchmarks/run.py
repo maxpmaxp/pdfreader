@@ -20,6 +20,7 @@ try:
         FIXTURES,
         RESOURCE_FONT_OBJECTS,
         RESOURCE_XOBJECT_OBJECTS,
+        CCITT_IMAGE_OBJECT,
         fixture_bytes,
     )
 except ImportError:
@@ -27,6 +28,7 @@ except ImportError:
         FIXTURES,
         RESOURCE_FONT_OBJECTS,
         RESOURCE_XOBJECT_OBJECTS,
+        CCITT_IMAGE_OBJECT,
         fixture_bytes,
     )
 
@@ -76,6 +78,7 @@ CASES = (
         "generated-deep-page-tree.pdf",
         "persistent_index_reopen",
     ),
+    Case("decode_ccitt_group4", "generated-ccitt-group4.pdf", "ccitt_decode"),
 )
 CASES_BY_NAME = dict((case.name, case) for case in CASES)
 EXTERNAL_CASES = (
@@ -268,6 +271,12 @@ def _facts(case, result, summary):
         return {
             "page_count": summary["page_count"],
             "strings": sum(page["strings"] for page in summary["pages"]),
+        }
+
+    if case.operation == "ccitt_decode":
+        return {
+            "decoded_bytes": summary["decoded_bytes"],
+            "encoded_bytes": summary["encoded_bytes"],
         }
 
     if case.operation == "persistent_index_reopen":
@@ -498,6 +507,22 @@ def _stream_pages_case(source):
     return viewer, records, summary, elapsed
 
 
+def _ccitt_decode_case(source):
+    from pdfreader import PDFDocument
+
+    document = PDFDocument(source)
+    image = document.locate_object(CCITT_IMAGE_OBJECT, 0)
+    started = time.perf_counter()
+    decoded = image.filtered
+    elapsed = time.perf_counter() - started
+    summary = {
+        "decoded_bytes": len(decoded),
+        "decoded_sha256": _sha256_bytes(decoded),
+        "encoded_bytes": len(image.stream),
+    }
+    return document, [], summary, elapsed
+
+
 def _persistent_index_reopen_case(source):
     import tempfile
 
@@ -654,6 +679,8 @@ def _execute_case(case, source, selected_pages, random_count, use_mmap=False):
         return _stream_pages_case(source)
     if case.operation == "persistent_index_reopen":
         return _persistent_index_reopen_case(source)
+    if case.operation == "ccitt_decode":
+        return _ccitt_decode_case(source)
     if case.operation == "render":
         started = time.perf_counter()
         viewer, canvases = _render_document(source, use_mmap=use_mmap)
