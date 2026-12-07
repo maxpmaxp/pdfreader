@@ -50,6 +50,8 @@ continue with :doc:`viewer` or the task guide :doc:`../examples/document_vs_view
 
       .. autoproperty:: metadata
       .. autoproperty:: signatures
+      .. autoproperty:: form
+      .. autoproperty:: form_fields
       .. autoproperty:: cache_statistics
       .. automethod:: pages
       .. automethod:: page
@@ -72,3 +74,28 @@ continue with :doc:`viewer` or the task guide :doc:`../examples/document_vs_view
    ``has_certificate``, ``byte_range_valid``, ``signed_length``,
    ``trailing_bytes`` and ``covers_whole_file``. Instances are read-only,
    comparable and hashable.
+
+.. autoclass:: pdfreader.forms.AcroForm
+
+   The interactive form as stored; see :doc:`../forms`.
+
+   Attributes: ``fields``, ``need_appearances``, ``has_xfa``,
+   ``signature_flags``, ``default_appearance``, ``quadding`` and
+   ``truncated``. Methods: ``get(name)`` and ``fields_on_page(page_number)``;
+   iterating it or taking its ``len`` uses ``fields``. Instances are read-only.
+
+.. autoclass:: pdfreader.forms.FormField
+
+   Field attributes as stored; the flag helpers are ``read_only``,
+   ``required``, ``no_export``, ``multiline``, ``password``, ``file_select``,
+   ``do_not_spell_check``, ``do_not_scroll``, ``comb``, ``rich_text``,
+   ``no_toggle_to_off``, ``radio``, ``pushbutton``, ``radios_in_unison``,
+   ``combo``, ``edit``, ``sort``, ``multi_select`` and
+   ``commit_on_selection_change``. Instances are read-only, comparable and
+   hashable. See :doc:`../forms`.
+
+.. autoclass:: pdfreader.forms.FormWidget
+   :no-members:
+
+.. autoclass:: pdfreader.forms.FormOption
+   :no-members:

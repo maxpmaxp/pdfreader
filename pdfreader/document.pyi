@@ -2,6 +2,7 @@ from os import PathLike
 from typing import Any, BinaryIO, Dict, Iterator, List, Optional, Union
 
 from .cache import CacheLimits
+from .forms import AcroForm, FormField
 from .index import PersistentIndex
 from .signatures import Signature
 
@@ -72,3 +73,9 @@ class PDFDocument:
 
     @property
     def signatures(self) -> List[Signature]: ...
+
+    @property
+    def form(self) -> Optional[AcroForm]: ...
+
+    @property
+    def form_fields(self) -> List[FormField]: ...

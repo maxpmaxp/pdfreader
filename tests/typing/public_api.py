@@ -4,6 +4,8 @@ from typing import Any, BinaryIO, Iterator, List, Optional
 from PIL.Image import Image as PILImage
 
 from pdfreader import (
+    AcroForm,
+    FormField,
     CacheLimits,
     ImageConversionError,
     IndexFormatError,
@@ -47,6 +49,11 @@ def inspect_document(stream: BinaryIO) -> None:
     document.cache_statistics["resolved_objects"]
     for signature in document.signatures:
         describe_signature(signature)
+    form = document.form
+    if form is not None:
+        describe_form(form)
+    for field in document.form_fields:
+        describe_field(field)
 
 
 def describe_signature(signature: Signature) -> Optional[str]:
@@ -56,6 +63,23 @@ def describe_signature(signature: Signature) -> Optional[str]:
     if signature.has_certificate and signature.signing_time is not None:
         return signature.signing_time.isoformat()
     return signature.name
+
+
+def describe_form(form: AcroForm) -> Optional[FormField]:
+    if form.has_xfa or form.need_appearances:
+        return None
+    return form.get("applicant.email")
+
+
+def describe_field(field: FormField) -> Optional[str]:
+    if field.field_type == "checkbox" and field.checked:
+        return ",".join(field.export_values)
+    if field.field_type in ("combo", "list"):
+        return ",".join(option.label for option in field.options)
+    if field.required and not field.read_only and field.widgets:
+        page: Optional[int] = field.widgets[0].page_number
+        return "page {}".format(page)
+    return field.name if isinstance(field.value, str) else None
 
 
 def extract_text(stream: BinaryIO) -> Iterator[str]:

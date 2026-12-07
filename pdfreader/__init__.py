@@ -12,6 +12,7 @@ from .exceptions import (
     EOFException, ImageConversionError, IndexFormatError,
     PersistentIndexError, UnsupportedEncryptionError, UnsupportedFilterError,
 )
+from .forms import AcroForm, FormField, FormOption, FormWidget
 from .index import PersistentIndex
 from .signatures import Signature
 from .streaming import (

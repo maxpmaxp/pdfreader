@@ -28,6 +28,12 @@ from .exceptions import (
     UnsupportedEncryptionError as UnsupportedEncryptionError,
     UnsupportedFilterError as UnsupportedFilterError,
 )
+from .forms import (
+    AcroForm as AcroForm,
+    FormField as FormField,
+    FormOption as FormOption,
+    FormWidget as FormWidget,
+)
 from .index import PersistentIndex as PersistentIndex
 from .streaming import (
     ExtractionCategories as ExtractionCategories,

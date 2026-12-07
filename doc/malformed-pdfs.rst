@@ -422,6 +422,21 @@ the ``/Contents`` string gives ``byte_range_valid`` false, and ``/Contents``
 that is not a valid CMS structure gives no certificates and only has its
 trailing zero bytes removed.
 
+Form fields
+-----------
+
+``document.form`` and ``document.form_fields`` (:doc:`forms`) never raise for a
+damaged form. An ``/AcroForm`` that is not a dictionary gives ``None``, a
+``/Fields`` that is not an array an empty form, and an entry that is not a
+dictionary, a field tree that loops or nests deeper than 64 levels or holds more
+than 100000 entries, and an unreadable field object end the walk of that branch
+(a limit also sets ``form.truncated`` and logs a warning) while the other fields
+are still listed. A parent whose kids were cut off is not listed as a field.
+Inside a field a missing or wrongly typed ``/FT``, ``/V``, ``/Ff``, ``/Opt``,
+``/Rect`` or ``/MaxLen`` gives ``unknown``, ``None``, ``0``, no options or no
+rectangle, and a widget whose page cannot be found has ``page_number`` ``None``.
+A damaged page tree only costs the page numbers.
+
 Useful limits and boundaries
 ----------------------------
 

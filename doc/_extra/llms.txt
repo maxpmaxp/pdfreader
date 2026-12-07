@@ -16,6 +16,7 @@ Install: `python -m pip install pdfreader`. Command line: `pdfreader --json docu
 - [Text extraction and unknown-glyph diagnostics](https://pdfreader.readthedocs.io/en/latest/text-extraction.html)
 - [Extract images](https://pdfreader.readthedocs.io/en/latest/images.html)
 - [Read metadata](https://pdfreader.readthedocs.io/en/latest/metadata.html)
+- [Read interactive form (AcroForm) fields](https://pdfreader.readthedocs.io/en/latest/forms.html)
 - [Read digital signature metadata (not verified)](https://pdfreader.readthedocs.io/en/latest/signatures.html)
 - [Task-based recipes](https://pdfreader.readthedocs.io/en/latest/examples/task-recipes.html)
 - [Integration recipes: FastAPI, batch jobs, streams, OCR fallback](https://pdfreader.readthedocs.io/en/latest/examples/integration-recipes.html)

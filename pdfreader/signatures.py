@@ -261,11 +261,23 @@ def _raw_items(array):
     return list.__iter__(array)
 
 
-def _bounded_items(array):
+class _FieldScan(object):
+    """ Outcome of one walk over the AcroForm field tree: ``truncated`` is set
+    when a limit cut the walk short. """
+
+    __slots__ = ("truncated",)
+
+    def __init__(self):
+        self.truncated = False
+
+
+def _bounded_items(array, scan=None):
     """ At most ``_MAX_FIELD_NODES`` unresolved items of an array, in reverse order """
     items = list(itertools.islice(_raw_items(array), _MAX_FIELD_NODES + 1))
     if len(items) > _MAX_FIELD_NODES:
-        _log.warning("Signature field array cut off after %d entries", _MAX_FIELD_NODES)
+        _log.warning("Field tree array cut off after %d entries", _MAX_FIELD_NODES)
+        if scan is not None:
+            scan.truncated = True
         del items[_MAX_FIELD_NODES:]
     items.reverse()
     return items
@@ -422,6 +434,84 @@ def _resolve(doc, raw):
         return key, None
 
 
+class _FieldNode(object):
+    """ One dictionary of the AcroForm field tree.
+
+    ``key`` identifies the object, ``node`` is the resolved dictionary,
+    ``name`` the qualified name down to this node (``None`` when no partial name
+    has been seen), ``partial`` its own partial name (``None`` when missing or
+    empty), ``parent`` the node above in the tree and ``depth`` the nesting
+    level (0 for the entries of ``/Fields``). """
+
+    __slots__ = ("key", "node", "name", "partial", "parent", "depth")
+
+    def __init__(self, key, node, name, partial, parent, depth):
+        self.key = key
+        self.node = node
+        self.name = name
+        self.partial = partial
+        self.parent = parent
+        self.depth = depth
+
+    def inherited(self, entry):
+        """ The nearest value of ``entry`` on this node or on the nodes above it """
+        current = self
+        while current is not None:
+            value = current.node.get(entry)
+            if value is not None:
+                return value
+            current = current.parent
+        return None
+
+    def inherited_name(self, entry):
+        """ The nearest name-typed value of ``entry`` on this node or above it """
+        current = self
+        while current is not None:
+            value = _name(current.node.get(entry))
+            if value is not None:
+                return value
+            current = current.parent
+        return None
+
+
+def _iter_field_nodes(doc, fields, scan=None):
+    """ Yields a ``_FieldNode`` for each dictionary below the ``/Fields`` array
+    ``fields``, depth first in document order, each object once.
+
+    The walk is bounded: it follows at most ``_MAX_FIELD_DEPTH`` levels and
+    visits at most ``_MAX_FIELD_NODES`` entries (repeated and unreadable ones
+    included). A cut-off sets ``scan.truncated``. Loops are broken by never
+    visiting an object twice. """
+    stack = [(raw, None, 0) for raw in _bounded_items(fields, scan)]
+    visited = set()
+    nodes = 0
+    while stack:
+        raw, parent, depth = stack.pop()
+        nodes += 1  # every entry counts, also repeated or unreadable ones
+        if nodes > _MAX_FIELD_NODES:
+            _log.warning("Field tree scan stopped after %d entries", _MAX_FIELD_NODES)
+            if scan is not None:
+                scan.truncated = True
+            break
+        key, node = _resolve(doc, raw)
+        if not _is_dict(node) or key in visited:
+            continue
+        visited.add(key)
+        partial = _text(node.get("T")) or None
+        name = parent.name if parent is not None else None
+        if partial:
+            name = partial if not name else name + "." + partial
+        current = _FieldNode(key, node, name, partial, parent, depth)
+        yield current
+        kids = node.get("Kids")
+        if isinstance(kids, list):
+            if depth < _MAX_FIELD_DEPTH:
+                for kid in _bounded_items(kids, scan):
+                    stack.append((kid, current, depth + 1))
+            elif scan is not None:
+                scan.truncated = True
+
+
 def _iter_signature_dictionaries(doc):
     """ Yields (field name, signature dictionary), each dictionary once """
     root = doc.root
@@ -429,45 +519,18 @@ def _iter_signature_dictionaries(doc):
         return
     seen = set()
 
-    def value_of(node):
-        raw = dict.get(node, "V")
-        if raw is None:
-            return None
-        key, value = _resolve(doc, raw)
-        return key, value
-
     acro_form = root.get("AcroForm")
     fields = acro_form.get("Fields") if _is_dict(acro_form) else None
     if isinstance(fields, list):
-        stack = [(raw, None, None, 0) for raw in _bounded_items(fields)]
-        visited = set()
-        nodes = 0
-        while stack:
-            raw, parent_name, field_type, depth = stack.pop()
-            nodes += 1  # every entry counts, also repeated or unreadable ones
-            if nodes > _MAX_FIELD_NODES:
-                _log.warning("Signature field scan stopped after %d entries", _MAX_FIELD_NODES)
-                break
-            key, node = _resolve(doc, raw)
-            if not _is_dict(node) or key in visited:
+        for field in _iter_field_nodes(doc, fields):
+            raw = dict.get(field.node, "V")
+            if raw is None:
                 continue
-            visited.add(key)
-            partial = _text(node.get("T"))
-            name = parent_name
-            if partial:
-                name = partial if not parent_name else parent_name + "." + partial
-            node_type = _name(node.get("FT")) or field_type
-            found = value_of(node)
-            if found is not None:
-                value_key, value = found
-                if _is_dict(value) and value_key not in seen and (
-                        node_type == "Sig" or _is_signature_dictionary(value)):
-                    seen.add(value_key)
-                    yield name, value
-            kids = node.get("Kids")
-            if isinstance(kids, list) and depth < _MAX_FIELD_DEPTH:
-                for kid in _bounded_items(kids):
-                    stack.append((kid, name, node_type, depth + 1))
+            value_key, value = _resolve(doc, raw)
+            if _is_dict(value) and value_key not in seen and (
+                    field.inherited_name("FT") == "Sig" or _is_signature_dictionary(value)):
+                seen.add(value_key)
+                yield field.name, value
 
     permissions = root.get("Perms")
     if _is_dict(permissions):

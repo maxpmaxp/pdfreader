@@ -1,0 +1,133 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Title (Plot request form) /Author (Willowbrook Allotment Society) /CreationDate (D:20240501090000Z) /Producer (example generator) >>
+endobj
+2 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R /Annots [8 0 R 9 0 R 10 0 R 12 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R 19 0 R] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R /Annots [20 0 R 21 0 R 22 0 R] >>
+endobj
+4 0 obj
+<< /Type /Pages /Kids [2 0 R 3 0 R] /Count 2 >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<<  /Length 468 >>
+stream
+BT /F1 18 Tf 72 720 Td (Plot request form) Tj ET
+BT /F1 11 Tf 72 690 Td (Willowbrook Allotment Society - fictional example form) Tj ET
+BT /F1 11 Tf 72 660 Td (Name) Tj ET
+BT /F1 11 Tf 72 630 Td (E-mail) Tj ET
+BT /F1 11 Tf 72 600 Td (City) Tj ET
+BT /F1 11 Tf 72 570 Td (Send me the newsletter) Tj ET
+BT /F1 11 Tf 72 540 Td (Plot size) Tj ET
+BT /F1 11 Tf 72 480 Td (Preferred area) Tj ET
+BT /F1 11 Tf 72 450 Td (Member code) Tj ET
+BT /F1 11 Tf 72 420 Td (Comments) Tj ET
+endstream
+endobj
+7 0 obj
+<<  /Length 151 >>
+stream
+BT /F1 18 Tf 72 720 Td (Plot request form, page 2) Tj ET
+BT /F1 11 Tf 72 690 Td (Crops you plan to grow) Tj ET
+BT /F1 11 Tf 72 560 Td (Signature) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /Parent 11 0 R /T (name) /V (Ada Quillfeather) /TU (Your full name) /Ff 2 /Rect [150 655 400 675] /P 2 0 R >>
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /Parent 11 0 R /T (email) /DV (member@example.org) /V (ada@example.org) /MaxLen 40 /TM (member_email) /Q 1 /Rect [150 625 400 645] /P 2 0 R >>
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /Parent 11 0 R /T (city) /V <FEFF005A00FC0072006900630068> /Rect [150 595 400 615] >>
+endobj
+11 0 obj
+<< /T (applicant) /Kids [8 0 R 9 0 R 10 0 R] /FT /Tx /DA (/Helv 10 Tf 0 g) >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /FT /Btn /T (newsletter) /V /Yes /AS /Yes /AP << /N << /Yes 24 0 R /Off 25 0 R >> >> /Rect [300 566 314 580] /P 2 0 R >>
+endobj
+13 0 obj
+<< /FT /Btn /Ff 32768 /T (plot_size) /V /Medium /DV /Small /Kids [14 0 R 15 0 R 16 0 R] >>
+endobj
+14 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /Parent 13 0 R /AS /Off /AP << /N << /Small 24 0 R /Off 25 0 R >> >> /Rect [150 536 164 550] /P 2 0 R >>
+endobj
+15 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /Parent 13 0 R /AS /Medium /AP << /N << /Medium 24 0 R /Off 25 0 R >> >> /Rect [230 536 244 550] /P 2 0 R >>
+endobj
+16 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /Parent 13 0 R /AS /Off /AP << /N << /Large 24 0 R /Off 25 0 R >> >> /Rect [310 536 324 550] /P 2 0 R >>
+endobj
+17 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /FT /Ch /Ff 131072 /T (area) /V (north) /Opt [[(north) (North field)] [(south) (South field)] [(river) (River bank)]] /Rect [150 476 400 496] /P 2 0 R >>
+endobj
+18 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /FT /Tx /Ff 16785410 /T (member_code) /MaxLen 6 /V (123456) /Rect [150 446 300 466] /P 2 0 R >>
+endobj
+19 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /FT /Tx /Ff 4096 /T (comments) /V (First line\rSecond line) /Rect [150 340 450 440] /P 2 0 R >>
+endobj
+20 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /FT /Btn /Ff 65536 /T (send) /MK << /CA (Send) >> /Rect [72 500 160 530] /P 3 0 R >>
+endobj
+21 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /FT /Ch /Ff 2097152 /T (crops) /V [(beans) (kale)] /Opt [(beans) (kale) (leeks) (squash)] /Rect [72 580 250 680] /P 3 0 R >>
+endobj
+22 0 obj
+<< /Type /Annot /Subtype /Widget /F 4 /FT /Sig /T (member_signature) /Rect [72 480 272 540] /P 3 0 R >>
+endobj
+23 0 obj
+<< /Type /Catalog /Pages 4 0 R /AcroForm << /Fields [11 0 R 12 0 R 13 0 R 17 0 R 18 0 R 19 0 R 20 0 R 21 0 R 22 0 R] /NeedAppearances true /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> >> >>
+endobj
+24 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 14 14] /Length 18 >>
+stream
+0 g 2 2 10 10 re f
+endstream
+endobj
+25 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 14 14] /Length 0 >>
+stream
+
+endstream
+endobj
+xref
+0 26
+0000000000 65535 f 
+0000000015 00000 n 
+0000000167 00000 n 
+0000000371 00000 n 
+0000000528 00000 n 
+0000000591 00000 n 
+0000000688 00000 n 
+0000001208 00000 n 
+0000001411 00000 n 
+0000001574 00000 n 
+0000001770 00000 n 
+0000001910 00000 n 
+0000002004 00000 n 
+0000002179 00000 n 
+0000002286 00000 n 
+0000002445 00000 n 
+0000002608 00000 n 
+0000002767 00000 n 
+0000002975 00000 n 
+0000003125 00000 n 
+0000003275 00000 n 
+0000003414 00000 n 
+0000003593 00000 n 
+0000003713 00000 n 
+0000003929 00000 n 
+0000004046 00000 n 
+trailer
+<< /Size 26 /Root 23 0 R /Info 1 0 R /ID [<63a2d8c2e64dbf394a0c10e1ff1ba216> <63a2d8c2e64dbf394a0c10e1ff1ba216>] >>
+startxref
+4144
+%%EOF

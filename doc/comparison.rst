@@ -128,7 +128,7 @@ How do the libraries compare?
      - Yes
      - Yes
    * - AcroForm fields
-     - No dedicated API
+     - Read-only field API
      - Read and write
      - Not its purpose
      - Not its purpose
@@ -181,9 +181,10 @@ multi-column pages and tables can interleave. See :doc:`text-extraction`,
 Fill or edit form fields
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-Use ``pypdf`` or ``PyMuPDF``. pdfreader reads text that a producer drew inside
-form XObjects (:doc:`examples/extract_form_text`) but has no interactive
-AcroForm API and cannot write.
+Use ``pypdf`` or ``PyMuPDF`` to fill, flatten or edit them. pdfreader reads the
+interactive AcroForm fields (names, types, values, options, flags and widget
+positions, :doc:`forms`) and the text a producer drew inside form XObjects
+(:doc:`examples/extract_form_text`), but cannot write or fill a form.
 
 Render pages to images
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -247,7 +248,8 @@ When not to use pdfreader
 * You need text in visual reading order, columns or tables.
 * You need OCR (it only decodes text that is encoded in the file).
 * You need maximum speed on large batches; it is pure Python.
-* You need to fill or read interactive form fields.
+* You need to fill, flatten or validate interactive form fields (it only reads
+  them, see :doc:`forms`).
 * You must open files protected by a public-key security handler (see
   :doc:`pdf-compatibility`).
 * You need to verify digital signatures (it reports signature metadata but

@@ -348,8 +348,10 @@ where you can follow progress or add a sample file.
      - What you get today
      - Issue
    * - Interactive form (AcroForm) fields
-     - No field API; text drawn by a producer inside form XObjects is
-       extracted (:doc:`examples/extract_form_text`).
+     - Read-only field API (:doc:`forms`): names, types, values, options,
+       flags and widget pages and rectangles. XFA is only reported, not read;
+       nothing is filled, validated or rendered. Text drawn inside form
+       XObjects is extracted separately (:doc:`examples/extract_form_text`).
      - `#195 <https://github.com/maxpmaxp/pdfreader/issues/195>`_
    * - Embedded files and portfolios
      - Nothing; the objects can be read through the low-level document API.
