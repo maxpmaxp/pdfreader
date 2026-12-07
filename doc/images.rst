@@ -150,9 +150,12 @@ Other limits to know about:
   JPEG data is the exception: its size comes from the JPEG file.
 * A colour space given as an array is read by its family name; ``Indexed`` is
   ``[name, base, hival, lookup]``. A colour space that is a name of the page
-  ``/Resources /ColorSpace`` dictionary can only belong to an inline image: pass
-  the resources with ``to_Pillow(resources=...)`` (a page ``Resources`` entry or
-  ``viewer.resources``). Without them such an image raises
+  ``/Resources /ColorSpace`` dictionary can only belong to an inline image. An
+  inline image from ``viewer.canvas.inline_images`` resolves it from the
+  resources of the page or form that drew it (the document must still be open);
+  for an image made by hand pass them with ``to_Pillow(resources=...)`` (a page
+  ``Resources`` entry or ``viewer.resources``), which also overrides the
+  resources of the viewer. Without any resources such an image raises
   :class:`~pdfreader.exceptions.ImageConversionError`, as do a missing
   ``ColorSpace`` and a colour space that cannot be read.
 * DeviceCMYK is converted to RGB (for ``Separation``, ``DeviceN`` and ``Indexed``

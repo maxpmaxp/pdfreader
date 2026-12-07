@@ -15,7 +15,7 @@ from ..types.objects import Image, Form
 from ..intent import DEFAULT_EXTRACTION_INTENT
 from ..utils import pdf_escape_string
 from .canvas import SimpleCanvas
-from .resources import Resources
+from .resources import Resources, _InvalidResourceMap
 from .pdfviewer import PDFViewer, ContextualViewer
 from ..streaming import StreamingPageIterator
 
@@ -250,6 +250,9 @@ class TextOperatorsMixin(object):
 
     def on_inline_image(self, obj):
         if self.extraction_intent.needs_images:
+            if not isinstance(self.resources.ColorSpace, _InvalidResourceMap):
+                # to_Pillow() looks named colour spaces up here when it gets no resources
+                obj.resources = self.resources
             self.canvas.inline_images.append(obj)
 
     def on_BT(self, op):
