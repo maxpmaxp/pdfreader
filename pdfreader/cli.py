@@ -17,7 +17,7 @@ from decimal import Decimal
 from io import BytesIO
 
 from . import __version__
-from .exceptions import EncryptionException, InvalidPasswordError, PDFException
+from .exceptions import EncryptionException, InvalidPasswordError, ParserLimitError, PDFException
 from .types.native import IndirectReference, Stream
 from .types.objects import Page, PageTreeNode
 from .viewer import PageDoesNotExist, SimplePDFViewer
@@ -443,6 +443,8 @@ def _page_count(viewer):
     try:
         for _ in viewer.doc.pages():
             count += 1
+    except ParserLimitError:
+        raise
     except PDFException as error:
         log.warning("The page tree is damaged after page %d: %s", count, error)
     return count
@@ -895,6 +897,13 @@ def _run(args):
     except EncryptionException as error:
         _report_error(_decryption_message(error, password_supplied))
         return EXIT_ENCRYPTED
+    except ParserLimitError as error:
+        _report_error(
+            "a safety limit was reached ({}); the PDF is damaged or too large".format(
+                error.context.get("resource", "limit")
+            )
+        )
+        return EXIT_MALFORMED
     except PDFException:
         _report_error(
             "the PDF is malformed or damaged and cannot be parsed"

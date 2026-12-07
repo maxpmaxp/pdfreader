@@ -267,5 +267,31 @@ class RecoveryReportTests(unittest.TestCase):
         self.assertEqual(1, report.events[0].offset)
 
 
+class SignatureScanTests(unittest.TestCase):
+
+    def test_a_reached_limit_is_not_hidden_as_an_unsigned_document(self):
+        objects = _malformed.default_objects()
+        objects[1] = b"<< /Type /Catalog /Pages 2 0 R /AcroForm 7 0 R >>"
+        objects[7] = b"<< /Fields [8 0 R] >>"
+        objects[8] = (b"<< /FT /Sig /T (Sign1) /V 9 0 R >>")
+        objects[9] = b"<< /Type /Sig /Filter /Adobe.PPKLite /Name (Fictional Signer) >>"
+        data = _malformed.build_pdf(objects, xref=False)
+        with quiet():
+            self.assertEqual(1, len(open_document(data).signatures))
+            document = open_document(data, max_objects=100)
+            document.parser.limits = SafetyLimits(max_objects=100)
+            # a lookup that has to scan again with a limit already spent
+            document.parser._bf_object_count = 100
+            document.registry.clear_cache()
+            document._resolved_objects.clear()
+            document.parser.xref_index.clear()
+            document.parser.registry.indirect_object_offsets.clear()
+            document.parser.brute_force_state = document.parser.get_state()
+            document.parser.reset(document.header.offset)
+            document.parser.brute_force_state = document.parser.get_state()
+            with self.assertRaises(ParserLimitError):
+                document.signatures
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5,7 +5,7 @@ import unittest
 from io import StringIO
 from unittest.mock import patch
 
-from . import _malformed, cli
+from . import SafetyLimits, _malformed, cli
 
 
 class CommandLineTests(unittest.TestCase):
@@ -46,6 +46,16 @@ class CommandLineTests(unittest.TestCase):
         status, out, _ = self.run_cli(["-"], _malformed.build_pdf())
         self.assertEqual(0, status)
         self.assertNotIn("Recovery", out)
+
+    def test_a_reached_limit_is_named_and_not_a_damaged_page_tree(self):
+        data = _malformed.many_objects(50)
+        with patch("pdfreader.document.normalize_safety_limits",
+                   return_value=SafetyLimits(max_objects=10)):
+            status, out, err = self.run_cli(["--json", "-"], data)
+        self.assertEqual(cli.EXIT_MALFORMED, status)
+        self.assertEqual("", out)
+        self.assertIn("safety limit", err)
+        self.assertIn("max_objects", err)
 
 
 if __name__ == "__main__":

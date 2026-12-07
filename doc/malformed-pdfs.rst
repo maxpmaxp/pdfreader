@@ -431,7 +431,8 @@ Signatures
 ----------
 
 ``document.signatures`` (:doc:`signatures`) never raises for a damaged
-signature. An AcroForm or ``/Fields`` entry of the wrong type, a ``/V`` that is
+signature (a reached safety limit, :class:`~pdfreader.exceptions.ParserLimitError`,
+is the one exception). An AcroForm or ``/Fields`` entry of the wrong type, a ``/V`` that is
 not a dictionary, a field tree that loops or nests deeper than 64 levels or
 holds more than 100000 nodes, and an unreadable field object end the scan of
 that branch (the last two with a logged warning) while the other signatures are

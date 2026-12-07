@@ -7,7 +7,7 @@ import itertools
 import logging
 import re
 
-from .exceptions import PDFException
+from .exceptions import ParserLimitError, PDFException
 from .types.native import HexString, IndirectReference
 from .utils import decode_pdf_text_string, from_pdf_datetime
 
@@ -417,6 +417,8 @@ def _resolve(doc, raw):
     key = (raw.num, raw.gen) if isinstance(raw, IndirectReference) else id(raw)
     try:
         return key, doc.build(raw, lazy=True)
+    except ParserLimitError:
+        raise
     except PDFException:
         _log.warning("Cannot read an object of the signature scan", exc_info=True)
         return key, None
@@ -487,6 +489,8 @@ def _find_signatures(doc):
     for field_name, sig in _iter_signature_dictionaries(doc):
         try:
             result.append(_build_signature(doc, sig, field_name))
+        except ParserLimitError:
+            raise
         except PDFException:
             _log.warning("Cannot read a signature dictionary", exc_info=True)
     return result
