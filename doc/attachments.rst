@@ -224,21 +224,22 @@ Extract files safely
 
 pdfreader never writes a file. If you save attachments, pick the directory
 yourself and make a plain, unique file name from the untrusted one: drop every
-directory part (so ``..``, absolute paths and drive letters cannot lead
-anywhere), drop control characters, avoid names the operating system treats
-specially, keep names unique (duplicates are common: the sample has two
+directory part (so ``..`` and absolute paths cannot lead anywhere), drop
+control characters and the characters Windows forbids in names (``:`` also
+starts an alternate data stream or a drive), avoid names the operating system
+treats specially, keep names unique (duplicates are common: the sample has two
 ``minutes.txt``) and never overwrite an existing file.
 
 .. doctest::
 
-  >>> import os, tempfile, unicodedata
+  >>> import os, re, tempfile, unicodedata
   >>> RESERVED = {'CON', 'PRN', 'AUX', 'NUL'} | {'COM%d' % n for n in range(1, 10)} | {'LPT%d' % n for n in range(1, 10)}
   >>> def safe_name(name, taken, default='attachment', limit=120):
   ...     """A plain file name made from untrusted text, unique in ``taken`` (lower case)."""
   ...     name = (name or '').replace('\\', '/').rsplit('/', 1)[-1]
   ...     name = ''.join(c for c in name if unicodedata.category(c)[0] != 'C')
-  ...     name = name.strip(' .')[:limit]
-  ...     if not name or name.split('.')[0].upper() in RESERVED:
+  ...     name = re.sub(r'[<>:"|?*]', '_', name).strip(' .')[:limit]
+  ...     if not name or name.split('.')[0].strip().upper() in RESERVED:
   ...         name = default + ('-' + name if name else '')
   ...     base, extension = os.path.splitext(name)
   ...     candidate, number = name, 1
@@ -249,8 +250,8 @@ specially, keep names unique (duplicates are common: the sample has two
   ...     return candidate
   >>> taken = set()
   >>> [safe_name(name, taken) for name in ('../../etc/cron.d/job', 'C:\\Users\\x\\a.txt', '..', '', 'nul.txt',
-  ...                                     'bad\x00name.txt', 'a.txt', 'A.TXT')]
-  ['job', 'a.txt', 'attachment', 'attachment-2', 'attachment-nul.txt', 'badname.txt', 'a-2.txt', 'A-3.TXT']
+  ...                                     'bad\x00name.txt', 'a.txt', 'A.TXT', 'C:evil.txt', 'nul .txt', 'a.txt:ads')]
+  ['job', 'a.txt', 'attachment', 'attachment-2', 'attachment-nul.txt', 'badname.txt', 'a-2.txt', 'A-3.TXT', 'C_evil.txt', 'attachment-nul .txt', 'a.txt_ads']
 
 The function above is an example, adapt it to your platform. Writing is then a
 loop that opens each file for exclusive creation (``'xb'``, which fails instead

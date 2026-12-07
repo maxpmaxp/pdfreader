@@ -252,8 +252,9 @@ class Attachment(_ReadOnly):
 
         :param max_bytes: most bytes the decoded file may have, or ``None`` for
             no limit beyond ``pdfreader.filters.limits.MAX_DECODED_SIZE``. The
-            limit is enforced while decoding, so a compressed bomb is stopped
-            early. The declared size is never used to skip or shorten the work.
+            limit is enforced while the Flate, LZW and run-length filters
+            decode, so a compressed bomb is stopped early; the result of any
+            other filter is checked after decoding. The declared size is never used to skip or shorten the work.
         :return: :class:`AttachmentCheck`
         :raises AttachmentLimitError: the decoded file is larger than ``max_bytes``.
         :raises AttachmentError: there is no embedded data, or it cannot be decoded.
@@ -273,8 +274,8 @@ class Attachment(_ReadOnly):
                 else self.name[:61] + "...",
                 recovery_action="check has_embedded_data before reading",
             )
-        filters, params = stream._filter_entries()
         try:
+            filters, params = stream._filter_entries()
             with limits.decoded_size_cap(max_bytes):
                 data = apply_filter_multi(filters, stream.stream, params)
         except FilterLimitError as error:

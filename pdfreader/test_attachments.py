@@ -621,6 +621,12 @@ class ReadTests(unittest.TestCase):
         self.assertIsInstance(caught.exception, PDFException)
         self.assertIsInstance(caught.exception.__cause__, PDFException)
 
+    def test_an_unreadable_filter_entry_raises_attachment_error(self):
+        item = only(simple_file())
+        with mock.patch.object(type(item._stream), "_filter_entries", side_effect=NavigationException("x")):
+            with self.assertRaises(AttachmentError):
+                item.read()
+
     def test_a_closed_document_cannot_be_read(self):
         document = open_bytes(build(simple_file()))
         item = document.attachments[0]
