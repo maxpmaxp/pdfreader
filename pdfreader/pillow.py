@@ -39,6 +39,8 @@ _SAMPLE_BITS = (1, 2, 4, 8, 16)
 _INVERT_BYTES = bytes(range(255, -1, -1))
 # Pillow stores image sizes in C integers
 _MAX_DIMENSION = (1 << 31) - 1
+# pixels times distinct alpha levels up to which the /Matte colour is removed
+_MAX_UNMATTE_WORK = 1 << 30
 
 
 def _as_int(value):
@@ -404,12 +406,14 @@ class PILImageMixin(object):
     def _unmatte(img, alpha, matte):
         """ Undoes the pre-blending of the colour with the matte colour: c = m + (c' - m) / alpha
             (ISO 32000-1, 11.6.5.3). Pixels are handled by alpha value, with lookup tables. """
+        levels = [value for _, value in alpha.getcolors(256) or () if value not in (0, 255)]
+        if len(levels) * img.size[0] * img.size[1] > _MAX_UNMATTE_WORK:
+            # one pass over the image per alpha level: too slow, keep the stored colours
+            return img
         rgb = img.convert('RGB')
         bands = rgb.split()
         result = [band.copy() for band in bands]
-        for _, value in alpha.getcolors(256) or ():
-            if value in (0, 255):
-                continue
+        for value in levels:
             selected = alpha.point([255 if i == value else 0 for i in range(256)])
             for index, band in enumerate(bands):
                 m = matte[index]

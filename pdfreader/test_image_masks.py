@@ -88,6 +88,14 @@ class TestSoftMask(unittest.TestCase):
         # 100 * 255 / 128 = 199.2, 50 * 255 / 128 = 99.6, a full alpha is not changed
         self.assertEqual(pixels(img), [(199, 100, 0, 128), (16, 32, 48, 255)])
 
+    def test_matte_is_kept_when_too_costly(self):
+        from unittest import mock
+        image = b"/Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8"
+        mask = image.replace(b"DeviceRGB", b"DeviceGray") + b" /Matte [0 0 0]"
+        with mock.patch('pdfreader.pillow._MAX_UNMATTE_WORK', 0):
+            img = masked(image, b"\x64\x32\x00", mask, b"\x80")
+        self.assertEqual(pixels(img), [(100, 50, 0, 128)])
+
     def test_matte_ignored_when_unusable(self):
         base = b"/Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8"
         mask = b"/Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Matte "

@@ -308,8 +308,9 @@ wins (ISO 32000-1, 11.6.5.3):
   any gray image. If the mask has a ``Matte`` entry of the right size, the
   pre-blended colour of the image is undone,
   ``c = m + (c' - m) / alpha``, and the image is converted to RGB for that. The
-  entry is ignored when the mask is not the size of the image, or the entry has
-  the wrong length or non-numbers.
+  entry is ignored when the mask is not the size of the image, when the image is
+  so large that the work (pixels times distinct alpha values) exceeds 2**30, or
+  when the entry has the wrong length or non-numbers.
 * ``Mask`` that is an image stream (an explicit stencil mask, ``ImageMask`` true):
   a sample of 1 (after ``Decode``) is transparent, 0 is opaque. It is resampled
   to the size of the image with the nearest neighbour.
