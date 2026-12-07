@@ -52,6 +52,32 @@ def certificate(text):
     return der(0x30, der(0x0C, text))
 
 
+def ber(tag, *children):
+    """A BER element with an indefinite length and end-of-contents octets."""
+    return bytes(bytearray([tag, 0x80])) + b"".join(children) + b"\x00\x00"
+
+
+def cms_ber(certificates=(b"cert-one",), segmented=False, indefinite_certificates=False,
+            indefinite_set=True):
+    """The same skeleton as :func:`cms` using indefinite lengths where BER allows them."""
+    if segmented:
+        content = ber(0xA0, ber(0x24, der(0x04, b"fictional "), der(0x04, b"payload")))
+    else:
+        content = der(0xA0, der(0x04, b"fictional payload"))
+    encap = ber(0x30, der(0x06, b"\x2a\x86\x48\x86\xf7\x0d\x01\x07\x01"), content)
+    if indefinite_certificates:
+        items = [ber(0x30, der(0x0C, c)) for c in certificates]
+    else:
+        items = [certificate(c) for c in certificates]
+    cert_set = ber(0xA0, *items) if indefinite_set else der(0xA0, b"".join(items))
+    signed = ber(
+        0x30, der(0x02, b"\x01"),
+        ber(0x31, ber(0x30, der(0x06, b"\x60\x86\x48\x01\x65\x03\x04\x02\x01"))),
+        encap, cert_set, ber(0x31),
+    )
+    return ber(0x30, der(0x06, b"\x2a\x86\x48\x86\xf7\x0d\x01\x07\x02"), ber(0xA0, signed))
+
+
 def assemble(objects, root=1, trailer_extra=b"", header=b"%PDF-1.7\n"):
     """A file with a classic cross-reference table from ``{number: body}``."""
     out = bytearray(header)
@@ -322,6 +348,129 @@ class CertificateTests(unittest.TestCase):
     def test_non_certificate_elements_of_the_set_are_skipped(self):
         blob = cms((b"alpha", b"beta"), extra_elements=[der(0xA1, b"abc")])
         self.assertEqual(_cms_certificates(blob), [certificate(b"alpha"), certificate(b"beta")])
+
+
+class IndefiniteLengthTests(unittest.TestCase):
+
+    def test_certificates_of_an_indefinite_cms(self):
+        blob = cms_ber((b"alpha", b"beta"))
+        self.assertEqual(blob[:2], b"\x30\x80")
+        self.assertEqual(_cms_certificates(blob), [certificate(b"alpha"), certificate(b"beta")])
+
+    def test_definite_set_inside_indefinite_containers(self):
+        blob = cms_ber((b"alpha",), indefinite_set=False)
+        self.assertEqual(_cms_certificates(blob), [certificate(b"alpha")])
+
+    def test_segmented_octet_string_content(self):
+        blob = cms_ber((b"alpha", b"beta"), segmented=True)
+        self.assertEqual(_cms_certificates(blob), [certificate(b"alpha"), certificate(b"beta")])
+
+    def test_certificates_returned_are_definite_and_identical_to_der(self):
+        for certs in ((b"alpha",), (b"a" * 200, b"b" * 300)):
+            for found in (_cms_certificates(cms_ber(certs)), _cms_certificates(cms(certs))):
+                self.assertEqual(found, [certificate(c) for c in certs])
+                for item in found:
+                    self.assertNotEqual(item[1:2], b"\x80")
+
+    def test_certificate_with_indefinite_length_is_skipped(self):
+        blob = cms_ber((b"alpha", b"beta"), indefinite_certificates=True)
+        self.assertEqual(_cms_certificates(blob), [])
+        mixed = cms_ber((b"alpha",))
+        self.assertEqual(_cms_certificates(mixed), [certificate(b"alpha")])
+
+    def test_mixed_certificates_keep_only_the_definite_ones(self):
+        blob = ber(0xA0, certificate(b"one"), ber(0x30, der(0x0C, b"two")), certificate(b"three"))
+        wrapper = cms_ber(())
+        wrapper = wrapper.replace(ber(0xA0), blob, 1)
+        self.assertEqual(_cms_certificates(wrapper), [certificate(b"one"), certificate(b"three")])
+
+    def test_padding_is_trimmed_after_the_end_of_contents(self):
+        blob = cms_ber((b"alpha",))
+        self.assertEqual(_trim_padding(blob + b"\x00" * 40), blob)
+        self.assertEqual(_trim_padding(blob), blob)
+        self.assertEqual(_cms_certificates(blob + b"\x00" * 40), [certificate(b"alpha")])
+
+    def test_non_zero_bytes_after_the_end_are_kept(self):
+        blob = cms_ber((b"alpha",))
+        self.assertEqual(_trim_padding(blob + b"JUNK\x00\x00"), blob + b"JUNK")
+
+    def test_end_of_contents_zeros_are_part_of_the_structure(self):
+        # the structure ends with 00 00; only the padding after it goes
+        self.assertEqual(_trim_padding(b"\x30\x80\x00\x00" + b"\x00" * 6), b"\x30\x80\x00\x00")
+
+    def test_truncated_indefinite_blobs(self):
+        blob = cms_ber((b"alpha",))
+        for cut in range(len(blob)):
+            self.assertEqual(_cms_certificates(blob[:cut]), [], cut)
+
+    def test_truncated_blob_only_loses_trailing_zeros(self):
+        blob = cms_ber((b"alpha",))
+        self.assertEqual(_trim_padding(blob[:-2]), blob[:-2].rstrip(b"\x00"))
+
+    def test_missing_end_of_contents(self):
+        blob = cms_ber((b"alpha",))
+        self.assertEqual(_cms_certificates(blob[:-2]), [])
+        # an inner end-of-contents octets pair missing
+        tail = ber(0x31) + b"\x00\x00" * 3
+        self.assertTrue(blob.endswith(tail))
+        for broken in (blob[:-4], blob[:-len(tail)] + ber(0x31) + b"\x00\x00" * 2):
+            self.assertEqual(_cms_certificates(broken), [])
+
+    def test_missing_end_of_contents_before_padding_is_ambiguous(self):
+        # the padding zeros read as the missing end-of-contents octets; the
+        # certificates before them are still found and nothing raises
+        blob = cms_ber((b"alpha",))
+        found = _cms_certificates(blob[:-2] + b"\x00" * 16)
+        self.assertIn(found, ([], [certificate(b"alpha")]))
+
+    def test_indefinite_length_on_a_primitive_is_rejected(self):
+        blob = b"\x30\x80\x04\x80\x00\x00\x00\x00"
+        self.assertEqual(_cms_certificates(blob), [])
+        self.assertEqual(_trim_padding(blob + b"\x00"), b"\x30\x80\x04\x80")
+
+    def test_absurd_depth_is_bounded(self):
+        depth = 5000
+        blob = b"\x30\x80" * depth + b"\x00\x00" * depth
+        self.assertEqual(_cms_certificates(blob), [])
+        self.assertEqual(_trim_padding(blob + b"\x00" * 4), blob.rstrip(b"\x00"))
+        shallow = b"\x30\x80" * 8 + b"\x00\x00" * 8
+        self.assertEqual(_trim_padding(shallow + b"\x00" * 4), shallow)
+
+    def test_absurd_lengths_are_bounded(self):
+        for blob in (b"\x30\x84\xff\xff\xff\xff", b"\x30\x85\x01\x00\x00\x00\x00",
+                     b"\x30\x80" + b"\x30\x84\x7f\xff\xff\xff" + b"\x00" * 8):
+            self.assertEqual(_cms_certificates(blob), [])
+
+    def test_many_children_are_bounded(self):
+        blob = b"\x30\x80" + b"\x05\x00" * 200000 + b"\x00\x00"
+        self.assertEqual(_cms_certificates(blob), [])
+        self.assertEqual(_trim_padding(blob + b"\x00"), blob.rstrip(b"\x00"))
+
+    def test_oversized_blob_is_not_read(self):
+        blob = b"\x30\x80" + b"\x00" * (16 * 1024 * 1024)
+        self.assertEqual(_cms_certificates(blob), [])
+        self.assertEqual(_trim_padding(blob), b"\x30\x80")
+
+    def test_definite_input_is_unchanged(self):
+        blob = cms((b"alpha", b"beta"))
+        self.assertEqual(_trim_padding(blob + b"\x00" * 9), blob)
+        self.assertEqual(_cms_certificates(blob), [certificate(b"alpha"), certificate(b"beta")])
+
+    def test_pdf_level(self):
+        value = cms_ber((b"alpha", b"beta"), segmented=True)
+        sig = signatures_of(signed_file(value=value, size=len(value) + 64))[0]
+        self.assertEqual(sig.contents, value)
+        self.assertEqual(sig.certificates, (certificate(b"alpha"), certificate(b"beta")))
+        self.assertTrue(sig.has_certificate)
+        self.assertTrue(sig.byte_range_valid)
+        self.assertTrue(sig.covers_whole_file)
+
+    def test_pdf_level_never_raises_on_damaged_blobs(self):
+        value = cms_ber((b"alpha",))
+        for blob in (value[:30], b"\x30\x80" * 200, b"\x30\x80"):
+            sig = signatures_of(signed_file(value=blob, size=len(blob) + 16))[0]
+            self.assertEqual(sig.certificates, ())
+        signatures_of(signed_file(value=value[:-2], size=len(value) + 16))
 
 
 class ByteRangeTests(unittest.TestCase):

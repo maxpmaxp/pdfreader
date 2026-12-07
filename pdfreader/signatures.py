@@ -48,7 +48,8 @@ class Signature(object):
     .. attribute:: contents
 
        The ``/Contents`` bytes (a CMS/PKCS#7 object for the usual filters)
-       without the zero padding that follows the DER structure, or ``None``
+       without the zero padding that follows the outer BER (usually DER)
+       structure, or ``None``
        when the entry is missing or is not a string.
 
     .. attribute:: signing_time
@@ -71,7 +72,8 @@ class Signature(object):
 
        Tuple of DER-encoded certificates found in the ``/Contents`` CMS
        ``certificates`` set and in the ``/Cert`` entry. Empty when none were
-       found. Only the container is read; no certificate is parsed.
+       found. Only the container is read (BER definite or indefinite
+       lengths); no certificate is parsed.
 
     .. attribute:: byte_range_valid
 
@@ -156,12 +158,35 @@ class Signature(object):
         )
 
 
-# -- DER ---------------------------------------------------------------------
+# -- BER / DER ---------------------------------------------------------------
 
-def _read_tlv(data, pos, end):
-    """ (tag, value start, value end) of the DER element at ``pos``, or None.
+#: Largest CMS blob whose structure is read.
+_MAX_CMS_LENGTH = 16 * 1024 * 1024
+#: Deepest nesting of indefinite-length elements followed.
+_MAX_BER_DEPTH = 32
+#: Most elements walked inside indefinite-length elements for one blob.
+_MAX_BER_ELEMENTS = 100000
 
-    Only single-byte tags and definite lengths are understood. """
+
+class _Budget(object):
+    """ Elements still allowed to be walked for one blob """
+    __slots__ = ("left",)
+
+    def __init__(self):
+        self.left = _MAX_BER_ELEMENTS
+
+
+def _read_tlv(data, pos, end, budget=None, depth=0):
+    """ (tag, value start, value end, element end) of the BER element at ``pos``.
+
+    Returns ``None`` when the element is not well formed inside ``data[:end]``.
+    Only single-byte tags are understood. A definite length is followed
+    directly. An indefinite length (``0x80``, constructed elements only) is
+    resolved by walking the children up to the end-of-contents octets
+    ``00 00``; the walk is bounded by ``_MAX_BER_DEPTH`` and
+    ``_MAX_BER_ELEMENTS``. For an indefinite element the value end is the
+    position of the end-of-contents octets and the element end is after them.
+    """
     if pos + 2 > end:
         return None
     tag = data[pos]
@@ -169,65 +194,93 @@ def _read_tlv(data, pos, end):
         return None
     first = data[pos + 1]
     pos += 2
+    if first == 0x80:
+        if not tag & 0x20 or depth >= _MAX_BER_DEPTH:
+            return None
+        if budget is None:
+            budget = _Budget()
+        start = pos
+        while True:
+            if pos + 2 > end:
+                return None                   # end-of-contents octets missing
+            if data[pos] == 0 and data[pos + 1] == 0:
+                return tag, start, pos, pos + 2
+            budget.left -= 1
+            if budget.left < 0:
+                return None
+            child = _read_tlv(data, pos, end, budget, depth + 1)
+            if child is None:
+                return None
+            pos = child[3]
     if first < 0x80:
         length = first
     else:
         count = first & 0x7f
-        if count == 0 or count > 4 or pos + count > end:
+        if count > 4 or pos + count > end:
             return None
         length = int.from_bytes(data[pos:pos + count], "big")
         pos += count
     if pos + length > end:
         return None
-    return tag, pos, pos + length
+    return tag, pos, pos + length, pos + length
 
 
 def _trim_padding(data):
-    """ ``data`` without the zero padding after its outer DER element.
+    """ ``data`` without the zero padding after its outer BER element.
 
-    A blob that is not one well-formed DER element loses its trailing zeros
-    instead. """
-    if data[:1] == b"\x30":
+    The outer element may use definite or indefinite lengths. A blob that is
+    not one well-formed element loses its trailing zeros instead. """
+    if data[:1] == b"\x30" and len(data) <= _MAX_CMS_LENGTH:
         element = _read_tlv(data, 0, len(data))
-        if element is not None and not data[element[2]:].strip(b"\x00"):
-            return data[:element[2]]
+        if element is not None and not data[element[3]:].strip(b"\x00"):
+            return data[:element[3]]
     return data.rstrip(b"\x00")
 
 
 def _cms_certificates(data):
-    """ DER certificates in the ``certificates`` set of a CMS SignedData """
+    """ DER certificates in the ``certificates`` set of a CMS SignedData.
+
+    ``data`` may use BER definite and indefinite lengths. A certificate whose
+    own outer length is definite is returned as stored (its bytes are sliced
+    from ``data``, so they are DER when the writer produced DER). A certificate
+    whose outer length is indefinite is skipped: it is not DER and cannot be
+    turned into the signed encoding. """
     certificates = []
+    if len(data) > _MAX_CMS_LENGTH:
+        return certificates
+    budget = _Budget()
     try:
-        outer = _read_tlv(data, 0, len(data))               # ContentInfo
+        outer = _read_tlv(data, 0, len(data), budget)       # ContentInfo
         if outer is None or outer[0] != 0x30:
             return certificates
-        oid = _read_tlv(data, outer[1], outer[2])
+        oid = _read_tlv(data, outer[1], outer[2], budget)
         if oid is None or oid[0] != 0x06:
             return certificates
-        explicit = _read_tlv(data, oid[2], outer[2])        # [0] EXPLICIT
+        explicit = _read_tlv(data, oid[3], outer[2], budget)  # [0] EXPLICIT
         if explicit is None or explicit[0] != 0xa0:
             return certificates
-        signed = _read_tlv(data, explicit[1], explicit[2])  # SignedData
+        signed = _read_tlv(data, explicit[1], explicit[2], budget)  # SignedData
         if signed is None or signed[0] != 0x30:
             return certificates
         pos = signed[1]
         # version, digestAlgorithms, encapContentInfo
         for expected in (0x02, 0x31, 0x30):
-            item = _read_tlv(data, pos, signed[2])
+            item = _read_tlv(data, pos, signed[2], budget)
             if item is None or item[0] != expected:
                 return certificates
-            pos = item[2]
-        item = _read_tlv(data, pos, signed[2])
+            pos = item[3]
+        item = _read_tlv(data, pos, signed[2], budget)
         if item is None or item[0] != 0xa0:
             return certificates                              # no certificates
         pos = item[1]
         while pos < item[2]:
-            element = _read_tlv(data, pos, item[2])
+            element = _read_tlv(data, pos, item[2], budget)
             if element is None:
                 break
-            if element[0] == 0x30:
-                certificates.append(bytes(data[pos:element[2]]))
-            pos = element[2]
+            definite = data[pos + 1] != 0x80
+            if element[0] == 0x30 and definite:
+                certificates.append(bytes(data[pos:element[3]]))
+            pos = element[3]
     except (IndexError, ValueError):
         _log.debug("Unreadable CMS structure in signature contents")
     return certificates
