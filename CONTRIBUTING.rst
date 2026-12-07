@@ -117,7 +117,8 @@ Fuzzing
 =======
 
 ``fuzz/`` holds `Atheris <https://github.com/google/atheris>`_ fuzz targets for the
-parser (``fuzz_document.py``) and the stream filters (``fuzz_filters.py``). They run
+parser (``fuzz_document.py``), the parser under tight safety limits
+(``fuzz_limits.py``) and the stream filters (``fuzz_filters.py``). They run
 in CI with `ClusterFuzzLite <https://google.github.io/clusterfuzzlite/>`_ (a short
 run on pull requests that touch the library, a longer weekly batch run). Malformed
 input must raise only ``PDFException`` subclasses; the document target also
@@ -131,6 +132,12 @@ unless ``PDFREADER_STRICT_CONTRACT=1`` is set. To run a target on Linux, with
 A crash or timeout writes the offending input to the current directory; re-run the
 target with that file as its only argument to reproduce it. ``fuzz/make_seeds.py OUT_DIR``
 writes the seed corpora that CI uses.
+
+The seed corpora include the synthetic malformed files of ``pdfreader/_malformed.py``,
+a small deterministic generator (no randomness, no real documents) that the regression
+tests, ``test_malformed_corpus.py`` and the safety-limit tests share. Add a case to
+``cases()`` when you fix a malformed-input bug, rather than writing another builder
+inside a test.
 
 Dependency and GitHub Actions updates arrive as Dependabot pull requests
 (``.github/dependabot.yml``); the same checks run on them as on any other pull request.

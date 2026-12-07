@@ -3,12 +3,15 @@
 Usage: python fuzz/make_seeds.py OUT_DIR
 
 Creates ``OUT_DIR/fuzz_document_seed_corpus.zip`` from the small sample PDFs
-under ``doc/examples/pdfs`` and ``OUT_DIR/fuzz_filters_seed_corpus.zip`` with
-one valid encoded stream per filter, in the layout expected by
-``fuzz_filters.py``.
+under ``doc/examples/pdfs`` plus the synthetic malformed files of
+``pdfreader/_malformed.py``, ``OUT_DIR/fuzz_limits_seed_corpus.zip`` with the
+same files behind a limits-profile selector byte (see ``fuzz_limits.py``), and
+``OUT_DIR/fuzz_filters_seed_corpus.zip`` with one valid encoded stream per
+filter, in the layout expected by ``fuzz_filters.py``.
 """
 
 import base64
+import importlib.util
 import os
 import struct
 import sys
@@ -72,6 +75,22 @@ def runlength_encode(data):
     return bytes(out)
 
 
+def synthetic_documents():
+    """The generator's (name, bytes) cases, loaded by path so that pdfreader need not be installed."""
+    path = os.path.join(ROOT, "pdfreader", "_malformed.py")
+    spec = importlib.util.spec_from_file_location("pdfreader_malformed", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return [("synthetic-" + name, data) for name, data in module.cases()]
+
+
+def limits_seeds(documents):
+    """Every document behind each limits-profile selector byte of fuzz_limits.py."""
+    for profile in range(6):
+        for name, data in documents:
+            yield "limits-%d-%s" % (profile, name), bytes([profile]) + data
+
+
 def filter_seeds():
     """Seeds as (selector, 4 param bytes, data); see fuzz_filters.py."""
     encoded = [
@@ -104,7 +123,9 @@ def main(out):
         if name.endswith(".pdf") and os.path.getsize(path) <= MAX_SEED_SIZE:
             with open(path, "rb") as source:
                 documents.append((name, source.read()))
-    write_zip(os.path.join(out, "fuzz_document_seed_corpus.zip"), documents)
+    synthetic = synthetic_documents()
+    write_zip(os.path.join(out, "fuzz_document_seed_corpus.zip"), documents + synthetic)
+    write_zip(os.path.join(out, "fuzz_limits_seed_corpus.zip"), limits_seeds(synthetic))
     write_zip(os.path.join(out, "fuzz_filters_seed_corpus.zip"), filter_seeds())
 
 
