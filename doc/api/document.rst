@@ -65,6 +65,8 @@ continue with :doc:`viewer` or the task guide :doc:`../examples/document_vs_view
       .. autoproperty:: signatures
       .. autoproperty:: form
       .. autoproperty:: form_fields
+      .. autoproperty:: attachments
+      .. autoproperty:: portfolio
       .. autoproperty:: cache_statistics
       .. automethod:: pages
       .. automethod:: page
@@ -111,4 +113,43 @@ continue with :doc:`viewer` or the task guide :doc:`../examples/document_vs_view
    :no-members:
 
 .. autoclass:: pdfreader.forms.FormOption
+   :no-members:
+
+.. autoclass:: pdfreader.attachments.Attachment
+
+   A file specification and its embedded file, as stored; the bytes are decoded
+   only by ``read``, ``open`` and ``check``. See :doc:`../attachments` for the
+   meaning of every attribute.
+
+   Attributes: ``name``, ``unicode_name``, ``file_name``, ``dos_name``,
+   ``mac_name``, ``unix_name``, ``tree_name``, ``description``, ``mime_type``,
+   ``declared_size``, ``created``, ``modified``, ``created_raw``,
+   ``modified_raw``, ``checksum``, ``relationship``, ``file_system``,
+   ``has_embedded_data``, ``sources``, ``collection_item`` and ``problems``.
+   Instances are read-only, comparable and hashable.
+
+   .. automethod:: check
+   .. automethod:: read
+   .. automethod:: open
+
+.. autoclass:: pdfreader.attachments.AttachmentList
+   :no-members:
+
+.. autoclass:: pdfreader.attachments.AttachmentCheck
+   :no-members:
+
+.. autoclass:: pdfreader.attachments.AttachmentSource
+   :no-members:
+
+.. autoclass:: pdfreader.attachments.Portfolio
+   :no-members:
+
+   Portfolio (collection) settings as stored; see :doc:`../attachments`.
+   Attributes: ``schema``, ``view``, ``initial_document``, ``sort`` and
+   ``truncated``.
+
+.. autoclass:: pdfreader.attachments.CollectionField
+   :no-members:
+
+.. autoclass:: pdfreader.attachments.CollectionEntry
    :no-members:

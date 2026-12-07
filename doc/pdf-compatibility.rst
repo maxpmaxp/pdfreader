@@ -358,8 +358,14 @@ where you can follow progress or add a sample file.
        XObjects is extracted separately (:doc:`examples/extract_form_text`).
      - `#195 <https://github.com/maxpmaxp/pdfreader/issues/195>`_
    * - Embedded files and portfolios
-     - Nothing; the objects can be read through the low-level document API.
-     - `#196 <https://github.com/maxpmaxp/pdfreader/issues/196>`_
+     - Read-only attachment API (:doc:`attachments`): the name tree, file
+       attachment annotations and ``/AF`` entries, names, descriptions, types,
+       sizes, dates, checksums, lazy size-limited bytes and the portfolio
+       schema with per-file values. Nothing is written to disk. Related files
+       (``/RF``), collection folders and ``/AF`` entries of structure elements
+       and XObjects are not read.
+     - `#196 <https://github.com/maxpmaxp/pdfreader/issues/196>`_ (follow-up
+       slices are listed in the pull request)
    * - Digital signatures
      - Signature metadata is read (:doc:`signatures`): signer, reason, time,
        byte range, coverage of the file and certificates held in the CMS data.

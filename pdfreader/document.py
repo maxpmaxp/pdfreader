@@ -11,6 +11,7 @@ from .exceptions import (
 )
 from .parsers import RegistryPDFParser
 from .page_tree import PageTreeIndex
+from .attachments import _find_attachments, _find_portfolio
 from .forms import _find_form
 from .index import PersistentIndex
 from .input import RandomAccessInput
@@ -505,6 +506,41 @@ class PDFDocument(object):
         """
         form = self.form
         return list(form.fields) if form is not None else []
+
+    @property
+    def attachments(self):
+        """
+        Embedded files, as stored, read-only: nothing is decoded or written.
+
+        Returns a new :class:`~pdfreader.attachments.AttachmentList` (a ``list``
+        of :class:`~pdfreader.attachments.Attachment`) each time. It covers the
+        catalog ``/EmbeddedFiles`` name tree, file attachment annotations and
+        ``/AF`` associated files of the catalog, pages and annotations. A file
+        specification found in several places is listed once. External file
+        specifications (no embedded data) are listed too. The bytes of a file
+        are decoded only by :meth:`~pdfreader.attachments.Attachment.read`: see
+        :doc:`/attachments`.
+
+        :return: list, empty when the document has no attachments.
+        :raises NavigationException: if the document is closed.
+        """
+        self._check_open()
+        return _find_attachments(self)
+
+    @property
+    def portfolio(self):
+        """
+        The portfolio (the catalog ``/Collection``) settings as stored, read-only.
+
+        Returns a new :class:`~pdfreader.attachments.Portfolio`, or ``None`` when
+        the catalog has no ``/Collection`` dictionary. The files of a portfolio are
+        in :attr:`attachments`; their per-file values are in
+        :attr:`Attachment.collection_item <pdfreader.attachments.Attachment.collection_item>`.
+
+        :raises NavigationException: if the document is closed.
+        """
+        self._check_open()
+        return _find_portfolio(self)
 
 
 if __name__ == "__main__":

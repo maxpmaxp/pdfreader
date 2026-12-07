@@ -459,6 +459,31 @@ Inside a field a missing or wrongly typed ``/FT``, ``/V``, ``/Ff``, ``/Opt``,
 rectangle, and a widget whose page cannot be found has ``page_number`` ``None``.
 A damaged page tree only costs the page numbers.
 
+Attachments
+-----------
+
+``document.attachments`` (:doc:`attachments`) never raises for a damaged file
+specification (a reached safety limit, :class:`~pdfreader.exceptions.ParserLimitError`,
+is the one exception, and it is raised from every handler). A name tree that
+loops, nests deeper than 64 levels or holds more than 100000 nodes, a
+``/Names`` array with an odd length, a key that is not a string, an entry that
+is not a file specification, an unreadable object, and a page that cannot be
+read end the scan of that branch (the cut-offs set
+``document.attachments.truncated`` and log a warning) while the other files
+are still listed. A file specification without an embedded stream, with an
+``/EF`` entry that is not a dictionary or whose streams are missing, is listed
+with ``has_embedded_data`` false and a text in ``problems``. A missing or
+invalid ``/Size``, date or ``/CheckSum`` is ``None`` with a text in
+``problems``. Reading the bytes raises
+:class:`~pdfreader.exceptions.AttachmentError` for a file without embedded
+data or an undecodable stream and
+:class:`~pdfreader.exceptions.AttachmentLimitError` for a file that decodes to
+more than the limit; a damaged Flate stream gives the readable prefix
+(a damaged run-length stream gives nothing, see above) and, when the file
+declares a size, a size that does not match. ``document.portfolio`` ignores a
+``/Collection`` that is not a dictionary and schema fields that are not
+dictionaries.
+
 Useful limits and boundaries
 ----------------------------
 

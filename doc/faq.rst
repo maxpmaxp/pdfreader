@@ -123,17 +123,19 @@ XObjects* (reusable drawing streams), see :doc:`examples/extract_form_text`.
 How do I read attachments?
 --------------------------
 
-Embedded files are not extracted yet (`issue #196
-<https://github.com/maxpmaxp/pdfreader/issues/196>`_). Workaround: walk the
-name tree ``doc.root.Names.EmbeddedFiles.Names`` (alternating name and file
-specification; large trees use ``Kids``) and read the stream of each
-specification::
+``document.attachments`` lists the embedded files: the catalog name tree, file
+attachment annotations and ``/AF`` associated files, with their names,
+description, MIME type, declared size, dates, checksum and relationship. The
+bytes are decoded only when you ask, under a size limit, and a difference from
+the declared size or checksum is reported, not trusted::
 
-  names = doc.root.Names.EmbeddedFiles.Names
-  for name, spec in zip(names[::2], names[1::2]):
-      print(name, spec.EF.F.filtered)
+  for item in document.attachments:
+      if item.has_embedded_data:
+          data = item.read(max_bytes=10 * 1024 * 1024)
 
-Guard for ``None`` at each step, since every level is optional.
+pdfreader never writes a file: the safe extraction example in
+:doc:`attachments` shows how to make a plain, unique file name from an
+untrusted one. ``document.portfolio`` describes the schema of a PDF portfolio.
 
 How do I check a signature?
 ---------------------------

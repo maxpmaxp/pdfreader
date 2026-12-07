@@ -397,6 +397,8 @@ class StandardSecurityHandlerV4(StandardSecurityHandler):
         # a missing /StmF or /StrF means Identity (ISO 32000-1, Table 20)
         self.stmf = self.encrypt.get('StmF', 'Identity')
         self.strf = self.encrypt.get('StrF', 'Identity')
+        # /EFF: the crypt filter of embedded file streams that name none (ISO 32000-1, Table 20)
+        self.eff = self.encrypt.get('EFF')
         self.encrypt_metadata = bool(self.encrypt.get('EncryptMetadata', True))
         self.cfm = {} # decryption methods
         for k, v in self.cf.items():
@@ -425,6 +427,11 @@ class StandardSecurityHandlerV4(StandardSecurityHandler):
                 filter=self.stmf,
                 recovery_action="repair the encryption dictionary or use another PDF",
             )
+        if self.eff is not None and not (isinstance(self.eff, str) and self.eff in self.cfm):
+            # an unusable /EFF must not make a document that opened before unreadable
+            log.warning("The embedded file crypt filter %r is not available; "
+                        "embedded files use the stream filter %r", self.eff, self.stmf)
+            self.eff = None
 
     def get_cfm(self, name):
         res = None
@@ -477,9 +484,13 @@ class StandardSecurityHandlerV4(StandardSecurityHandler):
 
             A stream with an explicit ``/Crypt`` filter uses the filter named in its
             ``/DecodeParms`` (``Identity`` when no name is given, ISO 32000-1, 7.4.10);
-            any other stream uses the document default ``/StmF``.
+            an embedded file stream (``/Type /EmbeddedFile``) uses ``/EFF`` when the
+            document has one; any other stream uses the document default ``/StmF``.
         """
         dictionary = stream.dictionary
+        default = self.stmf
+        if self.eff is not None and dictionary.get('Type') == 'EmbeddedFile':
+            default = self.eff
         filters = dictionary.get('Filter')
         if isinstance(filters, str):
             filters = [filters]
@@ -495,9 +506,9 @@ class StandardSecurityHandlerV4(StandardSecurityHandler):
                 if isinstance(params, IndirectReference):
                     # not resolvable while the stream is read: keep decrypting
                     # with the document default rather than assume Identity
-                    return self.stmf
+                    return default
                 return 'Identity'
-        return self.stmf
+        return default
 
     def decrypt_identity(self, objid, genno, data):
         return data

@@ -235,7 +235,7 @@ class Decoder(object):
         b'gabba gabba yo gabba'
 
         """
-        max_size = limits.MAX_DECODED_SIZE
+        max_size = limits.maximum()
         decoded = []
         total = 0
         # _decode_codepoint() inlined: the table and the prefix are kept in locals

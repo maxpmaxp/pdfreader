@@ -68,6 +68,12 @@ with shared quality gates for compatibility, tests, and releases.
   with `Order 3` are read as linear. ICC profile conversion (it would need a
   colour management dependency) and JBIG2 decoding stay out of scope; see the
   issue.
+- **#196 — embedded files:** `PDFDocument.attachments` lists the files of the
+  name tree, file attachment annotations and `/AF` entries with their metadata,
+  and decodes their bytes lazily under a size limit with size and checksum
+  diagnostics; `PDFDocument.portfolio` reports the collection schema and
+  per-file values. Related files, portfolio folders and `/AF` of other objects
+  remain follow-up work.
 - **#54 — signatures:** `PDFDocument.signatures` reports signature fields,
   metadata, byte ranges, coverage of the file, raw signature contents and the
   certificates they hold, as stored. Cryptographic validation remains a

@@ -184,3 +184,17 @@ class ImageConversionError(ExtractionException):
     components. It remains a ``ValueError`` through
     :class:`ExtractionException`.
     """
+
+
+class AttachmentError(ExtractionException):
+    """The data of an embedded file cannot be read.
+
+    Raised by :meth:`pdfreader.attachments.Attachment.read` for a file
+    specification without embedded data (for example an external reference) or
+    with a stream that cannot be decoded. It remains a ``ValueError`` through
+    :class:`ExtractionException`.
+    """
+
+
+class AttachmentLimitError(AttachmentError):
+    """An embedded file is larger, once decoded, than the ``max_bytes`` asked for."""

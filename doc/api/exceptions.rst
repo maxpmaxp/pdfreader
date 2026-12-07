@@ -76,6 +76,10 @@ The focused categories are:
   ``UnicodeError``. :class:`~pdfreader.exceptions.ImageConversionError` is the
   subclass raised when an image cannot be converted to a Pillow image, for
   example for an ICC colour space with an unsupported number of components.
+  :class:`~pdfreader.exceptions.AttachmentError` is the subclass raised when
+  the bytes of an embedded file cannot be read (no embedded data, an
+  undecodable stream), and :class:`~pdfreader.exceptions.AttachmentLimitError`
+  when they are larger than the limit given (:doc:`../attachments`).
 * :class:`~pdfreader.exceptions.PersistentIndexError` for
   :class:`~pdfreader.PersistentIndex` failures caused by the input or its
   environment (a PDF that changed while an index was built, a destination
@@ -143,5 +147,7 @@ as ``error.__cause__``.
 .. autoclass:: pdfreader.exceptions.ResourceException
 .. autoclass:: pdfreader.exceptions.ExtractionException
 .. autoclass:: pdfreader.exceptions.ImageConversionError
+.. autoclass:: pdfreader.exceptions.AttachmentError
+.. autoclass:: pdfreader.exceptions.AttachmentLimitError
 .. autoclass:: pdfreader.exceptions.PersistentIndexError
 .. autoclass:: pdfreader.exceptions.IndexFormatError

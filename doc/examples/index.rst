@@ -28,6 +28,7 @@ Decide between ``PDFDocument`` and ``SimplePDFViewer``     :doc:`document_vs_vie
 Add FastAPI uploads, batch jobs or an OCR fallback         :doc:`integration-recipes`
 Read metadata                                              :doc:`../metadata`
 Read interactive form fields (AcroForm, read-only)         :doc:`../forms`
+Read embedded files (attachments), portfolios              :doc:`../attachments`
 List digital signatures (metadata only, not verified)      :doc:`../signatures`
 Process large files or many pages                          :doc:`../large-files`, :doc:`../streaming`
 Open an encrypted PDF                                      :doc:`../tutorial`
