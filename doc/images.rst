@@ -138,6 +138,13 @@ Other limits to know about:
   ``JBIG2Decode`` image is not decoded and is checked against the Pillow pixel
   limit instead.
 
+* ``JBIG2Decode`` data is not decoded (pdfreader has no JBIG2 decoder, and
+  Pillow has none), so ``to_Pillow()`` of a JBIG2 image does not give the
+  picture and its ``/Decode`` array, which for JBIG2 would invert the bilevel
+  output (``[1 0]``), has nothing to act on. Decode the stream with a JBIG2
+  library and apply the array to its output yourself. Pillow and pdfreader
+  cannot be asked to do it until a decoder exists.
+
 * Gray, RGB, CMYK, ``Separation``, ``DeviceN`` and ``Lab`` images honour 1, 2, 4,
   8 and 16 bits per component (a 16-bit sample is used with its high byte);
   ``Indexed`` images 1, 2, 4 and 8. Rows of packed samples are padded to a whole

@@ -144,6 +144,10 @@ of this version. Filters named in a ``/Filter`` array are applied in order.
      - A warning is logged and the raw, still-encoded bytes are returned from
        ``Stream.filtered``. ``to_Pillow()`` can still open a JPEG 2000 image
        when Pillow was built with OpenJPEG; JBIG2 images cannot be converted.
+       Because JBIG2 data is never decoded, ``/Decode`` of a JBIG2 image
+       (``[1 0]`` inverts the bilevel output) cannot be applied to a bitmap;
+       it is applied to the encoded bytes only as far as the generic image
+       code does, which gives no usable picture (:doc:`images`).
    * - ``Crypt``
      - Yes
      - Returns the data unchanged: strings and streams are decrypted while
