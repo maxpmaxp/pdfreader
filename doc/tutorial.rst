@@ -375,7 +375,7 @@ Write that content to a text file for inspection:
 
 .. doctest::
 
-  >>> with open("tutorial-sample-content-stream-p1.txt", "w") as f:
+  >>> with open("tutorial-sample-content-stream-p1.txt", "w", encoding="utf-8") as f:
   ...     f.write(viewer.canvas.text_content)
   918
 

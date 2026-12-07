@@ -89,23 +89,6 @@ jobs:
       run: |
         python -m pip install --upgrade pip
         python -m pip install ".[test,docs]"
-    - name: DEBUG signature sample
-      shell: bash
-      run: |
-        git ls-files --eol doc/examples/pdfs/signed-seed-agreement.pdf
-        git config --show-origin core.autocrlf || true
-        python - <<'PY'
-        import os
-        from pdfreader import PDFDocument
-        from pdfreader import signatures as s
-        path = "doc/examples/pdfs/signed-seed-agreement.pdf"
-        print("size", os.path.getsize(path), "CR count", open(path, "rb").read().count(b"\r"))
-        with PDFDocument(path) as d:
-            sig = d.signatures[0]
-            print(sig.byte_range, len(sig.contents))
-            f = d.parser.fileobj if hasattr(d.parser, "fileobj") else None
-            print(type(f))
-        PY
     - name: Run unit tests
       shell: bash
       run: python -m pdfreader.tests
