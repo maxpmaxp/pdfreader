@@ -63,8 +63,11 @@ with shared quality gates for compatibility, tests, and releases.
 - **#268 — image masks:** `to_Pillow(apply_mask=True)` returns an RGBA image
   for soft masks, stencil masks, colour-key masks (16-bit images included) and
   the opacity channel of JPEG 2000 images (`/SMaskInData`). JPEG 2000 `/Decode`
-  is ignored, as the specification requires. ICC and Cal* colour management and
-  JBIG2 decoding stay out of scope; see the issue.
+  is ignored, as the specification requires. `CalGray` and `CalRGB` are
+  approximated in sRGB and the `ICCBased` `Range` is applied; sampled functions
+  with `Order 3` are read as linear. ICC profile conversion (it would need a
+  colour management dependency) and JBIG2 decoding stay out of scope; see the
+  issue.
 - **#196 — embedded files:** `PDFDocument.attachments` lists the files of the
   name tree, file attachment annotations and `/AF` entries with their metadata,
   and decodes their bytes lazily under a size limit with size and checksum

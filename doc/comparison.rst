@@ -259,7 +259,7 @@ When not to use pdfreader
   (:doc:`attachments`; the :ref:`known gaps <compat-gaps>` list the tracking
   issues).
 * You need image decoding for JBIG2 streams (JPEG 2000 needs a Pillow built
-  with OpenJPEG) or colour-managed conversion (ICC profiles are ignored; see
+  with OpenJPEG) or colour-managed conversion (ICC profiles are ignored and ``CalGray``/``CalRGB`` are only approximated; see
   :doc:`pdf-compatibility` and :doc:`images`). Soft masks and colour-key masks
   are available as an alpha channel on request (:ref:`image-masks`).
 

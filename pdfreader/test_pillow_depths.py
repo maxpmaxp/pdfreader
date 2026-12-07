@@ -112,9 +112,11 @@ class ImageConversionErrorTest(unittest.TestCase):
 
     def test_indexed_with_an_array_base(self):
         pil = self.image(b"/Width 2 /Height 1 /BitsPerComponent 8"
-                         b" /ColorSpace [/Indexed [/CalRGB << /WhitePoint [0.95 1 1.09] >>] 1 <FF000000FF00>]",
+                         b" /ColorSpace [/Indexed [/CalRGB << /WhitePoint [0.9642 1 0.8249] /Gamma [2.2 2.2 2.2] /Matrix [0.4361 0.2225 0.0139 0.3851 0.7169 0.0971 0.1431 0.0606 0.7141] >>] 1 <FF000000FF00>]",
                          b"\x00\x01").to_Pillow()
-        self.assertEqual(pixels(pil.convert("RGB")), [(255, 0, 0), (0, 255, 0)])
+        # sRGB-like primaries: pure red and green stay (within the rounding of the matrix)
+        for actual, expected in zip(pixels(pil.convert("RGB")), [(255, 0, 0), (0, 255, 0)]):
+            self.assertTrue(all(abs(a - e) <= 3 for a, e in zip(actual, expected)), actual)
 
     def test_indexed_without_a_lookup_table(self):
         for colorspace in (b"[/Indexed /DeviceRGB 1]", b"[/Indexed /DeviceRGB 1 5]", b"[/Indexed /Pattern 1 <00>]"):

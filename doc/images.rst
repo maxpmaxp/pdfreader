@@ -76,22 +76,37 @@ Last filter ``CCITTFaxDecode``, or        Mode ``1`` (1 bit per pixel) built
                                           array ``[1 0]`` is applied here too.
                                           ``BitsPerComponent`` defaults to
                                           1 (masks may omit it).
-``DeviceRGB``, ``RGB``, ``CalRGB``        Mode ``RGB``. Samples of 1, 2, 4
+``DeviceRGB``, ``RGB``                    Mode ``RGB``. Samples of 1, 2, 4
                                           and 8 bits are read and stretched
                                           to 0-255; 16-bit samples keep their
-                                          high byte. ``CalRGB`` is read as
-                                          ``DeviceRGB``: its gamma, matrix
-                                          and white point are ignored.
+                                          high byte.
+``CalRGB``                                Converted to ``sRGB`` with the
+                                          approximation of
+                                          :ref:`image-cal-spaces` (mode
+                                          ``RGB``). Without a usable
+                                          ``WhitePoint``, ``Gamma`` or
+                                          ``Matrix`` it is read as
+                                          ``DeviceRGB``.
 ``DeviceCMYK``, ``CMYK``, ``CalCMYK``     Mode ``CMYK``, with the same sample
                                           depths. The image stays CMYK.
-``DeviceGray``, ``G``, ``CalGray``        Mode ``L``. Samples of 1, 2, 4 and 8
-(also the misspelt ``DeviceGrey`` and     bits are read and stretched to
-``CalGrey``)                              0-255; 16-bit samples keep their
-                                          high byte. ``CalGray`` is read as
-                                          ``DeviceGray``.
+``DeviceGray``, ``G``                     Mode ``L``. Samples of 1, 2, 4 and 8
+(also the misspelt ``DeviceGrey``)        bits are read and stretched to
+                                          0-255; 16-bit samples keep their
+                                          high byte.
+``CalGray`` (``CalGrey``)                 Converted to gray with the
+                                          approximation of
+                                          :ref:`image-cal-spaces` (a palette
+                                          image of mode ``P`` whose colours are
+                                          gray). Without a usable
+                                          ``WhitePoint`` or ``Gamma`` it is
+                                          read as ``DeviceGray``.
 ``ICCBased``                              Chosen by component count ``N``: 1,
                                           3 or 4 map to gray, RGB or CMYK. The
-                                          ICC profile and its ``Range`` are ignored. An
+                                          ICC profile is ignored (no colour
+                                          management, see
+                                          :ref:`image-cal-spaces`), but a
+                                          ``Range`` that is not 0-1 is
+                                          applied. An
                                           ``Alternate`` that is ``Lab`` with
                                           ``N`` 3 is honoured, any other
                                           alternate is ignored.
@@ -171,11 +186,19 @@ Other limits to know about:
   This is the formula of the standard, not a colour-managed conversion: it
   differs from Pillow's ``image.convert("RGB")`` of a CMYK image.
 * Tint transform functions: sampled (type 0, multilinear interpolation, at most
-  4 inputs; ``Order 3`` with 4 or more samples in a dimension is an error), exponential (type 2), stitching (type 3) and PostScript calculator
+  4 inputs), exponential (type 2), stitching (type 3) and PostScript calculator
   (type 4). The calculator has no loops and is bounded (4096 tokens, 100 stack
   entries, 32 nested blocks, 32-bit integers); an unsupported operator or an error while it runs
   raises :class:`~pdfreader.exceptions.ImageConversionError`. A ``DeviceN`` space has at most
-  32 colorants. A colour space of
+  32 colorants.
+* A sampled function with ``/Order 3`` (cubic spline interpolation) is evaluated with linear
+  interpolation, like ``/Order 1``. ISO 32000-1, 7.10.2 names the spline but does not define it
+  (end conditions, how it extends to several inputs), the other common readers interpolate
+  linearly too, and both interpolations pass through the stored samples; a guess at the spline
+  would not be more correct. The library logs a warning (logger ``pdfreader.colorspaces``) once for
+  every distinct function with three or more samples in a dimension. A table of two samples
+  per dimension is the same either way and logs nothing.
+* A colour space of
   several components reuses the conversion of a colour while it is in a bounded cache,
   so an image with very many distinct colours takes time in proportion to their number, about a
   few microseconds each for a simple function.
@@ -290,6 +313,62 @@ resources inherited from the page tree:
 The walk does not apply the form matrix, so it tells you which images exist,
 not where they are drawn. The sample has no forms, so the form branch is not
 exercised here.
+
+.. _image-cal-spaces:
+
+CalGray, CalRGB and ICCBased
+----------------------------
+
+pdfreader does not colour-manage images. ``CalGray`` and ``CalRGB`` are
+converted to sRGB with a small approximation (ISO 32000-1, 8.6.5.2 and 8.6.5.3),
+``ICCBased`` stays on the path of its component count: converting through the
+ICC profile itself would need a colour management engine (LittleCMS through
+Pillow's ``ImageCms`` is optional there), which pdfreader does not depend on.
+
+**CalGray.** The component ``A`` (limited to 0-1, after ``Decode``) gives the
+luminance ``Y = A ** Gamma`` relative to the ``WhitePoint`` (``Gamma`` 1 when
+missing). The gray is the sRGB encoding of that luminance, the same value for
+red, green and blue::
+
+    v = 12.92 * Y                       if Y <= 0.0031308
+    v = 1.055 * Y ** (1 / 2.4) - 0.055  otherwise
+
+so ``Gamma 1`` is the sRGB curve of the sample, and ``Gamma 2.2`` stays within
+one level of the sample from sample 90 up and is darker by up to 9 levels
+below it (the sRGB curve has a linear part near black). ``BlackPoint`` is not used.
+
+**CalRGB.** The components ``A``, ``B``, ``C`` (limited to 0-1) become
+``A' = A ** GammaR``, ``B' = B ** GammaG``, ``C' = C ** GammaB``
+(``Gamma`` 1 when missing). Then, with ``Matrix = [XA YA ZA XB YB ZB XC YC ZC]``
+(identity when missing)::
+
+    X = XA * A' + XB * B' + XC * C'     (and Y, Z the same way)
+
+The XYZ colour is relative to the ``WhitePoint``; it is scaled to the D50 white
+point (``X * 0.96422 / Xw``, ``Y / Yw``, ``Z * 0.82521 / Zw``, the scaling Lab
+colours use), converted to linear sRGB with the Bradford-adapted matrix for D50
+(``3.1338561 -1.6168667 -0.4906146 / -0.9787684 1.9161415 0.0334540 /
+0.0719453 -0.2289914 1.4052427``), limited to 0-1 and encoded with the sRGB
+curve above. A colour of the ``WhitePoint`` therefore comes out white. This is
+an approximation: the adaptation is a simple scaling in XYZ and ``BlackPoint`` is
+not used. A parameter dictionary without a valid ``WhitePoint`` (three positive
+numbers with ``Yw`` 1), or a ``Gamma`` or ``Matrix`` that is not positive
+numbers or nine numbers, makes the image be read as ``DeviceGray`` or
+``DeviceRGB``, as before. A calibrated space that is used as the ``Alternate`` of an
+``ICCBased`` space is not used, the component count decides.
+
+Every colour is converted once while it stays in a bounded cache (see below),
+so a ``CalRGB`` photograph with very many distinct colours takes noticeably
+longer than a ``DeviceRGB`` one, which is not converted at all.
+
+**ICCBased Range.** The profile ``Range`` (default 0-1 for each component) is
+also the default ``Decode`` of the space (ISO 32000-1, 8.9.5.2). Components
+are limited to it, and the limited values are used unchanged as the
+components of the gray, RGB or CMYK device space of ``N`` (which limits them
+to 0-1), as an ``Alternate`` does for a profile that is not used (8.6.5.5). A
+``Range`` that is missing, not 2 * ``N`` numbers in ascending pairs, or 0-1
+changes nothing. It is not applied to a ``Lab`` alternate, which has its own
+range.
 
 .. _image-masks:
 
