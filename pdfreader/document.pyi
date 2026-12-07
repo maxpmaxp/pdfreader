@@ -1,8 +1,9 @@
 from os import PathLike
-from typing import Any, BinaryIO, Dict, Iterator, Optional, Union
+from typing import Any, BinaryIO, Dict, Iterator, List, Optional, Union
 
 from .cache import CacheLimits
 from .index import PersistentIndex
+from .signatures import Signature
 
 
 class PDFDocument:
@@ -68,3 +69,6 @@ class PDFDocument:
 
     @property
     def metadata(self) -> Optional[Dict[Any, Any]]: ...
+
+    @property
+    def signatures(self) -> List[Signature]: ...

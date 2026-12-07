@@ -56,9 +56,10 @@ with shared quality gates for compatibility, tests, and releases.
 
 ### Priority 2: clarified APIs
 
-- **#54 — signatures:** scope the first API to extracting signature dictionaries,
-  byte ranges, metadata, and raw signature contents. Cryptographic validation is
-  a separate feature.
+- **#54 — signatures:** `PDFDocument.signatures` reports signature fields,
+  metadata, byte ranges, coverage of the file, raw signature contents and the
+  certificates they hold, as stored. Cryptographic validation remains a
+  separate, later phase.
 - **#142 — PDF 2.0:** version 0.1.16 documents and tests file-header
   recognition. Continue expanding the capability matrix and split concrete
   failing features into reproducible issues instead of treating the version as

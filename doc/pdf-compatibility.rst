@@ -355,9 +355,12 @@ where you can follow progress or add a sample file.
      - Nothing; the objects can be read through the low-level document API.
      - `#196 <https://github.com/maxpmaxp/pdfreader/issues/196>`_
    * - Digital signatures
-     - No signature API; signature dictionaries are plain objects whose
-       ``/Contents`` is returned as stored, not verified or interpreted.
-     - `#54 <https://github.com/maxpmaxp/pdfreader/issues/54>`_
+     - Signature metadata is read (:doc:`signatures`): signer, reason, time,
+       byte range, coverage of the file and certificates held in the CMS data.
+       Nothing is verified: no digest or signature check, no certificate
+       chain, revocation or timestamp-authority validation.
+     - `#54 <https://github.com/maxpmaxp/pdfreader/issues/54>`_ (verification
+       is a separate, later phase)
    * - Layout-aware text
      - Text in content-stream order, no coordinates or columns
        (:doc:`text-extraction`).

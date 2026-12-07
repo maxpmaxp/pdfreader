@@ -139,12 +139,13 @@ Guard for ``None`` at each step, since every level is optional.
 How do I check a signature?
 ---------------------------
 
-Signature metadata and verification are not supported (`issue #54
-<https://github.com/maxpmaxp/pdfreader/issues/54>`_). pdfreader never verifies
-a signature. Workaround: signature fields are AcroForm fields with ``FT`` equal
-to ``Sig``; their value dictionary ``V`` exposes ``Filter``, ``SubFilter``,
-``Name``, ``M``, ``Reason``, ``ByteRange`` and ``Contents`` as raw objects.
-Verifying the signature itself needs a cryptography library.
+pdfreader never verifies a signature, but it reports what the file stores about
+each one: ``document.signatures`` lists the signed fields and document
+timestamps with the filter, signer name, reason, location, signing time, the
+raw ``/Contents`` and the certificates it holds, and says whether the signed
+byte range reaches the end of the file (:doc:`signatures`). All of it is
+reported as stored; checking the signature, the digest or the certificate chain
+needs a cryptography library.
 
 Can it extract vector graphics or PDF 2.0 features?
 ---------------------------------------------------

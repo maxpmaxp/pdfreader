@@ -11,6 +11,7 @@ from pdfreader import (
     PDFException,
     PersistentIndexError,
     SimplePDFViewer,
+    Signature,
     UnknownGlyphError,
 )
 from pdfreader.codecs import GlyphDiagnostic, GlyphInfo
@@ -44,6 +45,17 @@ def inspect_document(stream: BinaryIO) -> None:
         page.MediaBox
     document.page(1)
     document.cache_statistics["resolved_objects"]
+    for signature in document.signatures:
+        describe_signature(signature)
+
+
+def describe_signature(signature: Signature) -> Optional[str]:
+    if signature.byte_range_valid and not signature.covers_whole_file:
+        trailing: Optional[int] = signature.trailing_bytes
+        return "{} bytes follow the signed range".format(trailing)
+    if signature.has_certificate and signature.signing_time is not None:
+        return signature.signing_time.isoformat()
+    return signature.name
 
 
 def extract_text(stream: BinaryIO) -> Iterator[str]:

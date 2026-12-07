@@ -27,6 +27,7 @@ Walk the catalog, page tree and raw streams                :doc:`navigate_object
 Decide between ``PDFDocument`` and ``SimplePDFViewer``     :doc:`document_vs_viewer`
 Add FastAPI uploads, batch jobs or an OCR fallback         :doc:`integration-recipes`
 Read metadata                                              :doc:`../metadata`
+List digital signatures (metadata only, not verified)      :doc:`../signatures`
 Process large files or many pages                          :doc:`../large-files`, :doc:`../streaming`
 Open an encrypted PDF                                      :doc:`../tutorial`
 Handle a damaged PDF                                       :doc:`../malformed-pdfs`
