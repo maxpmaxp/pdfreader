@@ -6,10 +6,13 @@ reader reports as stored; nothing is filled, validated or rendered.
 import io
 import logging
 import os
+import types
 import unittest
+from unittest import mock
 
 from . import AcroForm, FormField, FormOption, PDFDocument
-from .exceptions import NavigationException
+from .exceptions import NavigationException, ParserLimitError
+from . import forms
 from .test_encryption_r6 import (
     FILE_ID, encrypt_data, encrypt_dictionary_text, make_encryption_values, prepare,
 )
@@ -738,6 +741,68 @@ class QuietTests(unittest.TestCase):
             for logger in loggers:
                 logger.removeHandler(handler)
         self.assertEqual(records, [])
+
+
+class RaisingDict(dict):
+    """A dictionary whose reads hit a safety limit."""
+
+    def get(self, key, default=None):
+        raise ParserLimitError("limit")
+
+
+class ReachedLimitTests(unittest.TestCase):
+    """A safety limit that trips while the form is read must not look like a damaged form."""
+
+    WIDGET = (b"<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /Rect [0 0 10 10] >>")
+
+    def test_an_entry_read_that_hits_a_limit_is_raised(self):
+        with self.assertRaises(ParserLimitError):
+            forms._entry(RaisingDict(), "Fields")
+
+    def test_the_form_lookup_raises_a_reached_limit(self):
+        with self.assertRaises(ParserLimitError):
+            forms._find_form(types.SimpleNamespace(root=RaisingDict()))
+
+    def test_the_annotation_read_raises_a_reached_limit(self):
+        data = form_file({10: self.WIDGET}, annots=(b"10 0 R", b""))
+        document = open_bytes(data)
+
+        def pages(number):
+            # two readable pages, then the end of the document: a regression fails, never loops
+            if number >= 2:
+                raise IndexError(number)
+            return RaisingDict()
+
+        with mock.patch.object(PDFDocument, "page", side_effect=pages):
+            with self.assertRaises(ParserLimitError):
+                document.form_fields
+
+    def test_building_a_field_raises_a_reached_limit(self):
+        document = open_bytes(form_file({10: self.WIDGET}, annots=(b"10 0 R", b"")))
+        with mock.patch.object(forms, "_build_field", side_effect=ParserLimitError("limit")):
+            with self.assertRaises(ParserLimitError):
+                document.form_fields
+
+    def test_the_page_tree_walk_raises_a_reached_limit(self):
+        widget = b"<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /P 3 0 R /Rect [0 0 10 10] >>"
+        data = form_file({10: widget}, annots=(b"10 0 R", b""))
+        document = open_bytes(data)
+        with mock.patch.object(PDFDocument, "pages", side_effect=ParserLimitError("limit")):
+            with self.assertRaises(ParserLimitError):
+                document.form_fields
+
+    def test_the_widget_search_raises_a_reached_limit(self):
+        data = form_file({10: self.WIDGET}, annots=(b"10 0 R", b""))
+        document = open_bytes(data)
+        with mock.patch.object(PDFDocument, "page", side_effect=ParserLimitError("limit")):
+            with self.assertRaises(ParserLimitError):
+                document.form_fields
+
+    def test_a_damaged_form_is_still_partial_not_raised(self):
+        data = form_file({10: self.WIDGET}, annots=(b"10 0 R", b""))
+        document = open_bytes(data)
+        with mock.patch.object(PDFDocument, "page", side_effect=NavigationException("damaged")):
+            self.assertEqual(1, len(document.form_fields))
 
 
 if __name__ == "__main__":
