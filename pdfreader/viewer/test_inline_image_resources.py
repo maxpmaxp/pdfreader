@@ -46,7 +46,7 @@ class InlineImageResourcesTest(unittest.TestCase):
     def test_explicit_resources_win(self):
         viewer = render(build_pdf(IMAGE, page_resources=color_spaces(Cs1=INDEXED)))
         image, = viewer.canvas.inline_images
-        other = {"ColorSpace": {"Cs1": ["Indexed", "DeviceRGB", 1, b"\xff\x00\x00\x00\x00\x00"]}}
+        other = {"ColorSpace": {"Cs1": ["Indexed", "DeviceRGB", 255, b"\xff\x00\x00" + b"\x00\x00\x00" * 255]}}
         self.assertEqual(rgb(image, resources=other), [(255, 0, 0), (0, 0, 0)])
 
     def test_cached_canvas_keeps_the_resources(self):
