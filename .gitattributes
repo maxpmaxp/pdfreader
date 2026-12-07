@@ -1,0 +1,4 @@
+# Test fixtures must be byte-exact; never translate line endings
+# (Windows checkouts default to core.autocrlf=true).
+*.pdf binary
+*.png binary
