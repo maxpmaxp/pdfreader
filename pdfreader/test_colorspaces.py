@@ -7,7 +7,7 @@
 import tracemalloc
 import unittest
 
-from .colorspaces import parse_function, resolve_colorspace
+from .colorspaces import CalGraySpace, CalRGBSpace, DeviceSpace, parse_function, resolve_colorspace
 from .exceptions import ImageConversionError
 from .test_pillow import inline_images, jpeg, xobject_image
 from .types.native import Stream
@@ -406,16 +406,18 @@ class ColorSpaceResolutionTest(unittest.TestCase):
             bytes([255, 128, 128]), extra=[icc]).to_Pillow()
         self.assertEqual(pixels(pil), [(255, 255, 255)])
 
-    def test_iccbased_without_alternate_and_cal_spaces_are_devices(self):
+    def test_iccbased_without_alternate_and_unparametrised_cal_spaces_are_devices(self):
         icc = stream_object(b"/N 4", b"")
         pil = xobject_image(
             b"/Width 1 /Height 1 /ColorSpace [/ICCBased 6 0 R] /BitsPerComponent 8", bytes(4),
             extra=[icc]).to_Pillow()
         self.assertEqual(pil.mode, "CMYK")
-        pil = xobject_image(
-            b"/Width 1 /Height 1 /ColorSpace [/CalRGB << /WhitePoint [0.95 1 1.09] >>] /BitsPerComponent 8",
-            bytes([1, 2, 3])).to_Pillow()
-        self.assertEqual((pil.mode, pixels(pil)), ("RGB", [(1, 2, 3)]))
+        # a Cal space without usable parameters is still read as the device space
+        for space in (b"[/CalRGB << >>]", b"[/CalRGB << /WhitePoint [0.95 2 1.09] >>]", b"[/CalRGB]", b"/CalRGB"):
+            pil = xobject_image(
+                b"/Width 1 /Height 1 /ColorSpace " + space + b" /BitsPerComponent 8",
+                bytes([1, 2, 3])).to_Pillow()
+            self.assertEqual((pil.mode, pixels(pil)), ("RGB", [(1, 2, 3)]), space)
 
     def test_unsupported_spaces_are_errors(self):
         for space in (b"/Pattern", b"[/Pattern /DeviceRGB]", b"[/Foo]", b"/Lab", b"[/Separation /S]",
@@ -722,3 +724,199 @@ class CCITTColumnsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# sRGB primaries adapted to D50 (the profile connection space white), gamma 2.2
+SRGB_LIKE = (b"/WhitePoint [0.9642 1 0.8249] /Gamma [2.2 2.2 2.2] "
+             b"/Matrix [0.4361 0.2225 0.0139 0.3851 0.7169 0.0971 0.1431 0.0606 0.7141]")
+D50 = b"/WhitePoint [0.96422 1 0.82521]"
+
+
+class CalibratedSpaceTest(unittest.TestCase):
+    """ CalGray and CalRGB (ISO 32000-1, 8.6.5.2-3) approximated in sRGB; formulas in doc/images.rst """
+
+    def convert(self, space, samples, width=1):
+        return xobject_image(
+            b"/Width %d /Height 1 /ColorSpace %s /BitsPerComponent 8" % (width, space),
+            bytes(samples)).to_Pillow()
+
+    def assertClose(self, actual, expected, tolerance=1):
+        self.assertEqual(len(actual), len(expected))
+        for a, e in zip(actual, expected):
+            self.assertTrue(all(abs(x - y) <= tolerance for x, y in zip(a, e)), (actual, expected))
+
+    def test_calgray_with_gamma_one_is_the_srgb_encoding_of_the_luminance(self):
+        # A = 0, 1/255, 128/255, 1: the sRGB curve of A, here
+        #   1.055 * (1 / 255) ** (1 / 2.4) - 0.055 = 0.0498 -> 13
+        #   1.055 * 0.50196 ** (1 / 2.4) - 0.055 = 0.7364 -> 188
+        gray = self.convert(b"[/CalGray << /WhitePoint [0.9505 1 1.089] >>]", [0, 1, 128, 255], 4)
+        self.assertEqual(gray.mode, "P")
+        self.assertEqual(pixels(gray.convert("RGB")), [(0, 0, 0), (13, 13, 13), (188, 188, 188), (255, 255, 255)])
+
+    def test_calgray_with_the_srgb_gamma_is_close_to_the_device_gray(self):
+        # 128 / 255 = 0.502 -> 0.502 ** 2.2 = 0.2193 -> 1.055 * 0.2193 ** (1 / 2.4) - 0.055 = 0.5063 -> 129;
+        # sRGB is gamma 2.2 with a linear toe: the dark end is darker by up to 9, above 90 it is within 1
+        space = b"[/CalGray << /WhitePoint [0.9505 1 1.089] /Gamma 2.2 >>]"
+        pil = self.convert(space, range(0, 256, 5), 52)
+        for position, (r, g, b) in enumerate(pixels(pil.convert("RGB"))):
+            self.assertEqual(r, g)
+            self.assertEqual(g, b)
+            self.assertLessEqual(abs(r - position * 5), 9 if position < 18 else 1, position)
+        self.assertEqual(pixels(self.convert(space, [128]).convert("RGB")), [(129, 129, 129)])
+
+    def test_calgray_is_monotone_and_keeps_black_and_white(self):
+        for gamma in (b"0.5", b"1", b"1.8", b"2.2", b"5", b"100"):
+            pil = self.convert(b"[/CalGray << /WhitePoint [0.9505 1 1.089] /Gamma %s >>]" % gamma,
+                               range(256), 256)
+            values = [p[0] for p in pixels(pil.convert("RGB"))]
+            self.assertEqual((values[0], values[255]), (0, 255), gamma)
+            self.assertEqual(values, sorted(values), gamma)
+
+    def test_calgray_decode_and_clamping(self):
+        # Decode [1 0] inverts: 0 -> 1 -> white
+        pil = xobject_image(b"/Width 2 /Height 1 /ColorSpace [/CalGray << /WhitePoint [0.9505 1 1.089] >>]"
+                            b" /BitsPerComponent 8 /Decode [1 0]", bytes([0, 255])).to_Pillow()
+        self.assertEqual(pixels(pil.convert("RGB")), [(255, 255, 255), (0, 0, 0)])
+        # Decode [0 3]: values beyond 1 are limited
+        pil = xobject_image(b"/Width 2 /Height 1 /ColorSpace [/CalGray << /WhitePoint [0.9505 1 1.089] >>]"
+                            b" /BitsPerComponent 8 /Decode [0 3]", bytes([255, 255])).to_Pillow()
+        self.assertEqual(pixels(pil.convert("RGB")), [(255, 255, 255)] * 2)
+
+    def test_calrgb_identity_matrix_gamma_one_d50_white(self):
+        # XYZ = (0.5, 0.5, 0.5) of the D50 white point; linear sRGB = 0.5 * row sums
+        # (1.02637, 0.97083, 1.24820) = (0.51319, 0.48541, 0.62410) -> sRGB bytes 190, 185, 207
+        # XYZ = (1, 1, 1): linear (1.026, 0.971, 1.248) -> clipped to (1, 0.971, 1) -> (255, 252, 255)
+        pil = self.convert(b"[/CalRGB << " + D50 + b" >>]", [128, 128, 128, 255, 255, 255, 0, 0, 0], 3)
+        self.assertEqual(pil.mode, "RGB")
+        # 128 / 255 is a little above 0.5: allow 2
+        self.assertClose(pixels(pil), [(190, 185, 207), (255, 252, 255), (0, 0, 0)], 2)
+
+    def test_calrgb_srgb_like_parameters(self):
+        pil = self.convert(b"[/CalRGB << " + SRGB_LIKE + b" >>]", [255, 0, 0, 0, 255, 0, 0, 0, 255,
+                                                                      255, 255, 255, 128, 128, 128, 0, 0, 0], 6)
+        self.assertClose(pixels(pil), [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 255),
+                                       (128, 128, 128), (0, 0, 0)], 3)
+
+    def test_calrgb_white_point_is_white_and_black_is_black(self):
+        for white in (b"[0.9505 1 1.089]", b"[0.9642 1 0.8249]", b"[0.5 1 2]"):
+            matrix = b"[0.4361 0.2225 0.0139 0.3851 0.7169 0.0971 0.1431 0.0606 0.7141]"
+            # the sum of the matrix columns is the white point only when the two agree: scale it
+            wx, wy, wz = [float(v) for v in white[1:-1].split()]
+            columns = [float(v) for v in matrix[1:-1].split()]
+            sums = [sum(columns[i::3]) for i in range(3)]
+            scaled = b"[" + b" ".join(b"%.6f" % (v * (wx, wy, wz)[i % 3] / sums[i % 3])
+                                      for i, v in enumerate(columns)) + b"]"
+            pil = self.convert(b"[/CalRGB << /WhitePoint " + white + b" /Matrix " + scaled + b" >>]",
+                               [255, 255, 255, 0, 0, 0], 2)
+            self.assertClose(pixels(pil), [(255, 255, 255), (0, 0, 0)], 1)
+
+    def test_calrgb_gamma_is_applied_per_component(self):
+        # with the sRGB-like matrix red comes from the first component: its gamma 1 keeps
+        # 128 / 255 (linear 0.5 -> 188), gamma 2.2 darkens it
+        gray = [128, 128, 128]
+        linear = pixels(self.convert(b"[/CalRGB " + b"<< /WhitePoint [0.9642 1 0.8249] /Gamma [1 1 1] "
+                                     b"/Matrix [0.4361 0.2225 0.0139 0.3851 0.7169 0.0971 0.1431 0.0606 0.7141] >>]",
+                                     gray))[0]
+        encoded = pixels(self.convert(b"[/CalRGB << " + SRGB_LIKE + b" >>]", gray))[0]
+        self.assertClose([linear], [(188, 188, 188)], 2)
+        self.assertClose([encoded], [(129, 129, 129)], 2)
+        mixed = pixels(self.convert(b"[/CalRGB << /WhitePoint [0.9642 1 0.8249] /Gamma [2.2 1 1] "
+                                    b"/Matrix [0.4361 0.2225 0.0139 0.3851 0.7169 0.0971 0.1431 0.0606 0.7141] >>]",
+                                    gray))[0]
+        # the red channel is made almost entirely of the first component, so it follows its gamma
+        self.assertLess(mixed[0], linear[0])
+        self.assertLess(abs(mixed[0] - encoded[0]), 3)
+
+    def test_calrgb_output_always_stays_in_range(self):
+        # a wild matrix and white point, tiny and huge gammas, out of range inputs: bytes, never an
+        # error or NaN
+        space = CalRGBSpace([1e-300, 1.0, 1e300], [1e-9, 1e9, 1e300],
+                            [1e308, -1e308, 1e308, -1e308, 1e308, -1e308, 1e308, 1e308, -1e308])
+        values = (-5.0, 0.0, 1e-300, 0.5, 1.0, 7.0)
+        for a in values:
+            for b in values:
+                for c in values:
+                    self.assertTrue(all(0 <= v <= 255 and v == int(v) for v in space.to_rgb([a, b, c])))
+        gray = CalGraySpace([1.0, 1.0, 1.0], 1e300)
+        self.assertEqual([gray.to_rgb([v]) for v in (-1, 0, 1, 9)],
+                         [(0, 0, 0), (0, 0, 0), (255, 255, 255), (255, 255, 255)])
+
+    def test_invalid_parameters_fall_back_to_the_device_space(self):
+        for params in (b"/WhitePoint [0 1 1]", b"/WhitePoint [1 1]", b"/WhitePoint [1 1 1] /Gamma [0 1 1]",
+                       b"/WhitePoint [1 1 1] /Gamma [1 -1 1]", b"/WhitePoint [1 1 1] /Matrix [1 2 3]",
+                       b"/WhitePoint [1 1 1] /Gamma (x)"):
+            with self.subTest(params=params):
+                pil = self.convert(b"[/CalRGB << " + params + b" >>]", [10, 20, 30])
+                self.assertEqual(pixels(pil), [(10, 20, 30)])
+        for params in (b"/Gamma 0", b"/Gamma -2", b"/WhitePoint [1 1 1] /Gamma 0", b"/WhitePoint [1 0.5 1]"):
+            with self.subTest(params=params):
+                pil = self.convert(b"[/CalGray << " + params + b" >>]", [10])
+                self.assertEqual(pixels(pil), [10])
+
+    def test_cal_spaces_as_bases_and_alternates(self):
+        pil = xobject_image(
+            b"/Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace [/Indexed [/CalRGB << " + SRGB_LIKE +
+            b" >>] 1 <FF000000FF00>]", b"\x00\x01").to_Pillow()
+        self.assertClose(pixels(pil.convert("RGB")), [(255, 0, 0), (0, 255, 0)], 3)
+        pil = xobject_image(
+            b"/Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace [/Separation /Gray [/CalGray << "
+            b"/WhitePoint [0.9505 1 1.089] /Gamma 2.2 >>] 6 0 R]", bytes([0, 255]),
+            extra=[b"<< /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >>"]).to_Pillow()
+        self.assertClose(pixels(pil.convert("RGB")), [(0, 0, 0), (255, 255, 255)], 0)
+
+    def test_jpeg_in_a_cal_space(self):
+        data = jpeg("L", [128] * 4)
+        image = xobject_image(
+            b"/Width 2 /Height 2 /Filter /DCTDecode /BitsPerComponent 8 /ColorSpace "
+            b"[/CalGray << /WhitePoint [0.9505 1 1.089] /Gamma 2.2 >>]", data)
+        # 128 / 255 ** 2.2 is 129 as above
+        self.assertEqual(pixels(image.to_Pillow().convert("RGB"))[0], (129, 129, 129))
+
+    def test_cal_spaces_are_not_the_alternate_of_an_icc_space(self):
+        icc = stream_object(b"/N 3 /Alternate [/CalRGB << " + D50 + b" >>]", b"")
+        pil = xobject_image(b"/Width 1 /Height 1 /ColorSpace [/ICCBased 6 0 R] /BitsPerComponent 8",
+                            bytes([1, 2, 3]), extra=[icc]).to_Pillow()
+        self.assertEqual(pixels(pil), [(1, 2, 3)])
+
+
+class ICCRangeTest(unittest.TestCase):
+
+    def convert(self, profile, samples, width, extra=b"", components=3):
+        return xobject_image(
+            b"/Width %d /Height 1 /ColorSpace [/ICCBased 6 0 R] /BitsPerComponent 8 %s" % (width, extra),
+            bytes(samples), extra=[stream_object(profile, b"")]).to_Pillow()
+
+    def test_gray_values_are_limited_to_the_range(self):
+        # Range [0.5 1], Decode [0 1]: 0 -> 0.5 -> 0, 191 / 255 = 0.749 -> (0.749 - 0.5) / 0.5 = 0.498 -> 127
+        pil = self.convert(b"/N 1 /Range [0.5 1]", [0, 191, 255], 3, b"/Decode [0 1]")
+        self.assertEqual(pixels(pil.convert("RGB")), [(0, 0, 0), (127, 127, 127), (255, 255, 255)])
+
+    def test_the_default_decode_is_the_range(self):
+        # Range [0 2] x3: the default Decode [0 2], sample 128 is 1.0039, limited to 2, i.e. 1: stays 128..255
+        pil = self.convert(b"/N 3 /Range [0 2 0 2 0 2]", [64, 128, 255], 1)
+        # 64 / 255 * 2 = 0.502 -> 0.251 -> 64 ; the same samples as the device values
+        self.assertEqual(pixels(pil), [(64, 128, 255)])
+
+    def test_explicit_decode_beyond_the_range_is_limited(self):
+        # Range [0 2], Decode [0 4]: sample 128 is 2.008 -> limited to 2 -> 1 -> 255; sample 64 is 1.004 -> 0.502 -> 128
+        pil = self.convert(b"/N 3 /Range [0 2 0 2 0 2]", [128, 64, 0], 1, b"/Decode [0 4 0 4 0 4]")
+        self.assertEqual(pixels(pil), [(255, 128, 0)])
+
+    def test_cmyk_range(self):
+        # Range [0 2] x4, default Decode: C=M=Y=0, K = 2 * 255 / 255 -> 1 -> black
+        pil = self.convert(b"/N 4 /Range [0 2 0 2 0 2 0 2]", [0, 0, 0, 255], 1)
+        self.assertEqual(pixels(pil.convert("RGB")), [(0, 0, 0)])
+
+    def test_default_or_invalid_range_keeps_the_device_path(self):
+        for profile in (b"/N 3 /Range [0 1 0 1 0 1]", b"/N 3 /Range [0 1]", b"/N 3 /Range [1 0 0 1 0 1]",
+                        b"/N 3 /Range [0 (x) 0 1 0 1]"):
+            with self.subTest(profile=profile):
+                self.assertEqual(pixels(self.convert(profile, [1, 2, 3], 1)), [(1, 2, 3)])
+        self.assertIsInstance(resolve_colorspace(["ICCBased", Stream(
+            {'N': 3, 'Range': [0, 1, 0, 1, 0, 1], 'Length': 0}, b"")]), DeviceSpace)
+
+    def test_range_of_a_device_alternate(self):
+        # the alternate says DeviceRGB; the Range still limits
+        pil = self.convert(b"/N 3 /Alternate /DeviceRGB /Range [0 2 0 2 0 2]", [128, 64, 0], 1,
+                           b"/Decode [0 4 0 4 0 4]")
+        self.assertEqual(pixels(pil), [(255, 128, 0)])

@@ -607,6 +607,69 @@ class LabSpace(ColorSpace):
                      for row in _XYZ_D50_TO_SRGB)
 
 
+def _linear_to_byte(v):
+    # NaN (an infinite matrix entry times zero) is black
+    return 0 if v != v else _byte(_srgb_gamma(v))
+
+
+def _white_balanced_rgb(x, y, z, white):
+    """ sRGB bytes of CIE XYZ relative to ``white``: the white point is scaled to the D50 white
+        point (the same von Kries scaling in XYZ as of Lab), then converted with the D50 matrix
+        to linear sRGB and encoded with the sRGB curve, so the white point comes out white """
+    xyz = (x * _D50[0] / white[0], y * _D50[1] / white[1], z * _D50[2] / white[2])
+    return tuple(_linear_to_byte(sum(row[i] * xyz[i] for i in range(3))) for row in _XYZ_D50_TO_SRGB)
+
+
+class CalGraySpace(ColorSpace):
+    """ CalGray (8.6.5.2), approximated: ``Y = A ** Gamma`` relative to the white point, and the gray
+        of that luminance in sRGB. ``BlackPoint`` is not used. """
+    n = 1
+    name = 'CalGray'
+
+    def __init__(self, white, gamma):
+        self.white, self.gamma = white, gamma
+
+    def to_rgb(self, c):
+        luminance = _clip(c[0], 0.0, 1.0) ** self.gamma
+        # the white point (Xw, 1, Zw) scaled by the luminance is gray in sRGB: R = G = B = Y
+        v = _linear_to_byte(luminance)
+        return v, v, v
+
+
+class CalRGBSpace(ColorSpace):
+    """ CalRGB (8.6.5.3), approximated: ``A' = A ** GammaR`` (and B, C), ``XYZ = Matrix * (A', B', C')``
+        relative to the white point, then as for Lab. ``BlackPoint`` is not used. """
+    n = 3
+    name = 'CalRGB'
+
+    def __init__(self, white, gamma, matrix):
+        self.white, self.gamma, self.matrix = white, gamma, matrix
+
+    def to_rgb(self, c):
+        a, b, d = (_clip(v, 0.0, 1.0) ** g for v, g in zip(c, self.gamma))
+        m = self.matrix
+        return _white_balanced_rgb(m[0] * a + m[3] * b + m[6] * d,
+                                   m[1] * a + m[4] * b + m[7] * d,
+                                   m[2] * a + m[5] * b + m[8] * d, self.white)
+
+
+class RangedDeviceSpace(ColorSpace):
+    """ An ICCBased space whose ``Range`` is not 0..1: components are limited to the Range
+        (8.6.5.5), which is also the default ``Decode`` (8.9.5.2), and stretched to 0..1 for the
+        gray, RGB or CMYK device interpretation of the profile """
+
+    def __init__(self, device, rng):
+        self.device, self.n, self.name = device, device.n, device.name
+        self.range = [(rng[i], rng[i + 1]) for i in range(0, len(rng), 2)]
+
+    def default_decode(self, bits):
+        return list(self.range)
+
+    def to_rgb(self, c):
+        return self.device.to_rgb([
+            0.0 if hi <= lo else (_clip(v, lo, hi) - lo) / (hi - lo) for v, (lo, hi) in zip(c, self.range)])
+
+
 class TintSpace(ColorSpace):
     """ Separation (one colorant) and DeviceN: components go through the tint transform
         to the alternate space """
@@ -665,6 +728,52 @@ def _lookup_bytes(lookup):
     return bytes(lookup)
 
 
+def _positive_numbers(value, what, count):
+    """ ``count`` positive numbers, or None when the entry is missing or unusable """
+    if value is None:
+        return None
+    numbers = _numbers(value, what, count)
+    if any(v <= 0 for v in numbers):
+        raise _error("{} is not positive".format(what))
+    return numbers
+
+
+def _calibrated_space(family, parameters):
+    """ CalGray or CalRGB space of its parameter dictionary. A missing or unusable dictionary is not
+        an error: the image is read as the device space of the same name, as it always was. """
+    if not hasattr(parameters, 'get'):
+        return None
+    try:
+        white = _numbers(parameters.get('WhitePoint'), "The WhitePoint", 3)
+        if white[0] <= 0 or white[1] != 1 or white[2] <= 0:
+            return None
+        if family == 'CalRGB':
+            gamma = _positive_numbers(parameters.get('Gamma'), "The CalRGB Gamma", 3) or [1.0] * 3
+            matrix = parameters.get('Matrix')
+            matrix = _numbers(matrix, "The CalRGB Matrix", 9) if matrix is not None else [
+                1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+            return CalRGBSpace(white, gamma, matrix)
+        gamma = parameters.get('Gamma')
+        gamma = _positive_numbers([gamma], "The CalGray Gamma", 1)[0] if gamma is not None else 1.0
+        return CalGraySpace(white, gamma)
+    except ImageConversionError:
+        return None
+
+
+def _icc_range(profile, components):
+    """ The Range of an ICCBased space when it is usable and not the default 0..1, else None """
+    rng = _entry(profile, 'Range')
+    if rng is None:
+        return None
+    try:
+        rng = _numbers(rng, "The ICCBased Range", 2 * components)
+    except ImageConversionError:
+        return None
+    if any(rng[i] > rng[i + 1] for i in range(0, len(rng), 2)):
+        return None
+    return None if rng == [0.0, 1.0] * components else rng
+
+
 def resolve_colorspace(cs, named=None, _depth=0):
     """ ColorSpace object of the /ColorSpace entry of an image.
 
@@ -690,6 +799,10 @@ def resolve_colorspace(cs, named=None, _depth=0):
         raise _error("Unusable colour space {!r}".format(cs))
 
     family = _expand(cs[0])
+    if family in ('CalGray', 'CalGrey', 'CalRGB'):
+        calibrated = _calibrated_space(family, cs[1] if len(cs) > 1 else None)
+        if calibrated is not None:
+            return calibrated
     if family in DEVICE_KINDS:
         return DeviceSpace(DEVICE_KINDS[family], family)
     if family == 'Lab':
@@ -710,15 +823,20 @@ def resolve_colorspace(cs, named=None, _depth=0):
         if components not in (1, 3, 4) or isinstance(components, bool):
             raise _error("Unexpected number of color components {}".format(components))
         alternate = _entry(profile, 'Alternate')
+        device = None
         if alternate is not None:
             try:
                 candidate = resolve_colorspace(alternate, named, _depth + 1)
             except ImageConversionError:
                 candidate = None
-            if candidate is not None and candidate.n == components and \
-                    isinstance(candidate, (LabSpace, DeviceSpace)):
+            if isinstance(candidate, LabSpace) and candidate.n == components:
                 return candidate
-        return DeviceSpace({1: 'L', 3: 'RGB', 4: 'CMYK'}[components], 'ICCBased')
+            if isinstance(candidate, DeviceSpace) and candidate.n == components:
+                device = candidate
+        if device is None:
+            device = DeviceSpace({1: 'L', 3: 'RGB', 4: 'CMYK'}[components], 'ICCBased')
+        rng = _icc_range(profile, components)
+        return RangedDeviceSpace(device, rng) if rng is not None else device
     if family == 'Indexed':
         if len(cs) < 4:
             raise _error("The Indexed colour space needs a base, hival and a lookup table")
