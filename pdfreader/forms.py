@@ -10,7 +10,7 @@ import logging
 from collections import namedtuple
 from decimal import Decimal
 
-from .exceptions import PDFException
+from .exceptions import ParserLimitError, PDFException
 from .signatures import (
     _FieldScan, _is_dict, _iter_field_nodes, _name, _text,
 )
@@ -450,6 +450,8 @@ class _PageLookup(object):
             try:
                 for _ in self._doc.pages():
                     pass
+            except ParserLimitError:
+                raise
             except PDFException:
                 _log.warning("The page tree is damaged; widgets on later pages get no page number",
                              exc_info=True)
@@ -471,12 +473,16 @@ class _PageLookup(object):
                     page = self._doc.page(number)
                 except IndexError:
                     break
+                except ParserLimitError:
+                    raise
                 except PDFException:
                     _log.warning("Cannot read page %d while looking for widgets", number,
                                  exc_info=True)
                     break
                 try:
                     annotations = page.get("Annots") if _is_dict(page) else None
+                except ParserLimitError:
+                    raise
                 except PDFException:
                     _log.warning("Cannot read the annotations of page %d", number, exc_info=True)
                     continue
@@ -626,6 +632,8 @@ def _terminal_fields(nodes, truncated):
 def _entry(dictionary, key):
     try:
         return dictionary.get(key)
+    except ParserLimitError:
+        raise
     except PDFException:
         _log.warning("Cannot read the /AcroForm entry /%s", key, exc_info=True)
         return None
@@ -638,6 +646,8 @@ def _find_form(doc):
         return None
     try:
         acro_form = root.get("AcroForm")
+    except ParserLimitError:
+        raise
     except PDFException:
         _log.warning("Cannot read the /AcroForm entry", exc_info=True)
         return None
@@ -653,6 +663,8 @@ def _find_form(doc):
         for node in terminal:
             try:
                 fields.append(_build_field(node, children, lookup))
+            except ParserLimitError:
+                raise
             except PDFException:
                 _log.warning("Cannot read form field %r", node.name, exc_info=True)
     return AcroForm(
