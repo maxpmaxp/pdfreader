@@ -42,6 +42,10 @@ The focused categories are:
   ``ParseException`` and therefore also a ``PDFException`` and a
   ``ValueError``. Code that wraps parsing in ``except ValueError`` now also
   catches truncated input, while ``except ParserException`` never did.
+* :class:`~pdfreader.exceptions.ParserLimitError` is a ``ParserException`` raised
+  when a per-document safety limit (:class:`pdfreader.SafetyLimits`) is reached,
+  for example too many objects to scan or too long a cross-reference chain
+  (:doc:`../safety-limits`). The parser never recovers from it.
 * :class:`~pdfreader.exceptions.TokenNotFound` is a ``ParserException``
   subclass that is reserved: no code path raises it (the parser raised it
   for a missing header or ``startxref`` before an early refactor and now
@@ -123,6 +127,7 @@ as ``error.__cause__``.
 .. autoclass:: pdfreader.exceptions.PDFException
 .. autoclass:: pdfreader.exceptions.ParseException
 .. autoclass:: pdfreader.exceptions.ParserException
+.. autoclass:: pdfreader.exceptions.ParserLimitError
 .. autoclass:: pdfreader.exceptions.TokenNotFound
 .. autoclass:: pdfreader.exceptions.BufferReadError
 .. autoclass:: pdfreader.exceptions.EOFException

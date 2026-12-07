@@ -153,11 +153,18 @@ Can it extract vector graphics or PDF 2.0 features?
 Vector paths are not extracted (`issue #108
 <https://github.com/maxpmaxp/pdfreader/issues/108>`_). PDF 2.0 files with the
 2.0 header are recognized and the AES-256 encryption of PDF 2.0 (revision 6)
-opens, but other PDF 2.0 features are not implemented. Parser
-safety limits for hostile input are tracked in `issue #189
-<https://github.com/maxpmaxp/pdfreader/issues/189>`_. Nesting depth and the
-size a filter may decode are limited (:ref:`compat-filter-limit`), but do not
-parse untrusted files in-process without your own time and memory limits.
+opens, but other PDF 2.0 features are not implemented.
+
+Is it safe to parse untrusted files?
+------------------------------------
+
+The parser bounds nesting depth, the objects and cross-reference sections it
+scans, the work of its recovery scan and the size a filter may decode, and
+malformed input raises a :class:`~pdfreader.exceptions.PDFException`
+(:doc:`safety-limits`; the limits can be lowered with
+:class:`~pdfreader.SafetyLimits`). The limits do not bound CPU time: do not
+parse untrusted files in-process without your own time and memory limits,
+preferably in a separate process.
 
 Can I copy or pickle pages and other document objects?
 ------------------------------------------------------

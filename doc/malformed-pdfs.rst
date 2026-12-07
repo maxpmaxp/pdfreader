@@ -119,7 +119,14 @@ The "Observed" column was produced by damaging a copy of the bundled
        by scanning the file``
      - No exception: the table was rebuilt (:ref:`malformed-xref-recovery`)
      - The ``startxref`` offset, the table or the trailer is damaged, or the
-       file is truncated. The document opens, but verify what you read.
+       file is truncated. The document opens, but verify what you read;
+       ``document.recovery`` lists what was repaired.
+   * - A file refuses to open with a limit message (``more than the limit of
+       ... objects`` or ``chain of cross-reference sections is longer``)
+     - :class:`~pdfreader.exceptions.ParserLimitError`
+     - A safety limit was reached; the exception's ``context["resource"]``
+       names it. Raise it for a trusted file, keep it for untrusted input
+       (:doc:`safety-limits`).
    * - ``The cross-reference data is damaged ... cannot be recovered``
      - :class:`~pdfreader.exceptions.ParserException`
      - Neither a trailer, a cross-reference stream dictionary nor a document
@@ -298,6 +305,18 @@ the last ``/Type /Catalog`` object is the root. If there is no root,
 :class:`~pdfreader.exceptions.ParserException` is raised. A catalog that lives
 only inside an object stream cannot be found this way. A cyclic ``/Prev`` chain
 is an error, not a reason to scan.
+
+The scan is bounded by :class:`~pdfreader.SafetyLimits` (``max_objects``,
+``max_xref_sections`` and ``recovery_work_factor``; :doc:`safety-limits`), and
+what it did is available as data in :attr:`PDFDocument.recovery
+<pdfreader.document.PDFDocument.recovery>`, for example::
+
+    document = PDFDocument(stream)
+    if document.recovery.recovered:
+        print("cross-reference data rebuilt:", document.recovery.events[0].reason)
+
+A file that opens cleanly has an empty report, so it is a cheap way to flag the
+files whose content deserves a second look.
 
 Best-effort recovery is not repair
 -----------------------------------
