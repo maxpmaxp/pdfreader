@@ -68,6 +68,9 @@ class ExtractionIntent(object):
             fields.update(("ExtGState", "Font", "Properties"))
         if self.needs_images or self.needs_forms:
             fields.add("XObject")
+        if self.needs_images:
+            # named colour spaces of inline images, resolved lazily by to_Pillow()
+            fields.add("ColorSpace")
         return fields
 
     def for_form(self):

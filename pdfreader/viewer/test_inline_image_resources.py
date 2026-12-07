@@ -1,10 +1,13 @@
 """Inline images found by the viewer resolve named colour spaces from the resources that drew them."""
 import unittest
+from io import BytesIO
 
 from pdfreader import ImageConversionError, ResourceException
 from pdfreader.types.content import InlineImage
 
+from ..intent import ExtractionIntent
 from .resources import Resources
+from .simple import SimplePDFViewer
 
 from .test_text_extraction_fixes import build_pdf, form, render
 
@@ -103,4 +106,15 @@ class FormInlineImageResourcesTest(unittest.TestCase):
         extra = {10: form(IMAGE, b"/Resources << " + color_spaces(Cs1=INDEXED) + b" >>")}
         pdf = build_pdf(b"/Out Do", extra=extra, page_resources=b"/XObject << /Out 10 0 R >>")
         image, = render(pdf).canvas.forms["Out"].inline_images
+        self.assertEqual(rgb(image), [(0, 255, 0), (0, 0, 255)])
+
+
+class ImagesOnlyIntentTest(unittest.TestCase):
+
+    def test_named_colour_space_is_resolved_when_only_images_are_extracted(self):
+        viewer = SimplePDFViewer(BytesIO(build_pdf(IMAGE, page_resources=color_spaces(Cs1=INDEXED))))
+        viewer._extraction_intent = ExtractionIntent.from_categories(["images"])
+        viewer.navigate(1)
+        viewer.render()
+        image, = viewer.canvas.inline_images
         self.assertEqual(rgb(image), [(0, 255, 0), (0, 0, 255)])
