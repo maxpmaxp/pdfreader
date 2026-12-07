@@ -419,8 +419,10 @@ that branch (the last two with a logged warning) while the other signatures are
 still listed. Inside a signature, a missing or wrongly typed string or date is
 ``None``, a ``/ByteRange`` that is not four integers inside the file around
 the ``/Contents`` string gives ``byte_range_valid`` false, and ``/Contents``
-that is not a valid CMS structure gives no certificates and only has its
-trailing zero bytes removed.
+that is not a valid CMS structure (BER with definite or indefinite lengths is
+read; an indefinite structure without end-of-contents octets, nested deeper
+than 32 levels or longer than 16 MiB is not) gives no certificates and only
+has its trailing zero bytes removed.
 
 Useful limits and boundaries
 ----------------------------

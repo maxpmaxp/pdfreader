@@ -83,16 +83,26 @@ What a Signature holds
 ``contents``
   The ``/Contents`` bytes (a CMS or PKCS #7 object for the usual filters)
   without the zero padding that follows it. The padding is removed by reading
-  the length of the outer DER element; when ``/Contents`` is not one DER
-  element, trailing zero bytes are removed. Not interpreted any further.
+  the length of the outer BER element, with a definite length or with an
+  indefinite length (``30 80`` ... end-of-contents ``00 00``); when
+  ``/Contents`` is not one well-formed element, trailing zero bytes are
+  removed. Not interpreted any further.
 
 ``certificates``, ``has_certificate``
   The DER bytes of the certificates found in the ``certificates`` set of the
   CMS ``SignedData`` in ``/Contents`` and in the ``/Cert`` entry (duplicates
   removed). ``has_certificate`` is true when there is at least one. Only the
   container is read, not the certificate. Use a certificate library to
-  parse them. CMS data that is not DER with definite lengths (some BER
-  encodings) yields no certificates.
+  parse them. The CMS container may use BER definite or indefinite lengths
+  (including nested indefinite elements and segmented ``OCTET STRING``
+  content); each certificate is returned as the bytes stored in the file, so
+  it is DER when its own length is definite. A certificate whose own outer
+  length is indefinite is not DER and is left out. Nesting deeper than 32
+  indefinite levels, more than 100000 elements inside indefinite elements,
+  more than 16 MiB, a missing end-of-contents or any other malformed
+  structure yields no certificates, never an error. When the end-of-contents
+  octets of the outer element are missing and zero padding follows, the
+  padding reads as those octets.
 
 ``byte_range``
   The ``/ByteRange`` numbers as a tuple; empty when missing or not an array of

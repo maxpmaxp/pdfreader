@@ -1,0 +1,1 @@
+read the certificates and trim the ``/Contents`` zero padding of signatures whose CMS container uses BER indefinite lengths (``30 80`` ... ``00 00``), in addition to definite lengths; the structure walk is bounded in depth, size and element count and falls back to no certificates (:doc:`signatures` in the documentation)
