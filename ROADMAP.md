@@ -61,10 +61,13 @@ with shared quality gates for compatibility, tests, and releases.
   rectangles, as stored. Filling, flattening, validating and XFA remain out of
   scope.
 - **#268 — image masks:** `to_Pillow(apply_mask=True)` returns an RGBA image
-  for soft masks, stencil masks and colour-key masks. `CalGray` and `CalRGB`
-  are approximated in sRGB and the `ICCBased` `Range` is applied; sampled
-  functions with `Order 3` are read as linear. ICC profile conversion stays out
-  of scope (it would need a colour management dependency); see the issue.
+  for soft masks, stencil masks, colour-key masks (16-bit images included) and
+  the opacity channel of JPEG 2000 images (`/SMaskInData`). JPEG 2000 `/Decode`
+  is ignored, as the specification requires. `CalGray` and `CalRGB` are
+  approximated in sRGB and the `ICCBased` `Range` is applied; sampled functions
+  with `Order 3` are read as linear. ICC profile conversion (it would need a
+  colour management dependency) and JBIG2 decoding stay out of scope; see the
+  issue.
 - **#54 — signatures:** `PDFDocument.signatures` reports signature fields,
   metadata, byte ranges, coverage of the file, raw signature contents and the
   certificates they hold, as stored. Cryptographic validation remains a

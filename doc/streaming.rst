@@ -126,6 +126,24 @@ Limits and behavior to know
   iterator and expect earlier results; the iterator drives the viewer. To keep
   an ordinary viewer's caches warm while streaming, use a second viewer on
   another file object for the stream.
+* **What the viewer holds between records.** After each record the viewer
+  is parked on the page it just streamed, in the extraction mode of the
+  stream (so ``viewer.current_page_number`` is that page and
+  ``viewer.extraction_intent`` follows the selected categories). Reading
+  ``viewer.stream`` and ``viewer.resources`` returns what a fresh
+  ``navigate()`` to that page builds in that mode: the decoded content bytes
+  (empty when no selected category needs content) and a resource view that
+  holds no resolved objects from the page just interpreted. The canvas is
+  empty, the graphics state is new, and the canvas cache, the decoder cache,
+  the resolved-object caches and every other page are cleared; only the
+  current page wrapper stays. This is the same state ``viewer.clear_caches()``
+  leaves on an ordinary viewer, and ``close()`` ends in it too, after
+  restoring the previous page and mode. To avoid navigating each page twice,
+  the iterator rebuilds ``stream`` and ``resources`` of the released page on
+  first read, and not at all when the next record's navigation replaces them
+  first; the values are the same either way. A viewer subclass that overrides
+  ``after_navigate`` gets the eager rebuild, so its hook runs at every
+  release.
 * **Cancellation is cooperative, between pages only.** Stop by calling
   ``close()`` or leaving the ``with`` block. ``break``-ing out of a ``for``
   loop does not close the iterator by itself: the iterator stays open, and

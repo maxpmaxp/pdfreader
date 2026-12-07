@@ -144,6 +144,10 @@ of this version. Filters named in a ``/Filter`` array are applied in order.
      - A warning is logged and the raw, still-encoded bytes are returned from
        ``Stream.filtered``. ``to_Pillow()`` can still open a JPEG 2000 image
        when Pillow was built with OpenJPEG; JBIG2 images cannot be converted.
+       Because JBIG2 data is never decoded, ``/Decode`` of a JBIG2 image
+       (``[1 0]`` inverts the bilevel output) cannot be applied to a bitmap;
+       it is applied to the encoded bytes only as far as the generic image
+       code does, which gives no usable picture (:doc:`images`).
    * - ``Crypt``
      - Yes
      - Returns the data unchanged: strings and streams are decrypted while
@@ -371,9 +375,10 @@ where you can follow progress or add a sample file.
      - ``to_Pillow(apply_mask=True)`` returns an ``RGBA`` image for ``SMask``
        soft masks (with ``Matte``), stencil ``Mask`` streams and colour-key
        ``Mask`` arrays; the default result has no alpha (:ref:`image-masks`).
-       CalGray and CalRGB are approximated in sRGB and the ICC ``Range`` is
-       applied (:ref:`image-cal-spaces`); ICC profiles themselves are not
-       applied, and JPEG 2000 ``/Decode`` and ``SMaskInData`` are not applied.
+       ``SMaskInData`` of JPEG 2000 images is honoured and their ``/Decode``
+       is ignored, as the specification requires. CalGray and CalRGB are
+       approximated in sRGB and the ICC ``Range`` is applied
+       (:ref:`image-cal-spaces`); ICC profiles themselves are not applied.
      - `#268 <https://github.com/maxpmaxp/pdfreader/issues/268>`_
    * - Vector graphics
      - Not extracted; only image XObjects and inline images (:doc:`images`).
