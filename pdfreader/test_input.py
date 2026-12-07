@@ -1,3 +1,4 @@
+import contextlib
 import gzip
 import io
 import os
@@ -10,6 +11,22 @@ from benchmarks.fixtures import deep_page_tree_pdf, navigation_page_tree_pdf
 from pdfreader import PDFDocument, PersistentIndex, SimplePDFViewer
 from pdfreader.input import RandomAccessInput
 import pdfreader.input as input_module
+
+
+@contextlib.contextmanager
+def _temp_pdf(payload):
+    """Yield the path of a closed temporary file holding payload.
+
+    A NamedTemporaryFile cannot be opened a second time by name on Windows
+    while it is open, so the file is closed before the path is handed out.
+    """
+    handle = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
+    try:
+        with handle:
+            handle.write(payload)
+        yield handle.name
+    finally:
+        os.remove(handle.name)
 
 
 class _FileWrapper(object):
@@ -354,13 +371,11 @@ class SnapshotVerificationTests(unittest.TestCase):
                 # Simulates the source changing while it was being copied.
                 super().__setitem__(key, bytes(len(value)))
 
-        with tempfile.NamedTemporaryFile(suffix=".pdf") as handle:
-            handle.write(b"abcdefgh" * 16)
-            handle.flush()
+        with _temp_pdf(b"abcdefgh" * 16) as path:
             with mock.patch.object(
                 input_module._mmap, "mmap", CorruptingMap
             ):
-                source = RandomAccessInput(handle.name, use_mmap=True)
+                source = RandomAccessInput(path, use_mmap=True)
             try:
                 self.assertFalse(source.is_mapped)
                 self.assertEqual(b"abc", source.fileobj.read(3))
@@ -371,10 +386,8 @@ class SnapshotVerificationTests(unittest.TestCase):
         if input_module._mmap is None:
             self.skipTest("mmap is unavailable")
         payload = b"0123456789" * (300 * 1024)
-        with tempfile.NamedTemporaryFile(suffix=".pdf") as handle:
-            handle.write(payload)
-            handle.flush()
-            source = RandomAccessInput(handle.name, use_mmap=True)
+        with _temp_pdf(payload) as path:
+            source = RandomAccessInput(path, use_mmap=True)
             try:
                 self.assertTrue(source.is_mapped)
                 self.assertEqual(payload, source.fileobj.read())
@@ -386,11 +399,9 @@ class SnapshotSizeCapTests(unittest.TestCase):
     def test_files_over_the_cap_use_ordinary_reads(self):
         if input_module._mmap is None:
             self.skipTest("mmap is unavailable")
-        with tempfile.NamedTemporaryFile(suffix=".pdf") as handle:
-            handle.write(b"x" * 64)
-            handle.flush()
+        with _temp_pdf(b"x" * 64) as path:
             with mock.patch.object(input_module, "MAX_SNAPSHOT_BYTES", 32):
-                source = RandomAccessInput(handle.name, use_mmap=True)
+                source = RandomAccessInput(path, use_mmap=True)
             try:
                 self.assertFalse(source.is_mapped)
                 self.assertEqual(b"xx", source.fileobj.read(2))
