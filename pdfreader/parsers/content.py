@@ -125,4 +125,5 @@ class ContentParser(BasicTypesParser):
         """ returns InlineImage """
         p = InlineImageParser(self.buffer)
         p._depth = self._depth
+        p._depth_limit = self._depth_limit
         return p.inline_image()

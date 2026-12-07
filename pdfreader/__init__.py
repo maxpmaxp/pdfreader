@@ -8,11 +8,12 @@ from .exceptions import (
     BufferReadError, EncryptionException, ExtractionException, FilterException, FilterLimitError,
     InvalidEncryptionObjectError, InvalidFilterError, InvalidPasswordError,
     NavigationException,
-    ParseException, ParserException, PDFException, ResourceException,
+    ParseException, ParserException, ParserLimitError, PDFException, ResourceException,
     EOFException, ImageConversionError, IndexFormatError,
     PersistentIndexError, UnsupportedEncryptionError, UnsupportedFilterError,
 )
 from .index import PersistentIndex
+from .safety import RecoveryEvent, RecoveryReport, SafetyLimits
 from .signatures import Signature
 from .streaming import (
     ExtractionCategories, StreamingPage, StreamingPageIterator,

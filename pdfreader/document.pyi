@@ -3,6 +3,7 @@ from typing import Any, BinaryIO, Dict, Iterator, List, Optional, Union
 
 from .cache import CacheLimits
 from .index import PersistentIndex
+from .safety import RecoveryReport, SafetyLimits
 from .signatures import Signature
 
 
@@ -20,7 +21,13 @@ class PDFDocument:
         cache_limits: Optional[CacheLimits] = ...,
         index: Optional[PersistentIndex] = ...,
         use_mmap: bool = ...,
+        limits: Optional[SafetyLimits] = ...,
     ) -> None: ...
+
+    limits: SafetyLimits
+
+    @property
+    def recovery(self) -> RecoveryReport: ...
 
     def __enter__(self) -> "PDFDocument": ...
 

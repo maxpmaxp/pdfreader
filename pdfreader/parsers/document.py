@@ -2,7 +2,10 @@ import logging
 import re
 
 from ..constants import WHITESPACE_CODES, EOL, SP
-from ..exceptions import EncryptionException, FilterException, ParseException, ParserException
+from ..exceptions import (
+    EncryptionException, FilterException, ParseException, ParserException, ParserLimitError,
+)
+from ..safety import RecoveryReport, normalize_safety_limits
 from ..types import *
 from ..types.xref import TYPE_FREE, TYPE_IN_USE
 
@@ -26,6 +29,7 @@ class CyclicXrefChainError(ParserException):
 class PDFParser(BasicTypesParser):
 
     xref_batch_size = 4096
+    _max_xref_sections = None  # set from SafetyLimits by RegistryPDFParser
     PDF_HEADER = re.compile(br"^%PDF-(\d\.\d)", re.MULTILINE)
     IPS_HEADER = re.compile(br"^%IPS-Adobe-\d\.\d PDF-(\d\.\d)", re.MULTILINE)
 
@@ -212,6 +216,13 @@ class PDFParser(BasicTypesParser):
                     recovery_action="repair or replace the malformed PDF",
                 )
             visited_offsets.add(pending)
+            if self._max_xref_sections is not None and len(visited_offsets) > self._max_xref_sections:
+                raise ParserLimitError(
+                    "The chain of cross-reference sections is longer than the limit of {}.".format(
+                        self._max_xref_sections),
+                    resource="max_xref_sections",
+                    recovery_action="raise SafetyLimits.max_xref_sections or use another PDF",
+                )
             self.reset(pending + base)
             self.maybe_spaces_or_comments()
             if self.current == b'x':
@@ -574,9 +585,15 @@ class RegistryPDFParser(PDFParser):
     _PENDING_LENGTHS_LIMIT = 100000
 
     def __init__(
-        self, fileobj, registry, security_handler=None, index_data=None
+        self, fileobj, registry, security_handler=None, index_data=None, limits=None
     ):
         super(RegistryPDFParser, self).__init__(fileobj)
+        self.limits = normalize_safety_limits(limits)
+        self._depth_limit = self.limits.max_nesting_depth
+        self._max_xref_sections = self.limits.max_xref_sections
+        #: structured account of the repairs made while reading this file
+        self.recovery = RecoveryReport()
+        self._bf_object_count = 0
         self.registry = registry
         self._record_indirect_object_offsets = registry.cache_size is not None
         self.registry.set_object_loader(self.locate_object)
@@ -592,7 +609,7 @@ class RegistryPDFParser(PDFParser):
         self.brute_force_state = self.get_state()
         try:
             self.trailer = self.pdf_trailer(index_data)
-        except CyclicXrefChainError:
+        except (CyclicXrefChainError, ParserLimitError):
             raise
         except (ParseException, FilterException) as error:
             self.trailer = self._recover_trailer(error)
@@ -602,6 +619,7 @@ class RegistryPDFParser(PDFParser):
 
     _recovering = False  # the recovery scan is running
     _recovery_budget = 0  # bytes the recovery may still search for `endstream`
+    _recovery_exhausted = False
     _RECOVERY_SCAN_LIMIT = 65536
 
     def _endstream_scan_limit(self):
@@ -612,11 +630,26 @@ class RegistryPDFParser(PDFParser):
         # the total work is bounded too: a few times the size of the input
         window = min(self._RECOVERY_SCAN_LIMIT, self._recovery_budget)
         if window <= 0:
+            if not self._recovery_exhausted:
+                self._recovery_exhausted = True
+                self.recovery.record(
+                    "recovery_work_exhausted",
+                    reason="damaged streams are cut short once the recovery work limit is spent",
+                )
             return 0
         distance = self.buffer.find(b"endobj", max_bytes=window)
         limit = distance + 6 if distance >= 0 else window
         self._recovery_budget -= max(limit, 1)
         return limit
+
+    def _check_object_count(self, count):
+        limit = self.limits.max_objects
+        if limit is not None and count > limit:
+            raise ParserLimitError(
+                "The file holds more than the limit of {} objects to scan.".format(limit),
+                resource="max_objects",
+                recovery_action="raise SafetyLimits.max_objects or use another PDF",
+            )
 
     def _skip_line(self, position):
         """ Moves to the first byte after the next line break following ``position`` """
@@ -644,7 +677,7 @@ class RegistryPDFParser(PDFParser):
         outer_bf_parsing, self._bf_parsing = self._bf_parsing, True
         self._recovering = True
         size = self.buffer.fileobj.seek(0, 2)
-        self._recovery_budget = 4 * size + (1 << 20)
+        self._recovery_budget = self.limits.recovery_work_factor * size + (1 << 20)
         try:
             self.reset(self.header.offset)
             while True:
@@ -658,13 +691,17 @@ class RegistryPDFParser(PDFParser):
                     if header:
                         try:
                             obj = PDFParser.indirect_object(self)
+                        except ParserLimitError:
+                            raise
                         except (ParseException, FilterException):
                             # keep the object (a broken one reads as null or is found by a
                             # later scan) and look for a good one on the next line
                             entries[int(header.group(1))] = (int(header.group(2)), position)
+                            self._check_object_count(len(entries))
                             self._skip_line(position)
                             continue
                         entries[obj.num] = (obj.gen, position)
+                        self._check_object_count(len(entries))
                         value = obj.val
                         kind = value.get("Type") if isinstance(value, (Stream, dict)) else None
                         if kind == "XRef" and isinstance(value, Stream):
@@ -674,6 +711,8 @@ class RegistryPDFParser(PDFParser):
                             try:
                                 for number, entry in XRef.from_stream(value).compressed.items():
                                     compressed[number] = (position, entry)
+                            except ParserLimitError:
+                                raise
                             except (ParseException, FilterException):
                                 pass
                         elif kind == "Catalog" and isinstance(value, dict):
@@ -682,6 +721,8 @@ class RegistryPDFParser(PDFParser):
                     if head.startswith(b"trailer"):
                         try:
                             found = PDFParser.trailer(self).params
+                        except ParserLimitError:
+                            raise
                         except (ParseException, FilterException):
                             found = None
                         if found is not None:
@@ -716,6 +757,10 @@ class RegistryPDFParser(PDFParser):
         for number, (generation, offset) in entries.items():
             xref.add_parsed_entry(number, offset, generation, 'n')
         log.warning("Recovered %d objects by scanning the file", len(entries))
+        self.recovery.record(
+            "xref_rebuilt", reason=str(error), objects=len(entries),
+            bytes_scanned=max(size - self.header.offset, 0),
+        )
         return PDFTrailer([xref], **params)
 
     def set_security_handler(self, handler):
@@ -850,6 +895,8 @@ class RegistryPDFParser(PDFParser):
                 try:
                     self.reset(xre.offset)
                     self.indirect_object()
+                except ParserLimitError:
+                    raise
                 except ParserException:
                     pass
             elif xre.is_compressed and xre.object_stream_number != num:
@@ -878,6 +925,8 @@ class RegistryPDFParser(PDFParser):
         try:
             self.reset(offsets[0])
             self.indirect_object()
+        except ParserLimitError:
+            raise
         except ParserException:
             return None
         finally:
@@ -943,6 +992,9 @@ class RegistryPDFParser(PDFParser):
             # A previous scan reached the end of the usable input and registered
             # every object it could parse, so a scan would find nothing new.
             self.registry.register(IndirectObject(num, gen, null))
+            self.recovery.record(
+                "object_missing", reason="object not found by an earlier scan",
+                object_ref=(num, gen))
             return null
 
         while not self.registry.is_registered(num, gen):
@@ -954,9 +1006,13 @@ class RegistryPDFParser(PDFParser):
                 # A newly discovered object stream may now index the requested
                 # compressed object without eagerly registering its siblings.
                 self.registry.get(num, gen)
-            except ParserException:
+            except ParserLimitError:
+                raise
+            except ParserException as error:
                 # treat not-found objects as nulls
                 logging.exception("!!!Failed to locate {} {}: assuming null".format(num, gen))
+                self.recovery.record(
+                    "object_missing", reason=str(error), object_ref=(num, gen))
                 if len(self.brute_force_lookup_stack) == 1:
                     self._brute_force_exhausted = True
                 self.registry.register(IndirectObject(num, gen, null))
@@ -1040,6 +1096,8 @@ class RegistryPDFParser(PDFParser):
                     cursor = self.get_state()
                 parked[start] = (bf_state, awaited)
                 waiting.setdefault(awaited, []).append(start)
+            except ParserLimitError:
+                raise
             except ParserException:
                 if not scanning:
                     continue
@@ -1051,6 +1109,10 @@ class RegistryPDFParser(PDFParser):
             else:
                 if scanning:
                     cursor = self.get_state()
+                    if isinstance(obj, IndirectObject):
+                        self._bf_object_count += 1
+                        self.recovery.scanned(1, offset=start, object_ref=(obj.num, obj.gen))
+                        self._check_object_count(self._bf_object_count)
                 key = (getattr(obj, 'num', None), getattr(obj, 'gen', None))
                 for ready in waiting.pop(key, ()):
                     retry.append((parked.pop(ready)[0], ready))
@@ -1206,6 +1268,8 @@ class RegistryPDFParser(PDFParser):
                             raise BruteForceRecursion((length.num, length.gen))
                 else:
                     self._set_resolved_length(d, self.locate_object(length.num, length.gen))
+            except ParserLimitError:
+                raise
             except (ParseException, RecursionError):
                 logging.debug("Cannot resolve stream length {} {} R: scanning for endstream".format(
                     length.num, length.gen))

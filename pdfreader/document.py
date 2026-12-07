@@ -14,6 +14,7 @@ from .page_tree import PageTreeIndex
 from .index import PersistentIndex
 from .input import RandomAccessInput
 from .securityhandler import normalize_password, security_handler_factory
+from .safety import normalize_safety_limits
 from .signatures import _find_signatures
 from .types import (
     IndirectObject, Stream, Array, Dictionary, IndirectReference,
@@ -37,6 +38,9 @@ class PDFDocument(object):
         Any other type raises :class:`TypeError`.
     :param cache_limits: Optional :class:`pdfreader.CacheLimits`. Defaults to
                         unlimited caches for backward compatibility.
+    :param limits: Optional :class:`pdfreader.SafetyLimits` bounding the work
+                   spent on hostile or damaged files. Defaults to
+                   ``SafetyLimits()``; see :doc:`/safety-limits`.
     :param use_mmap: If true, use a memory map for eligible local regular
                      files. The complete file is snapshotted once into a
                      private in-memory mapping (it does not reduce memory;
@@ -53,13 +57,15 @@ class PDFDocument(object):
     root = None
 
     def __init__(
-        self, fobj, password='', cache_limits=None, index=None, use_mmap=False
+        self, fobj, password='', cache_limits=None, index=None, use_mmap=False,
+        limits=None
     ):
         """ Constructor method
         """
         normalize_password(password)  # a wrong type or an unencodable str fails before the file is read
         if index is not None and not isinstance(index, PersistentIndex):
             raise TypeError("index must be a PersistentIndex")
+        self.limits = normalize_safety_limits(limits)
         self._persistent_index = index
         self._input = RandomAccessInput(fobj, use_mmap=use_mmap)
         self._closed = False
@@ -84,6 +90,7 @@ class PDFDocument(object):
                 self._input.fileobj,
                 self.registry,
                 index_data=index_data,
+                limits=self.limits,
             )
             self.header = self.parser.header
             self.trailer = self.parser.trailer
@@ -141,6 +148,19 @@ class PDFDocument(object):
             except Exception:
                 log.exception("Failed to close PDF input after parser error")
             raise
+
+    @property
+    def recovery(self):
+        """
+        What the parser repaired to read this file, as data.
+
+        A :class:`~pdfreader.safety.RecoveryReport`: empty (false) for a well-formed
+        file, otherwise one :class:`~pdfreader.safety.RecoveryEvent` per repair
+        (rebuilt cross-reference data, objects found by scanning, objects
+        read as null). Lookups made later, while pages are read, add to it.
+        See :doc:`/malformed-pdfs`.
+        """
+        return self.parser.recovery
 
     def save_index(self, index=None):
         """Explicitly publish a validated sidecar for this document."""

@@ -4,6 +4,7 @@ from typing import Any, BinaryIO, Dict, Iterable, Optional, Union
 from ..cache import CacheLimits
 from ..codecs.glyphs import GlyphDiagnostics, GlyphResolver
 from ..index import PersistentIndex
+from ..safety import SafetyLimits
 from .canvas import SimpleCanvas
 from ..streaming import StreamingPageIterator
 from .pdfviewer import ContextualViewer, PDFViewer
@@ -84,6 +85,7 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
         *,
         index: Optional[PersistentIndex] = ...,
         use_mmap: bool = ...,
+        limits: Optional[SafetyLimits] = ...,
         collect_glyph_diagnostics: bool = ...,
         glyph_resolver: Optional[GlyphResolver] = ...,
         unknown_glyph_policy: str = ...,

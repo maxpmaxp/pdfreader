@@ -3,6 +3,7 @@ from pathlib import Path
 
 from ..exceptions import ParserException
 from ..registry import Registry
+from ..safety import RecoveryReport
 from ..types import (
     Array,
     CompressedObjEntry,
@@ -175,6 +176,7 @@ class XRefObjectLookupTest(unittest.TestCase):
         parser.registry = Registry()
         parser.xref_index = {} if entry is None else {entry.number: entry}
         parser.xref_lookup_stack = set()
+        parser.recovery = RecoveryReport()
         return parser
 
     def test_missing_and_free_entries_do_not_read_file(self):

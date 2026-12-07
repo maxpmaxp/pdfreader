@@ -22,6 +22,7 @@ from .exceptions import (
     NavigationException as NavigationException,
     ParseException as ParseException,
     ParserException as ParserException,
+    ParserLimitError as ParserLimitError,
     PDFException as PDFException,
     PersistentIndexError as PersistentIndexError,
     ResourceException as ResourceException,
@@ -29,6 +30,11 @@ from .exceptions import (
     UnsupportedFilterError as UnsupportedFilterError,
 )
 from .index import PersistentIndex as PersistentIndex
+from .safety import (
+    RecoveryEvent as RecoveryEvent,
+    RecoveryReport as RecoveryReport,
+    SafetyLimits as SafetyLimits,
+)
 from .streaming import (
     ExtractionCategories as ExtractionCategories,
     StreamingPage as StreamingPage,
