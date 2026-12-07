@@ -127,7 +127,7 @@ Save it as a text file for inspection:
 
 .. doctest::
 
-  >>> with open("example-text-content.txt", "w") as f:
+  >>> with open("example-text-content.txt", "w", encoding="utf-8") as f:
   ...     f.write(markdown)
   5232
 

@@ -9,6 +9,7 @@ import os
 import stat
 import struct
 import tempfile
+import time
 from collections import namedtuple
 from decimal import Decimal
 
@@ -250,7 +251,7 @@ class PersistentIndex(object):
             ):
                 raise PersistentIndexError("PDF changed while the index was being built")
             self._reject_pdf_destination()
-            os.replace(temporary_path, self.path)
+            _replace_file(temporary_path, self.path)
             temporary_path = None
             _fsync_directory(directory)
         except OSError as error:
@@ -907,6 +908,27 @@ def _describe(error):
 
 def _is_windows():
     return os.name == "nt"
+
+
+_REPLACE_ATTEMPTS = 40
+_REPLACE_DELAY = 0.05
+
+
+def _replace_file(source, destination):
+    """os.replace, waiting briefly while a Windows reader holds the target.
+
+    Windows refuses to replace a file another process or thread has open
+    (PermissionError). Readers only keep a sidecar open while loading it, so a
+    short bounded retry lets the replace succeed instead of failing the save.
+    """
+    for attempt in range(_REPLACE_ATTEMPTS):
+        try:
+            os.replace(source, destination)
+            return
+        except PermissionError:
+            if not _is_windows() or attempt == _REPLACE_ATTEMPTS - 1:
+                raise
+            time.sleep(_REPLACE_DELAY)
 
 
 def _fsync_directory(directory):

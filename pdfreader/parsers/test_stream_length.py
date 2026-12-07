@@ -505,6 +505,7 @@ class IntegerLengthFastPathTest(unittest.TestCase):
     def scan_scenario(self, data, use_mmap=False, fast=True):
         """Parse stream 4, force a brute-force scan with a dangling lookup, parse stream 6."""
         path = None
+        fileobj = None
         try:
             if use_mmap:
                 handle = tempfile.NamedTemporaryFile(delete=False)
@@ -512,7 +513,6 @@ class IntegerLengthFastPathTest(unittest.TestCase):
                 handle.write(data)
                 handle.close()
                 fileobj = open(path, 'rb')
-                self.addCleanup(fileobj.close)
                 document = PDFDocument(fileobj, use_mmap=True)
             else:
                 document = self.open(data)
@@ -527,6 +527,8 @@ class IntegerLengthFastPathTest(unittest.TestCase):
             document.close()
             return result
         finally:
+            if fileobj is not None:
+                fileobj.close()
             if path:
                 os.remove(path)
 

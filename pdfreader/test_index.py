@@ -5,6 +5,7 @@ import shutil
 import json
 import os
 import struct
+import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -16,7 +17,8 @@ from benchmarks.fixtures import (
     fixture_bytes,
     navigation_page_tree_pdf,
 )
-from pdfreader import PDFDocument, PersistentIndex
+from pdfreader import PDFDocument, PersistentIndex, PersistentIndexError
+from pdfreader import index as index_module
 from pdfreader.index import (
     _MAGIC,
     _canonical_json,
@@ -369,6 +371,45 @@ class PersistentIndexTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.index_path))
         index.remove()
 
+    def test_save_retries_a_replace_blocked_by_a_windows_reader(self):
+        data = fixture_bytes("generated-xref-heavy.pdf")
+        index, document = self._build(data)
+        real_replace = os.replace
+        calls = []
+
+        def flaky_replace(source, destination):
+            calls.append(source)
+            if len(calls) < 3:
+                raise PermissionError(13, "Access is denied")
+            real_replace(source, destination)
+
+        with mock.patch.object(
+            index_module, "_is_windows", return_value=True
+        ), mock.patch.object(
+            index_module, "_REPLACE_DELAY", 0
+        ), mock.patch.object(index_module.os, "replace", flaky_replace):
+            index.save(document)
+
+        self.assertEqual(3, len(calls))
+        self.assertTrue(os.path.exists(self.index_path))
+
+    def test_save_does_not_retry_a_blocked_replace_off_windows(self):
+        data = fixture_bytes("generated-xref-heavy.pdf")
+        index, document = self._build(data)
+        calls = []
+
+        def denied(source, destination):
+            calls.append(source)
+            raise PermissionError(13, "Permission denied")
+
+        with mock.patch.object(
+            index_module, "_is_windows", return_value=False
+        ), mock.patch.object(index_module.os, "replace", denied):
+            with self.assertRaises(PersistentIndexError):
+                index.save(document)
+
+        self.assertEqual(1, len(calls))
+
     def test_concurrent_readers_only_see_complete_indexes(self):
         data = fixture_bytes("generated-xref-heavy.pdf")
         index, document = self._build(data)
@@ -459,6 +500,11 @@ class PersistentIndexTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             document.save_index()
 
+    @unittest.skipIf(
+        sys.platform == "win32",
+        "Windows cannot replace a file that is still open, so a PDF cannot "
+        "be swapped under an open handle",
+    )
     def test_save_refuses_a_pdf_replaced_after_open(self):
         pdf_path = os.path.join(self.tempdir, "document.pdf")
         replacement_path = os.path.join(self.tempdir, "replacement.pdf")
@@ -507,7 +553,6 @@ class SidecarDestinationTest(unittest.TestCase):
             target.write(content)
 
     def test_save_and_remove_refuse_other_files(self):
-        from pdfreader import PersistentIndexError
 
         late_pdf = b"x" * 2000 + b"%PDF-1.4\n" + self.data
         for label, content in (
@@ -563,7 +608,6 @@ class SidecarDestinationTest(unittest.TestCase):
         self.assertEqual(0o640, stat.S_IMODE(os.stat(self.path).st_mode))
 
     def test_unwritable_locations_raise_persistent_index_error(self):
-        from pdfreader import PersistentIndexError
 
         missing = os.path.join(self.tempdir, "missing", "document.index")
         index, document = self._document(missing)
@@ -586,7 +630,6 @@ class SidecarDestinationTest(unittest.TestCase):
         "needs enforced POSIX permissions",
     )
     def test_read_only_directory_raises_persistent_index_error(self):
-        from pdfreader import PersistentIndexError
 
         directory = os.path.join(self.tempdir, "read-only")
         os.mkdir(directory)
@@ -597,7 +640,6 @@ class SidecarDestinationTest(unittest.TestCase):
             document.save_index()
 
     def test_directory_fsync_is_skipped_on_windows(self):
-        from pdfreader import index as index_module
 
         denied = PermissionError(errno.EACCES, "Permission denied")
         with mock.patch.object(os, "name", "nt"), \
@@ -607,7 +649,6 @@ class SidecarDestinationTest(unittest.TestCase):
 
     def test_save_succeeds_when_directories_cannot_be_opened(self):
         # Windows refuses os.open() on a directory with EACCES.
-        from pdfreader import index as index_module
 
         real_open = os.open
 

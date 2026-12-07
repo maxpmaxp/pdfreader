@@ -65,6 +65,70 @@ jobs:
     - name: Run documentation tests
       run: python -m sphinx -E -b doctest doc doc/_build/doctest
 
+  test-windows:
+    # Not a required check: it only reports whether the unit tests pass on Windows.
+    name: test-windows (${{ matrix.python-version }})
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.13"]
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v7
+      with:
+        python-version: ${{ matrix.python-version }}
+        cache: pip
+        cache-dependency-path: |
+          setup.py
+          pyproject.toml
+          requirements.txt
+    - name: Install dependencies
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install ".[test,docs]"
+    - name: Run unit tests
+      shell: bash
+      run: python -m pdfreader.tests
+    - name: Test the check scripts
+      shell: bash
+      run: python -m unittest scripts.test_changelog_fragments
+    - name: Run documentation tests
+      shell: bash
+      run: python -m sphinx -E -b doctest doc doc/_build/doctest
+
+  test-macos:
+    # Not a required check: it only reports whether the unit tests pass on macOS.
+    name: test-macos (${{ matrix.python-version }})
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.13"]
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v7
+      with:
+        python-version: ${{ matrix.python-version }}
+        cache: pip
+        cache-dependency-path: |
+          setup.py
+          pyproject.toml
+          requirements.txt
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install ".[test,docs]"
+    - name: Run unit tests
+      run: python -m pdfreader.tests
+    - name: Test the check scripts
+      run: python -m unittest scripts.test_changelog_fragments
+    - name: Run documentation tests
+      run: python -m sphinx -E -b doctest doc doc/_build/doctest
+
   changelog:
     # Pull requests must add a changelog fragment (see changes/README.rst).
     # Skipped (which counts as passing) on pushes to master.
