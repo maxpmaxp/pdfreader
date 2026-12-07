@@ -376,8 +376,9 @@ where you can follow progress or add a sample file.
        soft masks (with ``Matte``), stencil ``Mask`` streams and colour-key
        ``Mask`` arrays; the default result has no alpha (:ref:`image-masks`).
        ``SMaskInData`` of JPEG 2000 images is honoured and their ``/Decode``
-       is ignored, as the specification requires. ICC ``/Range`` and
-       CalGray/CalRGB colour management are not applied.
+       is ignored, as the specification requires. CalGray and CalRGB are
+       approximated in sRGB and the ICC ``Range`` is applied
+       (:ref:`image-cal-spaces`); ICC profiles themselves are not applied.
      - `#268 <https://github.com/maxpmaxp/pdfreader/issues/268>`_
    * - Vector graphics
      - Not extracted; only image XObjects and inline images (:doc:`images`).
