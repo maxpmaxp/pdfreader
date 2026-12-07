@@ -11,6 +11,7 @@ class StreamContent:
 class InlineImage(PILImageMixin, StreamContent):
     dictionary: Dict[Any, Any]
     data: bytes
+    resources: Any
 
     def __init__(self, entries: Dict[Any, Any], data: bytes) -> None: ...
 

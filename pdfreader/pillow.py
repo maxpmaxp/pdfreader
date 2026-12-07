@@ -319,12 +319,16 @@ class PILImageMixin(object):
 
             :param resources: page resources (a dictionary or an object with a ``ColorSpace`` entry
                 such as ``viewer.resources``) that name the colour spaces of an inline image;
-                only needed for an image whose colour space is a resource name
+                only needed for an image whose colour space is a resource name; an inline image
+                found by a viewer (``canvas.inline_images``) uses the resources of the page or
+                form that drew it when this is omitted
             :return:  PIL.Image instance
             :raises ImageConversionError: if the image cannot be converted, for example when its
                 declared size is far larger than the data of the stream, exceeds the Pillow
                 decompression bomb limit or uses a colour space or a function that is not supported
         """
+        if resources is None:
+            resources = getattr(self, 'resources', None)
         try:
             return self._to_pillow(resources)
         except OverflowError as error:
