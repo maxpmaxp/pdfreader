@@ -655,8 +655,9 @@ class CalRGBSpace(ColorSpace):
 
 class RangedDeviceSpace(ColorSpace):
     """ An ICCBased space whose ``Range`` is not 0..1: components are limited to the Range
-        (8.6.5.5), which is also the default ``Decode`` (8.9.5.2), and stretched to 0..1 for the
-        gray, RGB or CMYK device interpretation of the profile """
+        (8.6.5.5), which is also the default ``Decode`` (8.9.5.2). As the Alternate does for an
+        unsupported profile, the limited values are used unchanged as the components of the
+        gray, RGB or CMYK device space (which limits them to 0..1 itself) """
 
     def __init__(self, device, rng):
         self.device, self.n, self.name = device, device.n, device.name
@@ -666,8 +667,7 @@ class RangedDeviceSpace(ColorSpace):
         return list(self.range)
 
     def to_rgb(self, c):
-        return self.device.to_rgb([
-            0.0 if hi <= lo else (_clip(v, lo, hi) - lo) / (hi - lo) for v, (lo, hi) in zip(c, self.range)])
+        return self.device.to_rgb([_clip(v, lo, hi) for v, (lo, hi) in zip(c, self.range)])
 
 
 class TintSpace(ColorSpace):

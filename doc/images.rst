@@ -363,10 +363,12 @@ longer than a ``DeviceRGB`` one, which is not converted at all.
 
 **ICCBased Range.** The profile ``Range`` (default 0-1 for each component) is
 also the default ``Decode`` of the space (ISO 32000-1, 8.9.5.2). Components
-are limited to it and stretched to 0-1 for the gray, RGB or CMYK
-interpretation of ``N``. A ``Range`` that is missing, not 2 * ``N`` numbers in
-ascending pairs, or 0-1 changes nothing. It is not applied to a ``Lab``
-alternate, which has its own range.
+are limited to it, and the limited values are used unchanged as the
+components of the gray, RGB or CMYK device space of ``N`` (which limits them
+to 0-1), as an ``Alternate`` does for a profile that is not used (8.6.5.5). A
+``Range`` that is missing, not 2 * ``N`` numbers in ascending pairs, or 0-1
+changes nothing. It is not applied to a ``Lab`` alternate, which has its own
+range.
 
 .. _image-masks:
 

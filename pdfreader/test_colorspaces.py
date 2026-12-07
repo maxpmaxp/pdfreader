@@ -881,29 +881,30 @@ class CalibratedSpaceTest(unittest.TestCase):
 
 class ICCRangeTest(unittest.TestCase):
 
-    def convert(self, profile, samples, width, extra=b"", components=3):
+    def convert(self, profile, samples, width, extra=b""):
         return xobject_image(
             b"/Width %d /Height 1 /ColorSpace [/ICCBased 6 0 R] /BitsPerComponent 8 %s" % (width, extra),
             bytes(samples), extra=[stream_object(profile, b"")]).to_Pillow()
 
-    def test_gray_values_are_limited_to_the_range(self):
-        # Range [0.5 1], Decode [0 1]: 0 -> 0.5 -> 0, 191 / 255 = 0.749 -> (0.749 - 0.5) / 0.5 = 0.498 -> 127
+    def test_gray_values_are_limited_to_the_range_and_not_rescaled(self):
+        # Range [0.5 1], Decode [0 1]: sample 0 -> 0 -> limited to 0.5 -> 128 (127.5 rounds up);
+        # 191 / 255 = 0.749 is inside the Range and stays 191; 255 -> 1
         pil = self.convert(b"/N 1 /Range [0.5 1]", [0, 191, 255], 3, b"/Decode [0 1]")
-        self.assertEqual(pixels(pil.convert("RGB")), [(0, 0, 0), (127, 127, 127), (255, 255, 255)])
+        self.assertEqual(pixels(pil.convert("RGB")), [(128, 128, 128), (191, 191, 191), (255, 255, 255)])
 
     def test_the_default_decode_is_the_range(self):
-        # Range [0 2] x3: the default Decode [0 2], sample 128 is 1.0039, limited to 2, i.e. 1: stays 128..255
+        # Range [0 2] x3: the default Decode is [0 2]; 64 / 255 * 2 = 0.502 -> 128, 128 / 255 * 2 = 1.004
+        # and 255 -> 2 are limited to 1 by the device space
         pil = self.convert(b"/N 3 /Range [0 2 0 2 0 2]", [64, 128, 255], 1)
-        # 64 / 255 * 2 = 0.502 -> 0.251 -> 64 ; the same samples as the device values
-        self.assertEqual(pixels(pil), [(64, 128, 255)])
+        self.assertEqual(pixels(pil), [(128, 255, 255)])
 
     def test_explicit_decode_beyond_the_range_is_limited(self):
-        # Range [0 2], Decode [0 4]: sample 128 is 2.008 -> limited to 2 -> 1 -> 255; sample 64 is 1.004 -> 0.502 -> 128
-        pil = self.convert(b"/N 3 /Range [0 2 0 2 0 2]", [128, 64, 0], 1, b"/Decode [0 4 0 4 0 4]")
-        self.assertEqual(pixels(pil), [(255, 128, 0)])
+        # Range [0 0.5], Decode [0 1]: sample 255 is 1 -> limited to 0.5 -> 128; sample 64 is 0.251 -> 64
+        pil = self.convert(b"/N 3 /Range [0 0.5 0 0.5 0 0.5]", [255, 64, 0], 1, b"/Decode [0 1 0 1 0 1]")
+        self.assertEqual(pixels(pil), [(128, 64, 0)])
 
     def test_cmyk_range(self):
-        # Range [0 2] x4, default Decode: C=M=Y=0, K = 2 * 255 / 255 -> 1 -> black
+        # Range [0 2] x4, default Decode: K = 255 -> 2 -> device limit 1 -> black
         pil = self.convert(b"/N 4 /Range [0 2 0 2 0 2 0 2]", [0, 0, 0, 255], 1)
         self.assertEqual(pixels(pil.convert("RGB")), [(0, 0, 0)])
 
@@ -916,7 +917,6 @@ class ICCRangeTest(unittest.TestCase):
             {'N': 3, 'Range': [0, 1, 0, 1, 0, 1], 'Length': 0}, b"")]), DeviceSpace)
 
     def test_range_of_a_device_alternate(self):
-        # the alternate says DeviceRGB; the Range still limits
-        pil = self.convert(b"/N 3 /Alternate /DeviceRGB /Range [0 2 0 2 0 2]", [128, 64, 0], 1,
-                           b"/Decode [0 4 0 4 0 4]")
-        self.assertEqual(pixels(pil), [(255, 128, 0)])
+        pil = self.convert(b"/N 3 /Alternate /DeviceRGB /Range [0 0.5 0 0.5 0 0.5]", [255, 128, 0], 1,
+                           b"/Decode [0 1 0 1 0 1]")
+        self.assertEqual(pixels(pil), [(128, 128, 0)])
