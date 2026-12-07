@@ -7,7 +7,7 @@ from io import BytesIO
 from itertools import chain
 
 from bitarray import bitarray
-from PIL import Image
+from PIL import Image, ImageChops
 
 from .colorspaces import (
     DeviceSpace, IndexedSpace, resolve_colorspace, convert_to_rgb, decoded_bytes_table, to_number,
@@ -314,19 +314,25 @@ class PILImageMixin(object):
         decode = self.Decode
         return isinstance(decode, Array) and len(decode) == 2 and decode[0] == 1 and decode[1] == 0
 
-    def to_Pillow(self, resources=None):
+    def to_Pillow(self, resources=None, apply_mask=False):
         """ Converts image into PIL.Image object.
 
             :param resources: page resources (a dictionary or an object with a ``ColorSpace`` entry
                 such as ``viewer.resources``) that name the colour spaces of an inline image;
                 only needed for an image whose colour space is a resource name
+            :param apply_mask: when true and the image has a soft mask (``/SMask``), an explicit
+                stencil mask (``/Mask`` stream) or a colour-key mask (``/Mask`` array), the result
+                is an ``RGBA`` image whose alpha channel holds the mask. Without a usable mask the
+                image is returned exactly as when the parameter is false. The default (false)
+                never changes the mode of the result.
             :return:  PIL.Image instance
             :raises ImageConversionError: if the image cannot be converted, for example when its
                 declared size is far larger than the data of the stream, exceeds the Pillow
                 decompression bomb limit or uses a colour space or a function that is not supported
         """
         try:
-            return self._to_pillow(resources)
+            img = self._to_pillow(resources)
+            return self._apply_masks(img, resources) if apply_mask else img
         except OverflowError as error:
             raise ImageConversionError(
                 "Image is too large to convert: {}; recovery_action: skip the image".format(error)
@@ -336,6 +342,110 @@ class PILImageMixin(object):
                 "Image is too large for Pillow: {}; recovery_action: skip the image or raise "
                 "PIL.Image.MAX_IMAGE_PIXELS".format(error)
             ) from error
+
+    def _apply_masks(self, img, resources):
+        """ ``img`` with the alpha channel of its /SMask, /Mask stream or /Mask array, or ``img``
+            itself when the image has none that can be used. /SMask wins over /Mask (ISO 32000-1,
+            11.6.5.3). Masks are ignored for stencil images. """
+        if getattr(self, 'ImageMask', None):
+            return img
+        smask = getattr(self, 'SMask', None)
+        if isinstance(smask, PILImageMixin):
+            return self._soft_masked(img, smask, resources)
+        mask = getattr(self, 'Mask', None)
+        if isinstance(mask, PILImageMixin):
+            if not mask.ImageMask:
+                return img
+            return self._with_alpha(img, self._stencil_alpha(mask, img.size))
+        if isinstance(mask, (list, tuple)):
+            alpha = self._colour_key_alpha(mask, img.size, resources)
+            return img if alpha is None else self._with_alpha(img, alpha)
+        return img
+
+    @staticmethod
+    def _resample(alpha, size, method):
+        if alpha.size == size:
+            return alpha
+        return alpha.resize(size, method)
+
+    def _with_alpha(self, img, alpha):
+        """ RGBA image of ``img`` with ``alpha`` (mode L, the size of the image) as its alpha channel """
+        self._check_pixel_buffer(img.size, 4)
+        rgba = img.convert('RGBA')
+        if img.mode in ('RGBA', 'LA', 'PA'):
+            alpha = ImageChops.multiply(rgba.getchannel('A'), alpha)
+        rgba.putalpha(alpha)
+        return rgba
+
+    def _soft_masked(self, img, smask, resources):
+        mask_img = smask.to_Pillow()
+        mask_size = mask_img.size
+        method = getattr(Image, 'Resampling', Image).BILINEAR
+        alpha = self._resample(mask_img.convert('L'), img.size, method)
+        matte = self._matte_rgb(smask, resources) if mask_size == img.size else None
+        if matte is not None:
+            return self._with_alpha(self._unmatte(img, alpha, matte), alpha)
+        return self._with_alpha(img, alpha)
+
+    def _matte_rgb(self, smask, resources):
+        """ RGB colour of the soft mask /Matte entry, None when it is absent or unusable """
+        matte = smask.Matte
+        if not isinstance(matte, (list, tuple)) or not matte:
+            return None
+        try:
+            space = self._colorspace(resources)
+            if isinstance(space, IndexedSpace) or len(matte) != space.n:
+                return None
+            return tuple(space.to_rgb([to_number(value, "The Matte entry") for value in matte]))
+        except (ImageConversionError, ValueError, TypeError, ArithmeticError):
+            return None
+
+    @staticmethod
+    def _unmatte(img, alpha, matte):
+        """ Undoes the pre-blending of the colour with the matte colour: c = m + (c' - m) / alpha
+            (ISO 32000-1, 11.6.5.3). Pixels are handled by alpha value, with lookup tables. """
+        rgb = img.convert('RGB')
+        bands = rgb.split()
+        result = [band.copy() for band in bands]
+        for _, value in alpha.getcolors(256) or ():
+            if value in (0, 255):
+                continue
+            selected = alpha.point([255 if i == value else 0 for i in range(256)])
+            for index, band in enumerate(bands):
+                m = matte[index]
+                table = [min(255, max(0, int(math.floor(m + (v - m) * 255.0 / value + 0.5))))
+                         for v in range(256)]
+                result[index].paste(band.point(table), mask=selected)
+        return Image.merge('RGB', result)
+
+    @staticmethod
+    def _stencil_alpha(mask, size):
+        """ Alpha of an explicit /Mask stream: a sample of 1 (after /Decode) masks the pixel out """
+        stencil = mask.to_Pillow().convert('L').point([255] + [0] * 255)
+        return PILImageMixin._resample(stencil, size, Image.NEAREST)
+
+    def _colour_key_alpha(self, ranges, size, resources):
+        """ Alpha (mode L) of a colour-key /Mask array, or None when it does not apply: the pixels
+            whose samples all lie within the ranges are transparent. The ranges are compared with
+            the stored samples, before /Decode. """
+        filters = self.Filter
+        if isinstance(filters, Array):
+            filters = filters[-1] if filters else None
+        if filters in DCT_JPX_FILTERS or filters in CCITT_FILTERS or filters in PASSTHROUGH_FILTERS:
+            return None
+        space = self._colorspace(resources)
+        bits = self._bits_per_component()
+        numbers = [_as_int(value) for value in ranges]
+        if bits == 16 or len(numbers) != 2 * space.n or None in numbers or self._image_size() != size:
+            return None
+        samples = self._samples_8bit(size, bits, False, space.n)
+        alpha = None
+        for component in range(space.n):
+            low, high = numbers[2 * component], numbers[2 * component + 1]
+            table = bytes(0 if low <= v <= high else 255 for v in range(256))
+            opaque = Image.frombytes('L', size, samples[component::space.n].translate(table))
+            alpha = opaque if alpha is None else ImageChops.lighter(alpha, opaque)
+        return alpha
 
     @staticmethod
     def _named_colorspaces(resources):

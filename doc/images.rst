@@ -186,7 +186,7 @@ Other limits to know about:
   An array with the wrong number of entries or with something other than
   numbers raises :class:`~pdfreader.exceptions.ImageConversionError`. It is
   ignored for JPEG 2000 images. ``SMask`` soft masks and ``Mask`` colour-key
-  masks are not applied. A base image and its mask are separate objects.
+  masks are applied only on request, see :ref:`image-masks`.
 * A JPEG image whose colour space is ``Separation``, ``DeviceN``, ``Lab`` or
   ``Indexed`` is converted like other data of that space; the number of JPEG
   components must match the colour space.
@@ -280,6 +280,54 @@ resources inherited from the page tree:
 The walk does not apply the form matrix, so it tells you which images exist,
 not where they are drawn. The sample has no forms, so the form branch is not
 exercised here.
+
+.. _image-masks:
+
+Soft masks and colour-key masks
+-------------------------------
+
+By default ``to_Pillow()`` returns the colour data of the image and ignores any
+transparency, so its result keeps the same mode as in earlier releases. Pass
+``apply_mask=True`` to get the transparency in an alpha channel:
+
+.. code-block:: python
+
+  rgba = image.to_Pillow(apply_mask=True)   # mode "RGBA" when a mask applies
+
+When the image has no mask that can be used, the result is exactly what
+``to_Pillow()`` returns, so the parameter is safe to pass for every image;
+check ``rgba.mode`` (or ``"A" in rgba.getbands()``) to see whether a mask was
+applied. The mode depends on the data, which is why it is a parameter you ask
+for and not the default. The masks are read in this order, the first one found
+wins (ISO 32000-1, 11.6.5.3):
+
+* ``SMask``, a soft mask: a gray image whose samples (after its own ``Decode``)
+  are the alpha, 0 transparent and 255 opaque. A mask of another size than the
+  image is resampled to the size of the image (bilinear); a larger mask is
+  reduced, the image is never enlarged. A mask of another bit depth is read like
+  any gray image. If the mask has a ``Matte`` entry of the right size, the
+  pre-blended colour of the image is undone,
+  ``c = m + (c' - m) / alpha``, and the image is converted to RGB for that. The
+  entry is ignored when the mask is not the size of the image, or the entry has
+  the wrong length or non-numbers.
+* ``Mask`` that is an image stream (an explicit stencil mask, ``ImageMask`` true):
+  a sample of 1 (after ``Decode``) is transparent, 0 is opaque. It is resampled
+  to the size of the image with the nearest neighbour.
+* ``Mask`` that is an array, the colour-key mask: ``[min1 max1 ... minN maxN]``.
+  A pixel is transparent when every stored sample lies within its range. The
+  ranges apply to the samples before ``Decode`` (to the indexes of an
+  ``Indexed`` image). They are ignored (the image is returned without alpha) for
+  JPEG, JPEG 2000, CCITT and JBIG2 data, 16-bit samples, and arrays with a wrong
+  length or with something other than integers.
+
+An ``SMask`` or ``Mask`` entry that is missing, not an image, or an image
+mask on an image that is itself a stencil, is ignored. A mask that cannot be
+converted (a missing size, a size above the limits, an unknown colour space)
+raises :class:`~pdfreader.exceptions.ImageConversionError`; call
+``to_Pillow()`` without ``apply_mask`` to still get the image. A JPEG 2000 image
+with its own alpha has it multiplied by the mask; ``SMaskInData`` is not read.
+Inline images have no masks. Masks are not composited: the output is the image
+and its alpha, as stored.
 
 Extract image masks and inline images
 -------------------------------------

@@ -135,6 +135,8 @@ def inspect_objects(stream: Stream, image: Image, operator: Operator) -> int:
     data: bytes = stream.filtered
     width: Any = image.Width
     pil: PILImage = image.to_Pillow()
+    rgba: PILImage = image.to_Pillow(apply_mask=True)
+    rgba.size
     pil.size
     name: str = operator.name
     args: List[Any] = operator.args

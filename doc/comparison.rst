@@ -257,9 +257,9 @@ When not to use pdfreader
   read embedded files (there is no API for them yet; the
   :ref:`known gaps <compat-gaps>` list the tracking issues).
 * You need image decoding for JBIG2 streams (JPEG 2000 needs a Pillow built
-  with OpenJPEG), colour-managed conversion (ICC profiles are ignored) or
-  soft-masked images (see
-  :doc:`pdf-compatibility` and :doc:`images`).
+  with OpenJPEG) or colour-managed conversion (ICC profiles are ignored; see
+  :doc:`pdf-compatibility` and :doc:`images`). Soft masks and colour-key masks
+  are available as an alpha channel on request (:ref:`image-masks`).
 
 pdfreader targets the PDF 1.7 data model and recognizes PDF 2.0 file headers;
 it does not claim full ISO 32000-2 support. Its runtime dependencies are

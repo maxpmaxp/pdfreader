@@ -60,6 +60,9 @@ with shared quality gates for compatibility, tests, and releases.
   report interactive fields, values, options, flags and widget pages and
   rectangles, as stored. Filling, flattening, validating and XFA remain out of
   scope.
+- **#268 — image masks:** `to_Pillow(apply_mask=True)` returns an RGBA image
+  for soft masks, stencil masks and colour-key masks. JPEG 2000 `/Decode`,
+  ICC and Cal* colour management stay out of scope; see the issue.
 - **#54 — signatures:** `PDFDocument.signatures` reports signature fields,
   metadata, byte ranges, coverage of the file, raw signature contents and the
   certificates they hold, as stored. Cryptographic validation remains a
