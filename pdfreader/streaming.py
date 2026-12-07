@@ -308,7 +308,7 @@ class StreamingPageIterator(object):
             raise
 
         try:
-            self._release_page()
+            self._release_page(defer=True)
         except BaseException:
             self.closed = True
             try:
@@ -373,11 +373,11 @@ class StreamingPageIterator(object):
                 )
         self._unregister()
 
-    def _release_page(self, suppress=False):
+    def _release_page(self, suppress=False, defer=False):
         if self.viewer is None:
             return
         try:
-            self.viewer.clear_caches()
+            self.viewer._clear_caches(defer_content=defer)
             if ExtractionCategories.DIAGNOSTICS in self.categories:
                 self.viewer.glyph_diagnostics.clear()
         except Exception:

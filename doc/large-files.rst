@@ -180,6 +180,9 @@ re-navigates to that page: the rendered canvas is reset, so call ``render()``
 again before reading ``viewer.canvas``. Cached canvases and decoder state are
 cleared. Lookup indexes remain available, so a later access does not restart a
 brute-force scan.
+``viewer.stream`` and ``viewer.resources`` are then rebuilt for the current
+extraction mode; ``stream_pages`` (see :doc:`streaming`) leaves the viewer in
+the same state after each record.
 
 Bounded memory needs ``pages``
 ------------------------------
