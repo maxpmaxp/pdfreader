@@ -157,6 +157,20 @@ class MaxNestingDepthTests(unittest.TestCase):
         with self.assertRaisesRegex(ParserException, "more than 5 levels"):
             parser.object()
 
+    def test_document_limit_applies_to_objects_in_object_streams(self):
+        value = _malformed.nested(b"[", b"]", 8)
+        index = b"6 0 "
+        payload = index + value
+        objects = _malformed.default_objects()
+        objects[7] = _malformed.stream_object(
+            payload, b"/Type /ObjStm /N 1 /First " + str(len(index)).encode("ascii"))
+        data = _malformed.build_pdf(objects, xref=False)
+        with quiet():
+            document = open_document(data, max_nesting_depth=100)
+            self.assertEqual(1, len(document.locate_object(6, 0)))
+            document = open_document(data, max_nesting_depth=4)
+            self.assertIsNone(document.locate_object(6, 0))  # too deep: reads as null
+
 
 class RecoveryWorkTests(unittest.TestCase):
 

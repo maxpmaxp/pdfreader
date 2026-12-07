@@ -81,7 +81,9 @@ class PDFDocument(object):
                 getattr(self.cache_limits, name) is None
                 for name in ('resolved_objects', 'registry_objects')
             )
-            self.registry = Registry(self.cache_limits.registry_objects)
+            self.registry = Registry(
+                self.cache_limits.registry_objects, self.limits.max_nesting_depth
+            )
             self._resolved_objects = create_cache(
                 self.cache_limits.resolved_objects
             )

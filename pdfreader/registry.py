@@ -18,7 +18,13 @@ class _ObjectStreamSource(object):
         self._stream = stream if retain_stream else None
         self._stream_ref = weakref.ref(stream)
         self._payload = payload
-        self._parser = ObjStmParser(payload)
+        self._parser = self._new_parser(payload)
+
+    def _new_parser(self, payload):
+        parser = ObjStmParser(payload)
+        if self.registry.depth_limit is not None:
+            parser._depth_limit = self.registry.depth_limit
+        return parser
 
     def attach(self, stream):
         self._stream_ref = weakref.ref(stream)
@@ -42,7 +48,7 @@ class _ObjectStreamSource(object):
                 stream = self._get_stream()
             payload = stream.filtered
             self._payload = payload
-            self._parser = ObjStmParser(payload)
+            self._parser = self._new_parser(payload)
         return self._parser.object_at(number, self.first_offset, offset)
 
     def release(self, drop_stream=False):
@@ -63,8 +69,10 @@ class Registry(object):
 
     """ Registry of known indirect objects  """
 
-    def __init__(self, cache_size=None):
+    def __init__(self, cache_size=None, depth_limit=None):
         self.cache_size = cache_size
+        #: nesting depth limit of the object stream parsers (None: the module default)
+        self.depth_limit = depth_limit
         self.known_indirect_objects = create_cache(cache_size)
         # id -> begin/end offsets. End means the next byte after obj
         # this may help to implement different indirect references resolution strategies
@@ -172,6 +180,8 @@ class Registry(object):
 
         payload = objstm.filtered
         parser = ObjStmParser(payload)
+        if self.depth_limit is not None:
+            parser._depth_limit = self.depth_limit
         n_objects = objstm.get("N")
         if not isinstance(n_objects, int) or isinstance(n_objects, bool):
             parser.on_parser_error("Invalid /N of an object stream")

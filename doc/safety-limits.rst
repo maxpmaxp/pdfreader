@@ -75,7 +75,9 @@ document. ``document.limits`` returns the limits in use.
    * - ``max_nesting_depth``
      - 100
      - Nesting of arrays, dictionaries and string parentheses in the objects of
-       the document, to protect the interpreter stack. Always set.
+       the document, including those inside object streams, to protect the
+       interpreter stack. Content streams and CMaps keep the module default
+       (``pdfreader.parsers.base.MAX_NESTING_DEPTH``). Always set.
      - :class:`~pdfreader.exceptions.ParserException`
    * - ``recovery_work_factor``
      - 4
