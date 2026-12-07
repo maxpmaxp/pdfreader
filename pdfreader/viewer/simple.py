@@ -625,7 +625,7 @@ class SimplePDFViewer(TextOperatorsMixin, PDFViewer):
         self._marked_content_stack = []
         super(SimplePDFViewer, self).after_navigate(n)
 
-    after_navigate._stock_navigation = True
+    after_navigate._stock_navigation = after_navigate
 
     def _reset_page_state(self):
         self.bracket_commands_stack = []

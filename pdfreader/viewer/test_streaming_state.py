@@ -293,7 +293,7 @@ class StreamingStateContractTests(unittest.TestCase):
 
     def test_equivalent_to_eager_release_on_example_pdfs(self):
         for name in sorted(os.listdir(SAMPLES_DIR)):
-            if not name.endswith(".pdf"):
+            if not name.endswith(".pdf") or name.startswith("encrypted"):
                 continue
             with open(os.path.join(SAMPLES_DIR, name), "rb") as handle:
                 data = handle.read()
@@ -301,13 +301,7 @@ class StreamingStateContractTests(unittest.TestCase):
                 None, "text", ("images", "forms", "annotations"),
             ):
                 with self.subTest(name=name, categories=categories):
-                    try:
-                        self.assertSameAsEager(data, categories)
-                    except Exception as error:
-                        if type(error).__name__ == "AssertionError":
-                            raise
-                        # Encrypted sample: both runs fail alike.
-                        continue
+                    self.assertSameAsEager(data, categories)
 
     def test_start_page_and_early_close(self):
         data = multi_page_text_pdf(6)
@@ -362,6 +356,20 @@ class StreamingStateContractTests(unittest.TestCase):
         gc.collect()
         self.assertIsNone(reference())
         pages.close()
+        viewer.close()
+
+    def test_wrapped_stock_hook_is_not_deferred(self):
+        import functools
+        calls = []
+
+        class Wrapped(SimplePDFViewer):
+            @functools.wraps(SimplePDFViewer.after_navigate)
+            def after_navigate(self, number):
+                calls.append(number)
+                SimplePDFViewer.after_navigate(self, number)
+
+        viewer = Wrapped(BytesIO(multi_page_text_pdf(3)))
+        self.assertFalse(viewer._can_defer_content())
         viewer.close()
 
     def test_subclass_navigation_hook_runs_for_every_release(self):

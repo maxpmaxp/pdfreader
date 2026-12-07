@@ -368,7 +368,10 @@ class PDFViewer(ContextualViewer):
             self.after_navigate(self.current_page_number)
 
     def _can_defer_content(self):
-        return getattr(type(self).after_navigate, "_stock_navigation", False)
+        # The marker holds the function itself, so a copy made by
+        # ``functools.wraps`` (same attribute, different function) is no stock hook.
+        hook = type(self).after_navigate
+        return getattr(hook, "_stock_navigation", None) is hook
 
     def navigate(self, n):
         """
@@ -454,7 +457,7 @@ class PDFViewer(ContextualViewer):
         self._reset_page_state()
         self._load_page_content()
 
-    after_navigate._stock_navigation = True
+    after_navigate._stock_navigation = after_navigate
 
     def _reset_page_state(self):
         self.canvas.reset()
