@@ -1,6 +1,7 @@
 from os import PathLike
 from typing import Any, BinaryIO, Dict, Iterator, List, Optional, Union
 
+from .attachments import AttachmentList, Portfolio
 from .cache import CacheLimits
 from .forms import AcroForm, FormField
 from .index import PersistentIndex
@@ -86,3 +87,9 @@ class PDFDocument:
 
     @property
     def form_fields(self) -> List[FormField]: ...
+
+    @property
+    def attachments(self) -> AttachmentList: ...
+
+    @property
+    def portfolio(self) -> Optional[Portfolio]: ...

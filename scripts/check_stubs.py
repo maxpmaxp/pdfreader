@@ -18,6 +18,7 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STUBS = (
     "pdfreader/__init__.pyi",
+    "pdfreader/attachments.pyi",
     "pdfreader/cache.pyi",
     "pdfreader/document.pyi",
     "pdfreader/streaming.pyi",

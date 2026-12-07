@@ -96,6 +96,8 @@ Common tasks
      - :doc:`examples/extract_form_text`
    * - Read metadata
      - :doc:`metadata`
+   * - Read embedded files (attachments)
+     - :doc:`attachments`
    * - List digital signatures (not verified)
      - :doc:`signatures`
    * - Open a password-protected PDF
@@ -146,6 +148,10 @@ Choose a starting point
 :doc:`forms`
   List the interactive form fields of a PDF with their values, options and
   widget positions.
+
+:doc:`attachments`
+  List the embedded files of a PDF, read their metadata and decode them on
+  request under a size limit.
 
 :doc:`signatures`
   List digital signatures and check what they claim to cover, without
@@ -213,6 +219,7 @@ Table of contents
    images
    metadata
    forms
+   attachments
    signatures
    large-files
    streaming

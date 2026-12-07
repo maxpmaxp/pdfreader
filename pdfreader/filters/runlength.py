@@ -22,7 +22,7 @@ def decode(data, *_):
     b''
     """
     res = bytearray()
-    limit = limits.MAX_DECODED_SIZE
+    limit = limits.maximum()
     index = 0
     size = len(data)
     while index < size:

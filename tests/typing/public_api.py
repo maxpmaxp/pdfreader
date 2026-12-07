@@ -5,6 +5,14 @@ from PIL.Image import Image as PILImage
 
 from pdfreader import (
     AcroForm,
+    Attachment,
+    AttachmentCheck,
+    AttachmentError,
+    AttachmentLimitError,
+    AttachmentList,
+    AttachmentSource,
+    CollectionEntry,
+    CollectionField,
     FormField,
     CacheLimits,
     ImageConversionError,
@@ -12,6 +20,7 @@ from pdfreader import (
     PDFDocument,
     PDFException,
     PersistentIndexError,
+    Portfolio,
     SimplePDFViewer,
     Signature,
     UnknownGlyphError,
@@ -82,6 +91,25 @@ def describe_field(field: FormField) -> Optional[str]:
     return field.name if isinstance(field.value, str) else None
 
 
+def list_attachments(document: PDFDocument) -> Optional[str]:
+    found: AttachmentList = document.attachments
+    first: Attachment = found[0]
+    for item in found:
+        if item.has_embedded_data:
+            check: AttachmentCheck = item.check(max_bytes=1024)
+            data: bytes = item.read(max_bytes=None)
+            size: Optional[int] = item.declared_size
+            source: AttachmentSource = item.sources[0]
+            entry: Optional[CollectionEntry] = item.collection_item[0] if item.collection_item else None
+            if check.size_matches is False or size is None or entry is not None or source.kind or data:
+                return item.name
+    portfolio: Optional[Portfolio] = document.portfolio
+    if portfolio is not None:
+        field: CollectionField = portfolio.schema[0]
+        return field.key
+    return None
+
+
 def extract_text(stream: BinaryIO) -> Iterator[str]:
     viewer = SimplePDFViewer(
         stream,
@@ -121,6 +149,10 @@ def classify_failure(error: Exception) -> str:
         return "index"
     if isinstance(error, ImageConversionError):
         return "image"
+    if isinstance(error, AttachmentLimitError):
+        return "attachment-limit"
+    if isinstance(error, AttachmentError):
+        return "attachment"
     if isinstance(error, PDFException):
         return str(error.context)
     return "other"

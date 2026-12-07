@@ -39,6 +39,14 @@ def TestOneInput(data):
                     break
                 # Resolve the page's resources dictionary.
                 page.Resources
+            # List the attachments and decode a few of them under a small limit.
+            for item in document.attachments[:MAX_PAGES]:
+                if item.has_embedded_data:
+                    try:
+                        item.check(max_bytes=1024 * 1024)
+                    except PDFException:
+                        pass
+            document.portfolio
         finally:
             document.close()
 

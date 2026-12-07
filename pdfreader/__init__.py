@@ -6,11 +6,15 @@ from .cache import CacheLimits
 from .document import PDFDocument
 from .exceptions import (
     BufferReadError, EncryptionException, ExtractionException, FilterException, FilterLimitError,
-    InvalidEncryptionObjectError, InvalidFilterError, InvalidPasswordError,
+    AttachmentError, AttachmentLimitError, InvalidEncryptionObjectError, InvalidFilterError, InvalidPasswordError,
     NavigationException,
     ParseException, ParserException, ParserLimitError, PDFException, ResourceException,
     EOFException, ImageConversionError, IndexFormatError,
     PersistentIndexError, UnsupportedEncryptionError, UnsupportedFilterError,
+)
+from .attachments import (
+    Attachment, AttachmentCheck, AttachmentList, AttachmentSource, CollectionEntry,
+    CollectionField, Portfolio,
 )
 from .forms import AcroForm, FormField, FormOption, FormWidget
 from .index import PersistentIndex

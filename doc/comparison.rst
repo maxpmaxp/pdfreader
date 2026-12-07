@@ -253,9 +253,11 @@ When not to use pdfreader
 * You must open files protected by a public-key security handler (see
   :doc:`pdf-compatibility`).
 * You need to verify digital signatures (it reports signature metadata but
-  never validates a signature or a certificate, see :doc:`signatures`) or to
-  read embedded files (there is no API for them yet; the
-  :ref:`known gaps <compat-gaps>` list the tracking issues).
+  never validates a signature or a certificate, see :doc:`signatures`), to
+  write or modify embedded files, or to read related files, portfolio folders
+  or embedded files outside the name tree, annotations and ``/AF`` entries
+  (:doc:`attachments`; the :ref:`known gaps <compat-gaps>` list the tracking
+  issues).
 * You need image decoding for JBIG2 streams (JPEG 2000 needs a Pillow built
   with OpenJPEG) or colour-managed conversion (ICC profiles are ignored; see
   :doc:`pdf-compatibility` and :doc:`images`). Soft masks and colour-key masks

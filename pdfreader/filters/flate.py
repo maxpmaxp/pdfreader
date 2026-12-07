@@ -17,7 +17,7 @@ _CHUNK_SIZE = 16 * 1024
 def _feed(inflater, chunk, out, total):
     """ Decompresses chunk into the list out, never producing more than limits.MAX_DECODED_SIZE in total.
         :return: new total size of the output """
-    limit = limits.MAX_DECODED_SIZE
+    limit = limits.maximum()
     while chunk:
         if limit is None:
             produced = inflater.decompress(chunk)

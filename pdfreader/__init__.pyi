@@ -7,7 +7,18 @@ from .codecs import (
     register_pdf_encodings as register_pdf_encodings,
 )
 from .document import PDFDocument as PDFDocument
+from .attachments import (
+    Attachment as Attachment,
+    AttachmentCheck as AttachmentCheck,
+    AttachmentList as AttachmentList,
+    AttachmentSource as AttachmentSource,
+    CollectionEntry as CollectionEntry,
+    CollectionField as CollectionField,
+    Portfolio as Portfolio,
+)
 from .exceptions import (
+    AttachmentError as AttachmentError,
+    AttachmentLimitError as AttachmentLimitError,
     BufferReadError as BufferReadError,
     EOFException as EOFException,
     EncryptionException as EncryptionException,
