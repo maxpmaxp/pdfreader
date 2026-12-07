@@ -316,6 +316,31 @@ class ValueTests(unittest.TestCase):
             forms._MAX_OPTIONS = old
         self.assertEqual([o.value for o in field.options], ["a", "b", "c"])
 
+    def test_self_referencing_value_arrays_do_not_recurse(self):
+        data = form_file({
+            10: b"<< /T (f) /FT /Ch /V 20 0 R /DV 20 0 R /Opt 20 0 R /Rect 20 0 R >>",
+            20: b"[20 0 R (a) 20 0 R]",
+        })
+        field = fields_of(data)[0]
+        self.assertEqual((field.value, field.default_value), (("a",), ("a",)))
+        self.assertEqual([o.value for o in field.options if o.value == "a"], ["a"] * len(field.options))
+        self.assertEqual(field.widgets[0].rect, None)
+
+    def test_shared_option_array_is_decoded_once(self):
+        from . import forms
+        extra = {20: b"[(a) (b)]"}
+        extra.update((10 + n, b"<< /T (f%d) /FT /Ch /Opt 20 0 R >>" % n) for n in range(5))
+        data = form_file(extra, fields=b"10 0 R 11 0 R 12 0 R 13 0 R 14 0 R")
+        calls = []
+        real = forms._options
+        forms._options = lambda value: calls.append(1) or real(value)
+        try:
+            fields = fields_of(data)
+        finally:
+            forms._options = real
+        self.assertEqual(len(calls), 1)
+        self.assertEqual([len(f.options) for f in fields], [2] * 5)
+
     def test_text_attributes(self):
         field = one(b"<< /T (f) /FT /Tx /TU <FEFF0041> /TM (map\\351) /MaxLen 12 /Q 2 /DA (/F 9 Tf) >>")
         self.assertEqual((field.alternate_name, field.mapping_name), ("A", "mapé"))

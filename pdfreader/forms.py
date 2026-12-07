@@ -360,8 +360,12 @@ def _value(value):
     if isinstance(value, str):
         return str(value)
     if isinstance(value, list):
-        items = [_value(item) for item in _items(value)]
-        return tuple(item for item in items if isinstance(item, str))
+        # a selection never nests: nested arrays (possibly cyclic) are ignored
+        items = [
+            _text(item) if isinstance(item, (bytes, HexString)) else
+            str(item) if isinstance(item, str) else None
+            for item in _items(value)]
+        return tuple(item for item in items if item is not None)
     return None
 
 
@@ -426,6 +430,15 @@ class _PageLookup(object):
         self._doc = doc
         self._pages = None
         self._annotations = None
+        self._shared = {}
+
+    def shared(self, array, build):
+        """ ``build(array)``, computed once per array object for one form read """
+        key = (id(array), build.__name__)
+        entry = self._shared.get(key)
+        if entry is None:
+            entry = self._shared[key] = (array, build(array))
+        return entry[1]
 
     def _page_numbers(self):
         if self._pages is None:
@@ -457,7 +470,11 @@ class _PageLookup(object):
                     _log.warning("Cannot read page %d while looking for widgets", number,
                                  exc_info=True)
                     break
-                annotations = page.get("Annots") if _is_dict(page) else None
+                try:
+                    annotations = page.get("Annots") if _is_dict(page) else None
+                except PDFException:
+                    _log.warning("Cannot read the annotations of page %d", number, exc_info=True)
+                    continue
                 if not isinstance(annotations, list):
                     continue
                 for raw in itertools.islice(list.__iter__(annotations), budget):
@@ -504,13 +521,20 @@ def _widgets_of(field, children, lookup):
     return []
 
 
+def _shared_value(lookup, raw, build):
+    """ Arrays shared by many fields (an inherited /Opt) are decoded once """
+    if isinstance(raw, list):
+        return lookup.shared(raw, build)
+    return build(raw)
+
+
 def _build_field(field, children, lookup):
     node = field.node
     pdf_type = field.inherited_name("FT")
     flags = _flags(field.inherited("Ff"))
     field_type = _field_type_of(pdf_type, flags)
-    value = _value(field.inherited("V"))
-    default_value = _value(field.inherited("DV"))
+    value = _shared_value(lookup, field.inherited("V"), _value)
+    default_value = _shared_value(lookup, field.inherited("DV"), _value)
     widgets = _widgets_of(field, children, lookup)
 
     checked = None
@@ -536,7 +560,7 @@ def _build_field(field, children, lookup):
             selected = (value,)
         elif isinstance(value, tuple):
             selected = value
-        options = _options(field.inherited("Opt"))
+        options = _shared_value(lookup, field.inherited("Opt"), _options)
 
     quadding = _int(field.inherited("Q"))
     return FormField(
@@ -589,6 +613,14 @@ def _terminal_fields(nodes, truncated):
     return fields, children
 
 
+def _entry(dictionary, key):
+    try:
+        return dictionary.get(key)
+    except PDFException:
+        _log.warning("Cannot read the /AcroForm entry /%s", key, exc_info=True)
+        return None
+
+
 def _find_form(doc):
     """ :class:`AcroForm` of ``doc``, or ``None`` when it has no interactive form """
     root = doc.root
@@ -603,7 +635,7 @@ def _find_form(doc):
         return None
     scan = _FieldScan()
     fields = []
-    raw_fields = acro_form.get("Fields")
+    raw_fields = _entry(acro_form, "Fields")
     if isinstance(raw_fields, list):
         nodes = list(_iter_field_nodes(doc, raw_fields, scan))
         terminal, children = _terminal_fields(nodes, scan.truncated)
@@ -615,10 +647,10 @@ def _find_form(doc):
                 _log.warning("Cannot read form field %r", node.name, exc_info=True)
     return AcroForm(
         fields=fields,
-        need_appearances=acro_form.get("NeedAppearances") is True,
+        need_appearances=_entry(acro_form, "NeedAppearances") is True,
         has_xfa=dict.get(acro_form, "XFA") is not None,
-        signature_flags=_flags(acro_form.get("SigFlags")),
-        default_appearance=_text(acro_form.get("DA")),
-        quadding=_int(acro_form.get("Q")),
+        signature_flags=_flags(_entry(acro_form, "SigFlags")),
+        default_appearance=_text(_entry(acro_form, "DA")),
+        quadding=_int(_entry(acro_form, "Q")),
         truncated=scan.truncated,
     )
