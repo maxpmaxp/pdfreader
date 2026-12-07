@@ -149,8 +149,10 @@ class FormField(object):
     .. attribute:: checked
 
        For a check box or radio button: ``True`` when the stored value is a
-       name other than ``Off``. When the field has no ``/V`` the ``/AS`` of
-       its widgets decides. ``None`` for other field types.
+       name or text string other than ``Off``. When the field has no usable
+       ``/V`` (missing, or not a string or name) the ``/AS`` of its widgets
+       decides, so ``checked`` does not tell whether the file stored a valid
+       name. ``None`` for other field types.
 
     .. attribute:: selected_values
 
@@ -379,7 +381,10 @@ def _rect(value):
     numbers = [_number(item) for item in _items(value)]
     if len(numbers) != 4 or any(item is None for item in numbers):
         return None
-    left, bottom, right, top = (float(item) for item in numbers)
+    try:
+        left, bottom, right, top = (float(item) for item in numbers)
+    except OverflowError:
+        return None
     return min(left, right), min(bottom, top), max(left, right), max(bottom, top)
 
 
@@ -479,6 +484,9 @@ class _PageLookup(object):
                     continue
                 for raw in itertools.islice(list.__iter__(annotations), budget):
                     budget -= 1
+                    if not isinstance(raw, IndirectReference):
+                        # an item resolved earlier by the caller remembers its reference
+                        raw = getattr(raw, "__dict__", {}).get("_array_source_reference")
                     if isinstance(raw, IndirectReference):
                         result.setdefault((raw.num, raw.gen), number)
             else:
@@ -548,8 +556,10 @@ def _build_field(field, children, lookup):
         else:
             checked = False
         seen = []
+        known = set()
         for widget in widgets:
-            if widget.on_state is not None and widget.on_state not in seen:
+            if widget.on_state is not None and widget.on_state not in known:
+                known.add(widget.on_state)
                 seen.append(widget.on_state)
         export_values = tuple(seen)
 

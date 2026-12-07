@@ -452,6 +452,13 @@ class DiscoveryTests(unittest.TestCase):
             }).replace(b"/ByteRange", b"/ByteRangx")
         self.assertEqual([s.field_name for s in signatures_of(data)], ["form.page1.second"])
 
+    def test_empty_field_type_name_inherits_from_the_parent(self):
+        data = signed_file(
+            sig_type=b"/Type /Other", acro_form=b"/AcroForm << /Fields [6 0 R] >>",
+            extra_objects={6: b"<< /T (p) /FT /Sig /Kids [7 0 R] >>",
+                           7: b"<< /T (c) /FT / /V 5 0 R >>"}).replace(b"/ByteRange", b"/ByteRangx")
+        self.assertEqual([s.field_name for s in signatures_of(data)], ["p.c"])
+
     def test_order_follows_the_field_tree(self):
         extra = {}
         fields = []

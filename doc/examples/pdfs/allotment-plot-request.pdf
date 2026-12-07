@@ -69,7 +69,7 @@ endobj
 << /Type /Annot /Subtype /Widget /F 4 /FT /Ch /Ff 131072 /T (area) /V (north) /Opt [[(north) (North field)] [(south) (South field)] [(river) (River bank)]] /Rect [150 476 400 496] /P 2 0 R >>
 endobj
 18 0 obj
-<< /Type /Annot /Subtype /Widget /F 4 /FT /Tx /Ff 16785410 /T (member_code) /MaxLen 6 /V (123456) /Rect [150 446 300 466] /P 2 0 R >>
+<< /Type /Annot /Subtype /Widget /F 4 /FT /Tx /Ff 16777218 /T (member_code) /MaxLen 6 /V (123456) /Rect [150 446 300 466] /P 2 0 R >>
 endobj
 19 0 obj
 << /Type /Annot /Subtype /Widget /F 4 /FT /Tx /Ff 4096 /T (comments) /V (First line\rSecond line) /Rect [150 340 450 440] /P 2 0 R >>
@@ -78,7 +78,7 @@ endobj
 << /Type /Annot /Subtype /Widget /F 4 /FT /Btn /Ff 65536 /T (send) /MK << /CA (Send) >> /Rect [72 500 160 530] /P 3 0 R >>
 endobj
 21 0 obj
-<< /Type /Annot /Subtype /Widget /F 4 /FT /Ch /Ff 2097152 /T (crops) /V [(beans) (kale)] /Opt [(beans) (kale) (leeks) (squash)] /Rect [72 580 250 680] /P 3 0 R >>
+<< /Type /Annot /Subtype /Widget /F 4 /FT /Ch /Ff 2097152 /T (crops) /V [(beans) (kale)] /I [0 1] /Opt [(beans) (kale) (leeks) (squash)] /Rect [72 580 250 680] /P 3 0 R >>
 endobj
 22 0 obj
 << /Type /Annot /Subtype /Widget /F 4 /FT /Sig /T (member_signature) /Rect [72 480 272 540] /P 3 0 R >>
@@ -122,12 +122,12 @@ xref
 0000003125 00000 n 
 0000003275 00000 n 
 0000003414 00000 n 
-0000003593 00000 n 
-0000003713 00000 n 
-0000003929 00000 n 
-0000004046 00000 n 
+0000003602 00000 n 
+0000003722 00000 n 
+0000003938 00000 n 
+0000004055 00000 n 
 trailer
-<< /Size 26 /Root 23 0 R /Info 1 0 R /ID [<63a2d8c2e64dbf394a0c10e1ff1ba216> <63a2d8c2e64dbf394a0c10e1ff1ba216>] >>
+<< /Size 26 /Root 23 0 R /Info 1 0 R /ID [<77ae7c7c26800debef91861aed80d9f5> <77ae7c7c26800debef91861aed80d9f5>] >>
 startxref
-4144
+4153
 %%EOF

@@ -18,8 +18,8 @@ each kind:
 * A combo box whose ``/Opt`` entries are export value and display text pairs,
   a multi-select list box whose ``/V`` is an array and whose ``/Opt`` entries
   are plain strings, on the second page.
-* A required, comb-formatted ``/MaxLen`` text field with the password flag,
-  a multi-line text field, a push button and an unsigned signature field.
+* A required, comb-formatted ``/MaxLen`` text field, a multi-line text field,
+  a push button and an unsigned signature field.
 * ``/NeedAppearances true`` and no ``/XFA`` entry.
 
 Consumers: ``doc/forms.rst``, ``pdfreader/test_forms.py``.
@@ -127,12 +127,12 @@ def build():
             % (widget, COMBO, page1))
     pdf.set(code, "<< %s/FT /Tx /Ff %d /T (member_code) /MaxLen 6 /V (123456) "
                   "/Rect [150 446 300 466] /P %d 0 R >>"
-            % (widget, REQUIRED | PASSWORD | COMB, page1))
+            % (widget, REQUIRED | COMB, page1))
     pdf.set(comments, "<< %s/FT /Tx /Ff %d /T (comments) /V (First line\\rSecond line) "
                       "/Rect [150 340 450 440] /P %d 0 R >>" % (widget, MULTILINE, page1))
     pdf.set(submit, "<< %s/FT /Btn /Ff %d /T (send) /MK << /CA (Send) >> "
                     "/Rect [72 500 160 530] /P %d 0 R >>" % (widget, PUSHBUTTON, page2))
-    pdf.set(crops, "<< %s/FT /Ch /Ff %d /T (crops) /V [(beans) (kale)] "
+    pdf.set(crops, "<< %s/FT /Ch /Ff %d /T (crops) /V [(beans) (kale)] /I [0 1] "
                    "/Opt [(beans) (kale) (leeks) (squash)] /Rect [72 580 250 680] /P %d 0 R >>"
             % (widget, MULTI_SELECT, page2))
     pdf.set(signature, "<< %s/FT /Sig /T (member_signature) /Rect [72 480 272 540] "

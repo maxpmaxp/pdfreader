@@ -1,4 +1,6 @@
-from typing import Iterator, NamedTuple, Optional, Tuple, Union
+from typing import Iterator, NamedTuple, Optional, Tuple, TypeVar, Union, overload
+
+_T = TypeVar("_T")
 
 
 class FormOption(NamedTuple):
@@ -178,7 +180,11 @@ class AcroForm:
         truncated: bool = ...,
     ) -> None: ...
 
-    def get(self, name: str, default: Optional[FormField] = ...) -> Optional[FormField]: ...
+    @overload
+    def get(self, name: str) -> Optional[FormField]: ...
+
+    @overload
+    def get(self, name: str, default: _T) -> Union[FormField, _T]: ...
 
     def fields_on_page(self, page_number: int) -> Tuple[FormField, ...]: ...
 

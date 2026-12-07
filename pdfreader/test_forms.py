@@ -115,7 +115,7 @@ class SampleTests(unittest.TestCase):
         self.assertEqual((email.max_length, email.mapping_name, email.quadding), (40, "member_email", 1))
         self.assertEqual(self.form.get("applicant.city").value, "Zürich")
         code = self.form.get("member_code")
-        self.assertTrue(code.required and code.password and code.comb)
+        self.assertTrue(code.required and code.comb and not code.password)
         self.assertEqual((code.max_length, code.value), (6, "123456"))
         comments = self.form.get("comments")
         self.assertTrue(comments.multiline)
@@ -642,6 +642,21 @@ class PageAssociationTests(unittest.TestCase):
         for rect, expected in cases:
             field = one(b"<< /T (f) /FT /Tx /Subtype /Widget /Rect %s >>" % rect)
             self.assertEqual(field.widgets[0].rect, expected, rect)
+
+    def test_page_found_after_the_caller_read_annotations(self):
+        data = form_file({10: b"<< /T (a) /FT /Tx /Rect [0 0 1 1] >>"}, annots=(b"10 0 R", b""))
+        document = open_bytes(data)
+        document.page(1).Annots[0]
+        self.assertEqual(document.form_fields[0].widgets[0].page_number, 1)
+
+    def test_rect_too_large_for_a_float(self):
+        field = one(b"<< /T (a) /FT /Tx /Rect [0 0 1 1" + b"0" * 400 + b"] >>")
+        self.assertIsNone(field.widgets[0].rect)
+
+    def test_empty_kids_at_the_depth_limit_is_not_a_truncation(self):
+        extra = dict((10 + n, b"<< /T (n) /Kids [%d 0 R] >>" % (11 + n)) for n in range(64))
+        extra[74] = b"<< /T (leaf) /FT /Tx /Kids [] >>"
+        self.assertFalse(open_bytes(form_file(extra)).form.truncated)
 
     def test_damaged_page_tree_still_lists_fields(self):
         data = form_file({10: b"<< /T (a) /FT /Tx /Rect [0 0 1 1] /P 3 0 R >>"})

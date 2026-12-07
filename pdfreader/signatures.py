@@ -468,7 +468,7 @@ class _FieldNode(object):
         current = self
         while current is not None:
             value = _name(current.node.get(entry))
-            if value is not None:
+            if value:
                 return value
             current = current.parent
         return None
@@ -508,7 +508,7 @@ def _iter_field_nodes(doc, fields, scan=None):
             if depth < _MAX_FIELD_DEPTH:
                 for kid in _bounded_items(kids, scan):
                     stack.append((kid, current, depth + 1))
-            elif scan is not None:
+            elif scan is not None and len(kids) > 0:
                 scan.truncated = True
 
 
