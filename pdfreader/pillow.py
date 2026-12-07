@@ -368,6 +368,12 @@ class PILImageMixin(object):
             return img if alpha is None else self._with_alpha(img, alpha)
         return img
 
+    def _last_filter(self):
+        filters = self.Filter
+        if isinstance(filters, Array):
+            filters = filters[-1] if filters else None
+        return filters
+
     @staticmethod
     def _resample(alpha, size, method):
         if alpha.size == size:
@@ -436,16 +442,16 @@ class PILImageMixin(object):
         """ Alpha (mode L) of a colour-key /Mask array, or None when it does not apply: the pixels
             whose samples all lie within the ranges are transparent. The ranges are compared with
             the stored samples, before /Decode. """
-        filters = self.Filter
-        if isinstance(filters, Array):
-            filters = filters[-1] if filters else None
+        filters = self._last_filter()
         if filters in DCT_JPX_FILTERS or filters in CCITT_FILTERS or filters in PASSTHROUGH_FILTERS:
             return None
         space = self._colorspace(resources)
         bits = self._bits_per_component()
         numbers = [_as_int(value) for value in ranges]
-        if bits == 16 or len(numbers) != 2 * space.n or None in numbers or self._image_size() != size:
+        if len(numbers) != 2 * space.n or None in numbers or self._image_size() != size:
             return None
+        if bits == 16:
+            return self._colour_key_alpha_16(numbers, size, space.n)
         samples = self._samples_8bit(size, bits, False, space.n)
         alpha = None
         for component in range(space.n):
@@ -454,6 +460,47 @@ class PILImageMixin(object):
             opaque = Image.frombytes('L', size, samples[component::space.n].translate(table))
             alpha = opaque if alpha is None else ImageChops.lighter(alpha, opaque)
         return alpha
+
+    def _colour_key_alpha_16(self, numbers, size, components):
+        """ Alpha of a colour-key mask of a 16 bit image: the ranges are compared with the whole
+            16 bit samples (0..65535). Every sample is split into its high and low byte, a
+            range is then two lookups per byte, with no per-pixel Python work. """
+        width, height = size
+        expected_size = width * components * 2 * height
+        self._check_declared_size(size, expected_size, len(self.filtered))
+        self._check_pixel_buffer(size, components * 2)
+        raw = bytes(self.filtered)[:expected_size]
+        raw += bytes(expected_size - len(raw))
+        transparent = None
+        for component in range(components):
+            high_bytes = Image.frombytes('L', size, raw[2 * component::2 * components])
+            low_bytes = Image.frombytes('L', size, raw[2 * component + 1::2 * components])
+            inside = self._within_16(high_bytes, low_bytes, numbers[2 * component], numbers[2 * component + 1])
+            transparent = inside if transparent is None else ImageChops.multiply(transparent, inside)
+        return ImageChops.invert(transparent)
+
+    @staticmethod
+    def _within_16(high_bytes, low_bytes, low, high):
+        """ Mode L image, 255 where low <= sample <= high for the 16 bit sample whose high and
+            low bytes are given, else 0 """
+        low, high = max(low, 0), min(high, 0xFFFF)
+        if low > high:
+            return Image.new('L', high_bytes.size, 0)
+        low_hi, low_lo = divmod(low, 256)
+        high_hi, high_lo = divmod(high, 256)
+
+        def table(test):
+            return [255 if test(i) else 0 for i in range(256)]
+
+        if low_hi == high_hi:
+            return ImageChops.multiply(high_bytes.point(table(lambda i: i == low_hi)),
+                                       low_bytes.point(table(lambda i: low_lo <= i <= high_lo)))
+        inside = high_bytes.point(table(lambda i: low_hi < i < high_hi))
+        at_low = ImageChops.multiply(high_bytes.point(table(lambda i: i == low_hi)),
+                                     low_bytes.point(table(lambda i: i >= low_lo)))
+        at_high = ImageChops.multiply(high_bytes.point(table(lambda i: i == high_hi)),
+                                      low_bytes.point(table(lambda i: i <= high_lo)))
+        return ImageChops.lighter(inside, ImageChops.lighter(at_low, at_high))
 
     @staticmethod
     def _named_colorspaces(resources):

@@ -320,8 +320,10 @@ wins (ISO 32000-1, 11.6.5.3):
 * ``Mask`` that is an array, the colour-key mask: ``[min1 max1 ... minN maxN]``.
   A pixel is transparent when every stored sample lies within its range. The
   ranges apply to the samples before ``Decode`` (to the indexes of an
-  ``Indexed`` image). They are ignored (the image is returned without alpha) for
-  JPEG, JPEG 2000, CCITT and JBIG2 data, 16-bit samples, and arrays with a wrong
+  ``Indexed`` image). For 16-bit samples the whole sample (0 to 65535) is compared
+  with the range, not only its high byte; the colours of the result are still the
+  high bytes, as without a mask. The ranges are ignored (the image is returned
+  without alpha) for JPEG, JPEG 2000, CCITT and JBIG2 data, and arrays with a wrong
   length or with something other than integers.
 
 An ``SMask`` or ``Mask`` entry that is missing, not an image, or an image
