@@ -22,6 +22,7 @@ STUBS = (
     "pdfreader/document.pyi",
     "pdfreader/streaming.pyi",
     "pdfreader/exceptions.pyi",
+    "pdfreader/forms.pyi",
     "pdfreader/index.pyi",
     "pdfreader/pillow.pyi",
     "pdfreader/signatures.pyi",

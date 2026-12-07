@@ -11,6 +11,7 @@ from .exceptions import (
 )
 from .parsers import RegistryPDFParser
 from .page_tree import PageTreeIndex
+from .forms import _find_form
 from .index import PersistentIndex
 from .input import RandomAccessInput
 from .securityhandler import normalize_password, security_handler_factory
@@ -453,6 +454,35 @@ class PDFDocument(object):
         """
         self._check_open()
         return _find_signatures(self)
+
+    @property
+    def form(self):
+        """
+        The interactive form (the catalog ``/AcroForm``) as stored, read-only.
+
+        Returns a new :class:`~pdfreader.forms.AcroForm` each time, or ``None``
+        when the catalog has no ``/AcroForm`` dictionary. These are interactive
+        fields, not Form XObjects (reusable page content). Nothing is filled,
+        validated or rendered: see :doc:`/forms`.
+
+        :raises NavigationException: if the document is closed.
+        """
+        self._check_open()
+        return _find_form(self)
+
+    @property
+    def form_fields(self):
+        """
+        The terminal interactive form fields, as stored, read-only.
+
+        Shortcut for ``document.form.fields`` as a new list of
+        :class:`~pdfreader.forms.FormField`; empty when the document has no
+        interactive form. See :attr:`form` and :doc:`/forms`.
+
+        :raises NavigationException: if the document is closed.
+        """
+        form = self.form
+        return list(form.fields) if form is not None else []
 
 
 if __name__ == "__main__":

@@ -39,8 +39,9 @@ their own. Identify a value by its neighbouring labels or by comparing the
 rendered page, as in the walkthrough below.
 
 **Limits.** This reads text drawn on the page. It does not read interactive
-AcroForm fields (the ``/AcroForm`` dictionary and its widget annotations); the
-sample files used here contain none, so that case is not covered. Forms
+AcroForm fields (the ``/AcroForm`` dictionary and its widget annotations):
+read those with :attr:`~pdfreader.document.PDFDocument.form_fields`
+(:doc:`../forms`). The sample files used here contain none. Forms
 nested inside forms are rendered into the ``forms`` of the canvas of the form
 that draws them: the address block ``Fm12`` of the sample draws three forms of
 its own, so its text is under ``Fm12``, not in ``Fm12``'s own strings.
@@ -127,7 +128,7 @@ Empty ``viewer.canvas.forms``
   ``viewer.navigate(...)``. Navigation resets the canvas.
 
 A value you can see in a PDF viewer is missing
-  It may be an interactive form field, an annotation, or an image. Check
+  It may be an interactive form field (:doc:`../forms`), an annotation, or an image. Check
   ``viewer.canvas.images`` (:doc:`../images`) and the page annotations
   (see :doc:`task-recipes`).
 

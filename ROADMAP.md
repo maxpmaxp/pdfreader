@@ -56,6 +56,10 @@ with shared quality gates for compatibility, tests, and releases.
 
 ### Priority 2: clarified APIs
 
+- **#195 — AcroForm fields:** `PDFDocument.form` and `PDFDocument.form_fields`
+  report interactive fields, values, options, flags and widget pages and
+  rectangles, as stored. Filling, flattening, validating and XFA remain out of
+  scope.
 - **#54 — signatures:** `PDFDocument.signatures` reports signature fields,
   metadata, byte ranges, coverage of the file, raw signature contents and the
   certificates they hold, as stored. Cryptographic validation remains a

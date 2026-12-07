@@ -108,18 +108,17 @@ pdfreader is tested on Python 3.6 through Python 3.14 (``python_requires
 How do I get form field values?
 -------------------------------
 
-Interactive AcroForm fields are not extracted yet (`issue #195
-<https://github.com/maxpmaxp/pdfreader/issues/195>`_). Do not confuse them with
-``canvas.forms``, which holds *form XObjects* (reusable drawing streams), see
-:doc:`examples/extract_form_text`. Workaround through raw access::
+Use ``document.form_fields``, a read-only list with one entry per interactive
+(AcroForm) field: its qualified name, type, value, default value, flags, choice
+options and the page and rectangle of its widgets (:doc:`forms`)::
 
-  for field in doc.root.AcroForm.Fields:
-      print(field.T, field.FT, field.V)
+  for field in document.form_fields:
+      print(field.name, field.field_type, field.value)
 
-``doc.root.AcroForm`` is ``None`` when the file has no interactive form.
-Names (``T``) and values (``V``) are PDF strings, so they arrive as ``bytes``;
-fields can be nested under ``Kids``, and the value of a field with a
-``Parent`` can be inherited.
+Values are decoded and inherited attributes are resolved. Nothing is filled,
+validated or rendered, and XFA data is only reported (``document.form.has_xfa``),
+not read. Do not confuse these fields with ``canvas.forms``, which holds *form
+XObjects* (reusable drawing streams), see :doc:`examples/extract_form_text`.
 
 How do I read attachments?
 --------------------------

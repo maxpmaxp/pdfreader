@@ -264,8 +264,8 @@ The canvas exposes:
 
 * image XObjects in ``images``;
 * inline images from ``BI``/``ID``/``EI`` operators in ``inline_images``;
-* form XObjects (reusable drawing streams, not interactive AcroForm fields) in
-  ``forms``, as nested canvases by resource name;
+* form XObjects (reusable drawing streams; interactive AcroForm fields are
+  read with :doc:`forms`) in ``forms``, as nested canvases by resource name;
 * decoded string fragments in ``strings`` and text-operation groups in
   ``grouped_strings``; and
 * decoded strings alongside PDF operators in ``text_content``.

@@ -90,7 +90,9 @@ Common tasks
      - :doc:`text-extraction`
    * - Save images
      - :doc:`images`
-   * - Read form fields or form text
+   * - Read interactive form fields (AcroForm)
+     - :doc:`forms`
+   * - Read text drawn by form XObjects
      - :doc:`examples/extract_form_text`
    * - Read metadata
      - :doc:`metadata`
@@ -140,6 +142,10 @@ Choose a starting point
 
 :doc:`metadata`
   Read document metadata and distinguish trailer information from XMP streams.
+
+:doc:`forms`
+  List the interactive form fields of a PDF with their values, options and
+  widget positions.
 
 :doc:`signatures`
   List digital signatures and check what they claim to cover, without
@@ -206,6 +212,7 @@ Table of contents
    text-extraction
    images
    metadata
+   forms
    signatures
    large-files
    streaming
