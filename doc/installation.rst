@@ -48,9 +48,9 @@ Ask pip to install the newest available release::
 
 To reproduce an environment, pin the version required by your application::
 
-  python -m pip install "pdfreader==0.3.1"
+  python -m pip install "pdfreader==0.4.0"
 
-``0.3.1`` is the latest release at the time of writing; see
+``0.4.0`` is the latest release at the time of writing; see
 `PyPI <https://pypi.org/project/pdfreader/#history>`_ for the current list.
 
 Install from source

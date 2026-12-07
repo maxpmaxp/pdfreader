@@ -1,1 +1,0 @@
-to_Pillow(apply_mask=True) now honours the JPEG 2000 /SMaskInData entry: the opacity channel of the JPEG 2000 data is dropped unless /SMaskInData is 1 or 2, in which case it is the alpha of the result; /Decode of a JPXDecode image is documented as ignored, as ISO 32000-1 requires (:ref:`image-masks` in the documentation)

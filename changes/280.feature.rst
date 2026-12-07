@@ -1,1 +1,0 @@
-inline images in ``canvas.inline_images`` now carry the resources of the page or form that drew them, so ``to_Pillow()`` resolves a named colour space (``/CS /Cs1``) without arguments; ``to_Pillow(resources=...)`` still takes precedence (:doc:`images` in the documentation)

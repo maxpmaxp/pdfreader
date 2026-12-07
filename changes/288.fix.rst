@@ -1,1 +1,0 @@
-on Windows, ``PersistentIndex.save()`` waits briefly and retries when another reader still has the sidecar open, instead of failing with "Access is denied"

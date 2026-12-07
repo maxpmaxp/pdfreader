@@ -20,7 +20,7 @@ and says where pdfreader is the wrong choice.
 
 *Last verified: 2026-12-04, against pypdf 7.2.0, pdfplumber 0.11.10,
 PyMuPDF 1.28.2, pdfminer.six 20260107 and pikepdf 10.13.0, and this source tree
-of pdfreader (0.4.0.dev0). Newer releases of some of these exist (PyMuPDF has
+of pdfreader (0.4.0). Newer releases of some of these exist (PyMuPDF has
 since reached 2.x, pikepdf 10.18 and pdfplumber 0.11.11), and their
 requirements differ in places, for example PyMuPDF 2.x and pikepdf 10.18 need
 Python 3.11 or newer.* These projects change; check their current
