@@ -164,11 +164,19 @@ Other limits to know about:
   This is the formula of the standard, not a colour-managed conversion: it
   differs from Pillow's ``image.convert("RGB")`` of a CMYK image.
 * Tint transform functions: sampled (type 0, multilinear interpolation, at most
-  4 inputs; ``Order 3`` with 4 or more samples in a dimension is an error), exponential (type 2), stitching (type 3) and PostScript calculator
+  4 inputs), exponential (type 2), stitching (type 3) and PostScript calculator
   (type 4). The calculator has no loops and is bounded (4096 tokens, 100 stack
   entries, 32 nested blocks, 32-bit integers); an unsupported operator or an error while it runs
   raises :class:`~pdfreader.exceptions.ImageConversionError`. A ``DeviceN`` space has at most
-  32 colorants. A colour space of
+  32 colorants.
+* A sampled function with ``/Order 3`` (cubic spline interpolation) is evaluated with linear
+  interpolation, like ``/Order 1``. ISO 32000-1, 7.10.2 names the spline but does not define it
+  (end conditions, how it extends to several inputs), the other common readers interpolate
+  linearly too, and both interpolations pass through the stored samples; a guess at the spline
+  would not be more correct. The library logs a warning (logger ``pdfreader.colorspaces``) once for
+  every distinct function with three or more samples in a dimension. A table of two samples
+  per dimension is the same either way and logs nothing.
+* A colour space of
   several components reuses the conversion of a colour while it is in a bounded cache,
   so an image with very many distinct colours takes time in proportion to their number, about a
   few microseconds each for a simple function.

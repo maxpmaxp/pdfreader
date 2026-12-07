@@ -6,12 +6,15 @@
     Everything a file can make unbounded is bounded, and every unsupported or damaged
     construct raises :class:`~pdfreader.exceptions.ImageConversionError`.
 """
+import logging
 import math
 import re
 from decimal import Decimal
 
 from .exceptions import ImageConversionError
 from .types.native import HexString, Stream
+
+log = logging.getLogger(__name__)
 
 # Colour space abbreviations of inline images (ISO 32000-1, 8.9.7, table 93)
 INLINE_COLORSPACES = {
@@ -93,6 +96,23 @@ def _clip(value, low, high):
 
 ##  Functions (ISO 32000-1, 7.10)
 
+_CUBIC_WARNED = set()
+_MAX_CUBIC_WARNED = 64
+
+
+def _warn_cubic_ignored(data, size):
+    """ Logs once for every distinct function (the same tint transform is parsed again for every
+        image that uses it) that Order 3 is read as linear interpolation """
+    key = (hash(data), len(data), tuple(size))
+    if key in _CUBIC_WARNED:
+        return
+    if len(_CUBIC_WARNED) >= _MAX_CUBIC_WARNED:
+        _CUBIC_WARNED.clear()
+    _CUBIC_WARNED.add(key)
+    log.warning("A sampled function asks for cubic spline interpolation (Order 3) with %s samples; "
+                "pdfreader interpolates linearly between its samples", "x".join(map(str, size)))
+
+
 class Function(object):
     """ A function of ``n_in`` inputs and ``n_out`` outputs; called with a list of numbers """
 
@@ -153,7 +173,14 @@ class StitchingFunction(Function):
 
 
 class SampledFunction(Function):
-    """ Type 0, multilinear interpolation of the samples (Order 1 and 3 alike) """
+    """ Type 0, multilinear interpolation of the samples.
+
+        ``Order 3`` (cubic spline) is read as ``Order 1``: ISO 32000-1, 7.10.2 does not say which
+        spline (end conditions, how it extends to several inputs), so there is no result to be
+        correct about, and linear interpolation passes through the same samples.
+        ``cubic_ignored`` is True for a function whose dictionary asked for it. """
+
+    cubic_ignored = False
 
     def __init__(self, domain, rng, size, bits, encode, decode, data):
         Function.__init__(self, domain, rng)
@@ -480,8 +507,8 @@ def parse_function(obj, _depth=0, _budget=None):
             v for s in size for v in (0.0, s - 1.0)]
         decode = _entry(obj, 'Decode')
         decode = _numbers(decode, "The function Decode", len(rng)) if decode is not None else list(rng)
-        if _entry(obj, 'Order') == 3 and any(count >= 4 for count in size):
-            raise _error("A sampled function with cubic interpolation (Order 3) is not supported")
+        order = _entry(obj, 'Order')
+        cubic = order == 3 and not isinstance(order, bool) and any(count >= 3 for count in size)
         outputs = len(rng) // 2
         needed_bits = outputs * bits
         for s in size:
@@ -490,7 +517,11 @@ def parse_function(obj, _depth=0, _budget=None):
         if needed_bits > len(data) * 8:
             raise _error("The sampled function needs {} bytes of samples but has {}".format(
                 (needed_bits + 7) // 8, len(data)))
-        return SampledFunction(domain, rng, size, bits, encode, decode, data)
+        function = SampledFunction(domain, rng, size, bits, encode, decode, data)
+        if cubic:
+            function.cubic_ignored = True
+            _warn_cubic_ignored(data, size)
+        return function
 
     if kind == 4:
         if rng is None or not isinstance(obj, Stream):

@@ -549,14 +549,65 @@ class FunctionTest(unittest.TestCase):
             with self.assertRaises(ImageConversionError):
                 parse_function(kind)
 
-    def test_cubic_sampled_functions_are_not_read_as_linear(self):
-        data = bytes(4)
-        stream = Stream({'FunctionType': 0, 'Domain': [0, 1], 'Range': [0, 1], 'Size': [4], 'Order': 3,
-                         'BitsPerSample': 8, 'Length': 4}, data)
-        with self.assertRaises(ImageConversionError):
-            parse_function(stream)
-        stream.dictionary['Order'] = 1
-        parse_function(stream)
+    def sampled(self, samples, order=None, size=None, bits=8, extra=None):
+        size = len(samples) if size is None else size
+        dictionary = {'FunctionType': 0, 'Domain': [0, 1], 'Range': [0, 1], 'Size': [size],
+                      'BitsPerSample': bits, 'Length': len(samples)}
+        if order is not None:
+            dictionary['Order'] = order
+        dictionary.update(extra or {})
+        return parse_function(Stream(dictionary, bytes(samples)))
+
+    def test_cubic_sampled_function_is_read_as_linear_and_says_so(self):
+        # ISO 32000-1, 7.10.2 does not define the spline: Order 3 interpolates linearly, once
+        # per distinct function the log says so, and the function reports it
+        samples = [0, 100, 40, 255, 17]
+        with self.assertLogs("pdfreader.colorspaces", level="WARNING") as logged:
+            cubic = self.sampled(samples, order=3)
+            self.sampled(samples, order=3)  # the same function again: no second message
+        self.assertEqual(len(logged.records), 1)
+        self.assertIn("Order 3", logged.output[0])
+        self.assertTrue(cubic.cubic_ignored)
+        linear = self.sampled(samples, order=1)
+        self.assertFalse(linear.cubic_ignored)
+        for x in (0, 0.1, 0.3, 0.5, 0.77, 1):
+            self.assertEqual(cubic([x]), linear([x]))
+
+    def test_cubic_with_two_samples_is_linear_and_silent(self):
+        with self.assertRaises(AssertionError):  # assertLogs fails when nothing is logged
+            with self.assertLogs("pdfreader.colorspaces", level="WARNING"):
+                function = self.sampled([0, 255], order=3)
+        self.assertFalse(function.cubic_ignored)
+        self.assertEqual(function([0.5]), [127.5 / 255])
+
+    def test_sampled_function_passes_through_every_sample(self):
+        # inputs of the sample positions return the stored samples (Decode defaults to Range)
+        samples = [3, 250, 0, 77, 255, 128, 9]
+        function = self.sampled(samples)
+        top = len(samples) - 1
+        for i, value in enumerate(samples):
+            self.assertAlmostEqual(function([i / top])[0], value / 255.0, places=12)
+
+    def test_sampled_function_is_bounded_by_its_neighbours_and_monotone(self):
+        # linear interpolation never leaves the two samples it is between and keeps a monotone
+        # table monotone, whatever Order the dictionary asks for
+        samples = [0, 5, 5, 60, 200, 255]
+        for order in (None, 1, 3):
+            function = self.sampled(samples, order=order)
+            previous = -1.0
+            for step in range(0, 101):
+                y = function([step / 100.0])[0]
+                position = step / 100.0 * (len(samples) - 1)
+                low = samples[int(position)] / 255.0
+                high = samples[min(int(position) + 1, len(samples) - 1)] / 255.0
+                self.assertTrue(low - 1e-12 <= y <= high + 1e-12)
+                self.assertGreaterEqual(y, previous)
+                previous = y
+
+    def test_sampled_function_clips_inputs_and_outputs(self):
+        function = self.sampled([0, 255], extra={'Decode': [-1, 2]})
+        self.assertEqual(function([-5]), [0.0])   # the Range 0..1 limits the decoded -1
+        self.assertEqual(function([7]), [1.0])    # 2 limited to 1
 
     def test_stitching_function_bounds(self):
         sub = {'FunctionType': 2, 'Domain': [0, 1], 'C0': [0], 'C1': [10], 'N': 1}
