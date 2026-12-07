@@ -266,3 +266,82 @@ class TestStencilMask(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
+
+def jpx_available():
+    try:
+        from PIL import features
+        return bool(features.check('jpg_2000'))
+    except Exception:
+        return False
+
+
+def jpx_data(mode, pixel):
+    """ Lossless JPEG 2000 file of 2x2 pixels of one colour, made by Pillow's own encoder """
+    from io import BytesIO
+    from PIL import Image
+    binary = BytesIO()
+    Image.new(mode, (2, 2), pixel).save(binary, format="JPEG2000", irreversible=False)
+    return binary.getvalue()
+
+
+def skip_without_encoder(test):
+    # some builds read JPEG 2000 but cannot write it
+    def wrapper(self):
+        try:
+            jpx_data("RGBA", (0, 0, 0, 0))
+        except (OSError, KeyError, ValueError):
+            self.skipTest("Pillow cannot write JPEG 2000")
+        return test(self)
+    wrapper.__name__ = test.__name__
+    return wrapper
+
+
+@unittest.skipUnless(jpx_available(), "Pillow without JPEG 2000 support")
+class TestJPXAlpha(unittest.TestCase):
+    JPX = b"/Width 2 /Height 2 /Filter /JPXDecode "
+
+    def image(self, entries, mode="RGBA", pixel=(10, 20, 30, 128), extra=()):
+        return xobject_image(self.JPX + entries, jpx_data(mode, pixel), extra)
+
+    @skip_without_encoder
+    def test_alpha_is_ignored_without_smaskindata(self):
+        # ISO 32000-1, table 89: 0 is the default, the opacity channel is ignored
+        for entries in (b"", b"/SMaskInData 0"):
+            image = self.image(entries)
+            self.assertEqual(image.to_Pillow().mode, "RGBA", entries)  # the default converter is unchanged
+            img = image.to_Pillow(apply_mask=True)
+            self.assertEqual(img.mode, "RGB", entries)
+            self.assertEqual(pixels(img)[0], (10, 20, 30))
+        img = self.image(b"", "LA", (50, 200)).to_Pillow(apply_mask=True)
+        self.assertEqual((img.mode, pixels(img)[0]), ("L", (50,)))
+
+    @skip_without_encoder
+    def test_alpha_is_used_for_smaskindata_1_and_2(self):
+        for value in (b"1", b"2"):
+            img = self.image(b"/SMaskInData " + value).to_Pillow(apply_mask=True)
+            self.assertEqual((img.mode, pixels(img)[3]), ("RGBA", (10, 20, 30, 128)))
+        img = self.image(b"/SMaskInData 1", "LA", (50, 200)).to_Pillow(apply_mask=True)
+        self.assertEqual((img.mode, pixels(img)[0]), ("LA", (50, 200)))
+
+    @skip_without_encoder
+    def test_image_without_alpha_is_unchanged(self):
+        for value in (b"", b"/SMaskInData 1"):
+            img = self.image(value, "RGB", (1, 2, 3)).to_Pillow(apply_mask=True)
+            self.assertEqual((img.mode, pixels(img)[0]), ("RGB", (1, 2, 3)))
+
+    @skip_without_encoder
+    def test_smask_is_multiplied_with_the_codestream_alpha_when_both_are_asked_for(self):
+        mask = mask_object(GRAY_MASK, b"\x80\x80\x80\x80")
+        img = self.image(b"/SMaskInData 1 /SMask 6 0 R", extra=[mask]).to_Pillow(apply_mask=True)
+        self.assertEqual(pixels(img)[0], (10, 20, 30, 64))
+        # without SMaskInData the codestream alpha is dropped, only the SMask counts
+        img = self.image(b"/SMask 6 0 R", extra=[mask]).to_Pillow(apply_mask=True)
+        self.assertEqual(pixels(img)[0], (10, 20, 30, 128))
+
+    @skip_without_encoder
+    def test_decode_array_is_ignored(self):
+        # ISO 32000-1, table 89: Decode is ignored for JPXDecode when ImageMask is false
+        for apply_mask in (False, True):
+            img = self.image(b"/ColorSpace /DeviceRGB /Decode [1 0 1 0 1 0]", "RGB", (1, 2, 3)).to_Pillow(
+                apply_mask=apply_mask)
+            self.assertEqual(pixels(img)[0], (1, 2, 3))

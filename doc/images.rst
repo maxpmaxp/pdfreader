@@ -330,8 +330,28 @@ An ``SMask`` or ``Mask`` entry that is missing, not an image, or an image
 mask on an image that is itself a stencil, is ignored. A mask that cannot be
 converted (a missing size, a size above the limits, an unknown colour space)
 raises :class:`~pdfreader.exceptions.ImageConversionError`; call
-``to_Pillow()`` without ``apply_mask`` to still get the image. A JPEG 2000 image
-with its own alpha has it multiplied by the mask; ``SMaskInData`` is not read.
+``to_Pillow()`` without ``apply_mask`` to still get the image. 
+JPEG 2000 images
+~~~~~~~~~~~~~~~~
+
+The ``JPXDecode`` filter has two entries of its own (ISO 32000-1, table 89 and 7.4.9):
+
+* ``SMaskInData`` says whether the JPEG 2000 data carries an opacity channel
+  that is the soft mask of the image. With ``to_Pillow(apply_mask=True)``,
+  ``0`` or absent (the default) drops that channel, as the specification asks
+  a reader to ignore it, and gives an ``RGB`` or ``L`` image. ``1`` (the channel is a soft
+  mask) and ``2`` (the colours are pre-blended with a background that the file
+  does not name, so they cannot be restored) keep it as the alpha channel of an
+  ``RGBA`` or ``LA`` image. The default ``to_Pillow()`` is not affected and
+  returns whatever mode Pillow reads from the file. The specification forbids an
+  ``SMask`` next to a non-zero ``SMaskInData``; if both are present the alpha
+  channel and the ``SMask`` are multiplied.
+* ``Decode`` is ignored for a ``JPXDecode`` image that is not an image mask
+  (the specification says a reader shall ignore it), and so is
+  ``BitsPerComponent``; the colour space comes from the JPEG 2000 file when the
+  dictionary has none. ``to_Pillow()`` does the same, so there is nothing to
+  apply per band.
+
 Inline images have no masks. Masks are not composited: the output is the image
 and its alpha, as stored.
 

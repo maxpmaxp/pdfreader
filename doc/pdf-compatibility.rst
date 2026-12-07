@@ -371,7 +371,8 @@ where you can follow progress or add a sample file.
      - ``to_Pillow(apply_mask=True)`` returns an ``RGBA`` image for ``SMask``
        soft masks (with ``Matte``), stencil ``Mask`` streams and colour-key
        ``Mask`` arrays; the default result has no alpha (:ref:`image-masks`).
-       JPEG 2000 ``/Decode`` and ``SMaskInData``, ICC ``/Range`` and
+       ``SMaskInData`` of JPEG 2000 images is honoured and their ``/Decode``
+       is ignored, as the specification requires. ICC ``/Range`` and
        CalGray/CalRGB colour management are not applied.
      - `#268 <https://github.com/maxpmaxp/pdfreader/issues/268>`_
    * - Vector graphics

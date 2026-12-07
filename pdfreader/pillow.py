@@ -355,6 +355,7 @@ class PILImageMixin(object):
             11.6.5.3). Masks are ignored for stencil images. """
         if getattr(self, 'ImageMask', None):
             return img
+        img = self._jpx_alpha(img)
         smask = getattr(self, 'SMask', None)
         if isinstance(smask, PILImageMixin):
             return self._soft_masked(img, smask, resources)
@@ -367,6 +368,18 @@ class PILImageMixin(object):
             alpha = self._colour_key_alpha(mask, img.size, resources)
             return img if alpha is None else self._with_alpha(img, alpha)
         return img
+
+    def _jpx_alpha(self, img):
+        """ ``img`` of a JPXDecode image with the alpha channel of the JPEG 2000 data dropped unless
+            /SMaskInData asks for it (ISO 32000-1, 8.9.5 table 89): 0 or absent means the opacity
+            channel is ignored, 1 (a soft mask) and 2 (colours pre-blended with an unknown
+            background, which cannot be undone) keep it as the alpha of the result. """
+        if img.mode not in ('LA', 'RGBA') or self._last_filter() != 'JPXDecode':
+            return img
+        if _as_int(getattr(self, 'SMaskInData', None)) in (1, 2):
+            return img
+        self._check_pixel_buffer(img.size, 3)
+        return img.convert('L' if img.mode == 'LA' else 'RGB')
 
     def _last_filter(self):
         filters = self.Filter
